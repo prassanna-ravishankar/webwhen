@@ -1,4 +1,5 @@
 import { defineConfig, type PageData } from 'vitepress'
+import { existsSync } from 'node:fs'
 import { withMermaid } from 'vitepress-plugin-mermaid'
 
 // docs.torale.ai 301s to docs.webwhen.ai post-cutover. Bake webwhen.ai into
@@ -64,19 +65,25 @@ const SIDEBAR = {
 // Strip the trailing slash so breadcrumb URLs match the canonicals above.
 const toUrl = (link: string) => `${SITE_ORIGIN}${link.replace(/(.)\/$/, '$1')}`
 
+// A section links to its own index page when it has one (/sdk), else to its
+// first sidebar page (architecture has no index).
+const sectionUrl = (prefix: string, firstLink: string) =>
+  toUrl(existsSync(new URL(`..${prefix}index.md`, import.meta.url)) ? prefix : firstLink)
+
 // BreadcrumbList JSON-LD (Docs -> section -> page), derived from the sidebar
 // so it can't drift from the nav. Pages outside the sidebar get Docs -> page.
 function breadcrumbJsonLd(rel: string, pageTitle: string): string | null {
   if (!rel || rel === '404') return null
-  const page = `/${rel}`
+  const pageUrl = toUrl(`/${rel}`)
   const crumbs = [{ name: 'webwhen docs', url: `${SITE_ORIGIN}/` }]
   for (const [prefix, groups] of Object.entries(SIDEBAR)) {
-    if (!`${page}/`.startsWith(prefix)) continue
-    const group = groups[0]
-    if (group.text !== pageTitle) crumbs.push({ name: group.text, url: toUrl(group.items[0].link) })
+    if (!`/${rel}/`.startsWith(prefix)) continue
+    const url = sectionUrl(prefix, groups[0].items[0].link)
+    if (url !== pageUrl) crumbs.push({ name: groups[0].text, url })
     break
   }
-  crumbs.push({ name: pageTitle, url: toUrl(page) })
+  crumbs.push({ name: pageTitle, url: pageUrl })
+  // Escape "<" so a title containing "</script>" can't close the tag early.
   return JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
@@ -86,7 +93,7 @@ function breadcrumbJsonLd(rel: string, pageTitle: string): string | null {
       name: c.name,
       item: c.url,
     })),
-  })
+  }).replace(/</g, '\\u003c')
 }
 
 export default withMermaid(
