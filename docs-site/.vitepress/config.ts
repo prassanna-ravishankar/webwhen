@@ -1,4 +1,5 @@
 import { defineConfig, type PageData } from 'vitepress'
+import { existsSync } from 'node:fs'
 import { withMermaid } from 'vitepress-plugin-mermaid'
 
 // docs.torale.ai 301s to docs.webwhen.ai post-cutover. Bake webwhen.ai into
@@ -7,6 +8,93 @@ import { withMermaid } from 'vitepress-plugin-mermaid'
 // redirects back here — a canonical/redirect loop. See #294.
 const SITE_ORIGIN = 'https://docs.webwhen.ai'
 const SITE_DESCRIPTION = 'webwhen developer documentation — REST API and Python SDK for the agent that watches the open web.'
+
+const SIDEBAR = {
+  '/getting-started/': [
+    {
+      text: 'Getting Started',
+      items: [
+        { text: 'Overview', link: '/getting-started/' },
+        { text: 'Python SDK', link: '/getting-started/sdk' }
+      ]
+    }
+  ],
+
+  '/architecture/': [
+    {
+      text: 'Architecture',
+      items: [
+        { text: 'Self-Scheduling Agents', link: '/architecture/self-scheduling-agents' },
+        { text: 'Grounded Search', link: '/architecture/grounded-search' },
+        { text: 'Watch State Machine', link: '/architecture/task-state-machine' },
+        { text: 'Connector Trust Model', link: '/architecture/connectors-trust' }
+      ]
+    }
+  ],
+
+  '/sdk/': [
+    {
+      text: 'Python SDK',
+      items: [
+        { text: 'Quickstart', link: '/sdk/quickstart' },
+        { text: 'Installation', link: '/sdk/installation' },
+        { text: 'Authentication', link: '/sdk/authentication' },
+        { text: 'Watches', link: '/sdk/tasks' },
+        { text: 'Async Client', link: '/sdk/async' },
+        { text: 'Error Handling', link: '/sdk/errors' },
+        { text: 'Examples', link: '/sdk/examples' }
+      ]
+    }
+  ],
+
+  '/api/': [
+    {
+      text: 'API Reference',
+      items: [
+        { text: 'Overview', link: '/api/overview' },
+        { text: 'Authentication', link: '/api/authentication' },
+        { text: 'Watches', link: '/api/tasks' },
+        { text: 'Executions', link: '/api/executions' },
+        { text: 'Notifications', link: '/api/notifications' },
+        { text: 'Errors', link: '/api/errors' }
+      ]
+    }
+  ],
+}
+
+// Strip the trailing slash so breadcrumb URLs match the canonicals above.
+const toUrl = (link: string) => `${SITE_ORIGIN}${link.replace(/(.)\/$/, '$1')}`
+
+// A section links to its own index page when it has one (/sdk), else to its
+// first sidebar page (architecture has no index).
+const sectionUrl = (prefix: string, firstLink: string) =>
+  toUrl(existsSync(new URL(`..${prefix}index.md`, import.meta.url)) ? prefix : firstLink)
+
+// BreadcrumbList JSON-LD (Docs -> section -> page), derived from the sidebar
+// so it can't drift from the nav. Pages outside the sidebar get Docs -> page.
+function breadcrumbJsonLd(rel: string, pageTitle: string): string | null {
+  if (!rel || rel === '404') return null
+  const pageUrl = toUrl(`/${rel}`)
+  const crumbs = [{ name: 'webwhen docs', url: `${SITE_ORIGIN}/` }]
+  for (const [prefix, groups] of Object.entries(SIDEBAR)) {
+    if (!`/${rel}/`.startsWith(prefix)) continue
+    const url = sectionUrl(prefix, groups[0].items[0].link)
+    if (url !== pageUrl) crumbs.push({ name: groups[0].text, url })
+    break
+  }
+  crumbs.push({ name: pageTitle, url: pageUrl })
+  // Escape "<" so a title containing "</script>" can't close the tag early.
+  return JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: crumbs.map((c, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: c.name,
+      item: c.url,
+    })),
+  }).replace(/</g, '\\u003c')
+}
 
 export default withMermaid(
   defineConfig({
@@ -72,7 +160,7 @@ export default withMermaid(
     const fullTitle = pageTitle === 'webwhen docs' ? pageTitle : `${pageTitle} | webwhen docs`
 
     pageData.frontmatter.head ??= []
-    const head = pageData.frontmatter.head as Array<[string, Record<string, string>]>
+    const head = pageData.frontmatter.head as Array<[string, Record<string, string>, string?]>
     const has = (tag: string, attr: string, value: string) =>
       head.some(([t, a]) => t === tag && a?.[attr] === value)
 
@@ -90,6 +178,9 @@ export default withMermaid(
       const key = 'rel' in attrs ? 'rel' : 'property' in attrs ? 'property' : 'name'
       if (!has(tag, key, attrs[key])) head.push(entry)
     }
+
+    const breadcrumbs = breadcrumbJsonLd(rel, pageTitle)
+    if (breadcrumbs) head.push(['script', { type: 'application/ld+json' }, breadcrumbs])
   },
 
   themeConfig: {
@@ -107,60 +198,7 @@ export default withMermaid(
       { text: 'App', link: 'https://webwhen.ai' }
     ],
 
-    sidebar: {
-      '/getting-started/': [
-        {
-          text: 'Getting Started',
-          items: [
-            { text: 'Overview', link: '/getting-started/' },
-            { text: 'Python SDK', link: '/getting-started/sdk' }
-          ]
-        }
-      ],
-
-      '/architecture/': [
-        {
-          text: 'Architecture',
-          items: [
-            { text: 'Self-Scheduling Agents', link: '/architecture/self-scheduling-agents' },
-            { text: 'Grounded Search', link: '/architecture/grounded-search' },
-            { text: 'Watch State Machine', link: '/architecture/task-state-machine' },
-            { text: 'Connector Trust Model', link: '/architecture/connectors-trust' }
-          ]
-        }
-      ],
-
-
-      '/sdk/': [
-        {
-          text: 'Python SDK',
-          items: [
-            { text: 'Quickstart', link: '/sdk/quickstart' },
-            { text: 'Installation', link: '/sdk/installation' },
-            { text: 'Authentication', link: '/sdk/authentication' },
-            { text: 'Watches', link: '/sdk/tasks' },
-            { text: 'Async Client', link: '/sdk/async' },
-            { text: 'Error Handling', link: '/sdk/errors' },
-            { text: 'Examples', link: '/sdk/examples' }
-          ]
-        }
-      ],
-
-      '/api/': [
-        {
-          text: 'API Reference',
-          items: [
-            { text: 'Overview', link: '/api/overview' },
-            { text: 'Authentication', link: '/api/authentication' },
-            { text: 'Watches', link: '/api/tasks' },
-            { text: 'Executions', link: '/api/executions' },
-            { text: 'Notifications', link: '/api/notifications' },
-            { text: 'Errors', link: '/api/errors' }
-          ]
-        }
-      ],
-
-    },
+    sidebar: SIDEBAR,
 
     socialLinks: [
       { icon: 'github', link: 'https://github.com/prassanna-ravishankar/webwhen' }
