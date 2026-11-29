@@ -7,7 +7,8 @@ import { useData } from 'vitepress'
 const props = defineProps<{ graph: string }>()
 const { isDark } = useData()
 const svg = ref('')
-const id = `mermaid-${useId()}`
+const baseId = `mermaid-${useId()}`
+let renders = 0
 
 // webwhen palette: warm canvas, near-black ink, single ember accent.
 const themeVariables = {
@@ -35,14 +36,18 @@ const themeVariables = {
   accentTextColor: '#FFFFFF',
 }
 
+// Each render gets a fresh element id (mermaid removes the old one), and only
+// the latest render's result is kept when the theme is toggled quickly.
 async function render() {
+  const n = ++renders
   const { default: mermaid } = await import('mermaid')
   mermaid.initialize(
     isDark.value
       ? { startOnLoad: false, theme: 'dark' }
       : { startOnLoad: false, theme: 'base', themeVariables },
   )
-  svg.value = (await mermaid.render(id, decodeURIComponent(props.graph))).svg
+  const { svg: out } = await mermaid.render(`${baseId}-${n}`, decodeURIComponent(props.graph))
+  if (n === renders) svg.value = out
 }
 
 onMounted(render)
