@@ -1,6 +1,8 @@
 /**
- * Torale Neo-Brutalist Theme for VitePress
- * "The Machine" - Technical, precise, brutally honest
+ * webwhen docs theme: VitePress mapped onto the webwhen token surface.
+ * Token values are copied from frontend/app/globals.css (--ww-*); keep them
+ * in sync by hand. Light mode is a straight port of the main site; the main
+ * site has no dark mode, so dark reuses the same ink scale inverted.
  */
 
 /* Self-hosted so no third-party stylesheet blocks first paint (#319). */
@@ -13,6 +15,14 @@
 }
 
 @font-face {
+  font-family: 'Instrument Serif';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/instrument-serif-latin.woff2') format('woff2');
+}
+
+@font-face {
   font-family: 'JetBrains Mono';
   font-style: normal;
   font-weight: 400 600;
@@ -21,89 +31,223 @@
 }
 
 :root {
-  /* Neo-Brutalist Brand Colors */
-  --vp-c-brand-1: hsl(10, 90%, 55%);        /* Brand red - primary actions */
-  --vp-c-brand-2: hsl(10, 80%, 45%);        /* Brand red - hover */
-  --vp-c-brand-3: hsl(10, 70%, 40%);        /* Brand red - active */
-  --vp-c-brand-soft: #fafafa;               /* Zinc-50 canvas */
+  /* -- webwhen tokens (subset used here) ------------------------------------ */
+  --ww-font-sans:  "Instrument Sans", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ww-font-serif: "Instrument Serif", "Iowan Old Style", "Apple Garamond", Baskerville, "Times New Roman", serif;
+  --ww-font-mono:  "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  /* Text colors - zinc scale */
-  --vp-c-text-1: #18181b;                   /* zinc-900 - primary */
-  --vp-c-text-2: #71717a;                   /* zinc-500 - secondary */
-  --vp-c-text-3: #a1a1aa;                   /* zinc-400 - tertiary */
+  --ww-ink-0:  #0B0B0C;
+  --ww-ink-1:  #1C1C1E;
+  --ww-ink-2:  #3A3A3D;
+  --ww-ink-3:  #6B6B70;
+  --ww-ink-4:  #9A9AA0;
+  --ww-ink-5:  #C7C7CC;
+  --ww-ink-6:  #E5E5E2;
+  --ww-ink-7:  #EFEEEA;
+  --ww-ink-8:  #F5F4F0;
+  --ww-canvas: #FAFAF7;
+  --ww-paper:  #FFFFFF;
 
-  /* Background colors */
-  --vp-c-bg: #fafafa;                       /* zinc-50 canvas */
-  --vp-c-bg-soft: #ffffff;                  /* white cards */
-  --vp-c-bg-alt: #f4f4f5;                   /* zinc-100 */
+  --ww-ember:      #C9582A;
+  --ww-ember-soft: #F4E4DA;
 
-  /* Border colors */
-  --vp-c-divider: #e4e4e7;                  /* zinc-200 */
-  --vp-c-border: #e4e4e7;                   /* zinc-200 */
+  --ww-success:      #2F7D5C;
+  --ww-success-soft: #E5EFE9;
+  --ww-warn:         #B57F1A;
+  --ww-warn-soft:    #F5EDD8;
+  --ww-danger:       #B23A2A;
+  --ww-danger-soft:  #F4DCD7;
 
-  /* Hero customization - brutalist gradient */
-  --vp-home-hero-name-color: transparent;
-  --vp-home-hero-name-background: linear-gradient(135deg, #18181b 0%, hsl(10, 90%, 55%) 100%);
+  --ww-radius-xs: 3px;
+  --ww-radius-sm: 6px;
+  --ww-radius-md: 10px;
 
-  /* Button styling - neo-brutalist */
-  --vp-button-brand-bg: #18181b;            /* zinc-900 */
-  --vp-button-brand-text: #ffffff;
-  --vp-button-brand-hover-bg: hsl(10, 90%, 55%);
-  --vp-button-brand-hover-text: #ffffff;
-  --vp-button-brand-active-bg: hsl(10, 80%, 45%);
+  --ww-shadow-focus: 0 0 0 3px rgba(201, 88, 42, 0.18);
+  --ww-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ww-dur-fast: 120ms;
 
-  /* Code blocks - terminal aesthetic */
-  --vp-c-code-bg: #ffffff;
-  --vp-code-block-bg: #fafafa;
-  --vp-code-block-color: #18181b;
+  /* -- VitePress mapping ---------------------------------------------------- */
+  --vp-font-family-base: var(--ww-font-sans);
+  --vp-font-family-mono: var(--ww-font-mono);
 
-  /* Typography */
-  --vp-font-family-base: 'Inter', system-ui, -apple-system, sans-serif;
-  --vp-font-family-mono: 'JetBrains Mono', monospace;
+  /* Ink is the accent; ember stays for single moments (link hover, focus). */
+  --vp-c-brand-1: var(--ww-ink-0);
+  --vp-c-brand-2: var(--ww-ink-2);
+  --vp-c-brand-3: var(--ww-ink-1);
+  --vp-c-brand-soft: var(--ww-ink-7);
+
+  --vp-c-text-1: var(--ww-ink-0);
+  --vp-c-text-2: var(--ww-ink-3);
+  --vp-c-text-3: var(--ww-ink-4);
+
+  --vp-c-bg: var(--ww-canvas);
+  --vp-c-bg-alt: var(--ww-ink-8);
+  --vp-c-bg-soft: var(--ww-ink-7);
+  --vp-c-bg-elv: var(--ww-paper);
+
+  --vp-c-divider: var(--ww-ink-6);
+  --vp-c-border: var(--ww-ink-6);
+  --vp-c-gutter: var(--ww-ink-6);
+
+  --vp-c-tip-1: var(--ww-success);
+  --vp-c-tip-soft: var(--ww-success-soft);
+  --vp-c-warning-1: var(--ww-warn);
+  --vp-c-warning-soft: var(--ww-warn-soft);
+  --vp-c-danger-1: var(--ww-danger);
+  --vp-c-danger-soft: var(--ww-danger-soft);
+
+  /* No gradients: the hero name is plain ink. */
+  --vp-home-hero-name-color: var(--ww-ink-0);
+  --vp-home-hero-name-background: none;
+
+  --vp-button-brand-bg: var(--ww-ink-0);
+  --vp-button-brand-border: var(--ww-ink-0);
+  --vp-button-brand-text: var(--ww-paper);
+  --vp-button-brand-hover-bg: var(--ww-ink-1);
+  --vp-button-brand-hover-border: var(--ww-ink-1);
+  --vp-button-brand-hover-text: var(--ww-paper);
+  --vp-button-brand-active-bg: var(--ww-ink-1);
+  --vp-button-brand-active-border: var(--ww-ink-1);
+  --vp-button-brand-active-text: var(--ww-paper);
+  --vp-button-alt-bg: var(--ww-paper);
+  --vp-button-alt-border: var(--ww-ink-6);
+  --vp-button-alt-text: var(--ww-ink-0);
+  --vp-button-alt-hover-bg: var(--ww-paper);
+  --vp-button-alt-hover-border: var(--ww-ink-5);
+  --vp-button-alt-hover-text: var(--ww-ink-0);
+  --vp-button-alt-active-bg: var(--ww-paper);
+  --vp-button-alt-active-border: var(--ww-ink-5);
+  --vp-button-alt-active-text: var(--ww-ink-0);
+
+  --vp-code-color: var(--ww-ink-1);
+  --vp-code-bg: var(--ww-ink-7);
+  --vp-code-block-bg: var(--ww-ink-8);
+  --vp-code-block-color: var(--ww-ink-1);
 }
 
 .dark {
-  --vp-c-brand-1: hsl(10, 90%, 55%);
-  --vp-c-brand-2: hsl(10, 80%, 45%);
-  --vp-c-brand-3: hsl(10, 70%, 40%);
+  --vp-c-brand-1: var(--ww-canvas);
+  --vp-c-brand-2: var(--ww-ink-5);
+  --vp-c-brand-3: var(--ww-ink-6);
+  --vp-c-brand-soft: rgba(250, 250, 247, 0.08);
 
-  --vp-c-bg: #09090b;                       /* zinc-950 */
-  --vp-c-bg-soft: #18181b;                  /* zinc-900 */
-  --vp-c-bg-alt: #27272a;                   /* zinc-800 */
+  --vp-c-text-1: var(--ww-canvas);
+  --vp-c-text-2: var(--ww-ink-4);
+  --vp-c-text-3: var(--ww-ink-3);
 
-  --vp-c-text-1: #fafafa;                   /* zinc-50 */
-  --vp-c-text-2: #a1a1aa;                   /* zinc-400 */
-  --vp-c-text-3: #71717a;                   /* zinc-500 */
+  --vp-c-bg: var(--ww-ink-0);
+  --vp-c-bg-alt: var(--ww-ink-1);
+  --vp-c-bg-soft: var(--ww-ink-1);
+  --vp-c-bg-elv: var(--ww-ink-1);
 
-  --vp-c-divider: #3f3f46;                  /* zinc-700 */
-  --vp-c-border: #3f3f46;
+  --vp-c-divider: var(--ww-ink-2);
+  --vp-c-border: var(--ww-ink-2);
+  --vp-c-gutter: var(--ww-ink-0);
 
-  --vp-code-block-bg: #18181b;
+  --vp-c-tip-soft: rgba(47, 125, 92, 0.16);
+  --vp-c-warning-soft: rgba(181, 127, 26, 0.16);
+  --vp-c-danger-soft: rgba(178, 58, 42, 0.16);
+
+  --vp-home-hero-name-color: var(--ww-canvas);
+
+  --vp-button-brand-bg: var(--ww-canvas);
+  --vp-button-brand-border: var(--ww-canvas);
+  --vp-button-brand-text: var(--ww-ink-0);
+  --vp-button-brand-hover-bg: var(--ww-ink-7);
+  --vp-button-brand-hover-border: var(--ww-ink-7);
+  --vp-button-brand-hover-text: var(--ww-ink-0);
+  --vp-button-brand-active-bg: var(--ww-ink-7);
+  --vp-button-brand-active-border: var(--ww-ink-7);
+  --vp-button-brand-active-text: var(--ww-ink-0);
+  --vp-button-alt-bg: var(--ww-ink-1);
+  --vp-button-alt-border: var(--ww-ink-2);
+  --vp-button-alt-text: var(--ww-canvas);
+  --vp-button-alt-hover-bg: var(--ww-ink-1);
+  --vp-button-alt-hover-border: var(--ww-ink-3);
+  --vp-button-alt-hover-text: var(--ww-canvas);
+  --vp-button-alt-active-bg: var(--ww-ink-1);
+  --vp-button-alt-active-border: var(--ww-ink-3);
+  --vp-button-alt-active-text: var(--ww-canvas);
+
+  --vp-code-color: var(--ww-ink-7);
+  --vp-code-bg: var(--ww-ink-1);
+  --vp-code-block-bg: var(--ww-ink-1);
+  --vp-code-block-color: var(--ww-ink-7);
 }
 
-/* Headings use the webwhen display sans */
+/* -- Home hero: one serif headline, like the main site hero ---------------- */
+.VPHero .name,
+.VPHero .text {
+  font-family: var(--ww-font-serif);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+
+/* -- Buttons: 6px radius, never pill ---------------------------------------- */
+.VPButton {
+  border-radius: var(--ww-radius-sm) !important;
+  font-weight: 500;
+}
+
+.VPButton:focus-visible {
+  outline: 0;
+  box-shadow: var(--ww-shadow-focus);
+}
+
+/* -- Prose (mirrors the main site's .reading column) ----------------------- */
 .vp-doc h1,
 .vp-doc h2,
 .vp-doc h3,
 .vp-doc h4 {
-  font-family: 'Instrument Sans', 'Inter', sans-serif;
-  font-weight: 600;
+  font-family: var(--ww-font-sans);
+  letter-spacing: -0.01em;
+}
+
+.vp-doc h1 {
+  font-weight: 500;
   letter-spacing: -0.02em;
 }
 
-/* Inline code - mono font */
-.vp-doc :not(pre) > code {
-  font-family: 'JetBrains Mono', monospace;
-  background-color: #fafafa;
-  border: 1px solid #e4e4e7;
-  padding: 0.125rem 0.375rem;
-  border-radius: 0.125rem;
-  font-size: 0.875em;
+.vp-doc h2 {
+  font-weight: 500;
 }
 
-.dark .vp-doc :not(pre) > code {
-  background-color: #27272a;
-  border-color: #3f3f46;
+.vp-doc h3,
+.vp-doc h4 {
+  font-weight: 600;
+}
+
+.vp-doc p,
+.vp-doc li {
+  line-height: 1.65;
+}
+
+.vp-doc a {
+  color: var(--vp-c-text-1);
+  font-weight: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--ww-ink-5);
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--ww-dur-fast) var(--ww-ease-out);
+}
+
+.vp-doc a:hover {
+  color: var(--vp-c-text-1);
+  text-decoration-color: var(--ww-ember);
+}
+
+.dark .vp-doc a {
+  text-decoration-color: var(--ww-ink-3);
+}
+
+.dark .vp-doc a:hover {
+  text-decoration-color: var(--ww-ember);
+}
+
+.vp-doc :not(pre) > code {
+  font-size: 0.9em;
+  padding: 1px 6px;
+  border-radius: var(--ww-radius-xs);
 }
 
 /* Remove default VitePress emoji styling */
@@ -113,35 +257,26 @@
   display: none;
 }
 
-/* Brutalist borders for containers */
+/* -- Callouts: hairline, muted tint, 10px radius ---------------------------- */
 .vp-doc .custom-block {
-  border-width: 2px;
-  border-radius: 0.25rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: var(--ww-radius-md);
 }
 
-.vp-doc .tip {
-  border-color: #10b981;  /* emerald-500 */
-  background-color: #f0fdf4;  /* emerald-50 */
+/* Body ink for callout links and code: the semantic colours are too light
+   on their own tints to read. */
+.vp-doc .custom-block a,
+.vp-doc .custom-block a:hover,
+.vp-doc .custom-block :not(pre) > code {
+  color: var(--vp-c-text-1);
 }
 
-.vp-doc .warning {
-  border-color: #f59e0b;  /* amber-500 */
-  background-color: #fffbeb;  /* amber-50 */
+/* -- Top nav: secondary ink at rest, primary when active or hovered -------- */
+.VPNavBar .VPNavBarMenu .VPNavBarMenuLink {
+  color: var(--vp-c-text-2);
 }
 
-.vp-doc .danger {
-  border-color: #ef4444;  /* red-500 */
-  background-color: #fef2f2;  /* red-50 */
-}
-
-.dark .vp-doc .tip {
-  background-color: rgba(16, 185, 129, 0.1);
-}
-
-.dark .vp-doc .warning {
-  background-color: rgba(245, 158, 11, 0.1);
-}
-
-.dark .vp-doc .danger {
-  background-color: rgba(239, 68, 68, 0.1);
+.VPNavBar .VPNavBarMenu .VPNavBarMenuLink.active,
+.VPNavBar .VPNavBarMenu .VPNavBarMenuLink:hover {
+  color: var(--vp-c-text-1);
 }
