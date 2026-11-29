@@ -32,7 +32,7 @@
 
 :root {
   /* -- webwhen tokens (subset used here) ------------------------------------ */
-  --ww-font-sans:  "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ww-font-sans:  "Instrument Sans", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --ww-font-serif: "Instrument Serif", "Iowan Old Style", "Apple Garamond", Baskerville, "Times New Roman", serif;
   --ww-font-mono:  "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
@@ -57,8 +57,6 @@
   --ww-warn-soft:    #F5EDD8;
   --ww-danger:       #B23A2A;
   --ww-danger-soft:  #F4DCD7;
-  --ww-info:         #3A5F8C;
-  --ww-info-soft:    #E2E8EF;
 
   --ww-radius-xs: 3px;
   --ww-radius-sm: 6px;
@@ -93,8 +91,6 @@
 
   --vp-c-tip-1: var(--ww-success);
   --vp-c-tip-soft: var(--ww-success-soft);
-  --vp-c-note-1: var(--ww-info);
-  --vp-c-note-soft: var(--ww-info-soft);
   --vp-c-warning-1: var(--ww-warn);
   --vp-c-warning-soft: var(--ww-warn-soft);
   --vp-c-danger-1: var(--ww-danger);
@@ -149,7 +145,6 @@
   --vp-c-gutter: var(--ww-ink-0);
 
   --vp-c-tip-soft: rgba(47, 125, 92, 0.16);
-  --vp-c-note-soft: rgba(58, 95, 140, 0.18);
   --vp-c-warning-soft: rgba(181, 127, 26, 0.16);
   --vp-c-danger-soft: rgba(178, 58, 42, 0.16);
 
@@ -245,19 +240,14 @@
   text-decoration-color: var(--ww-ink-3);
 }
 
+.dark .vp-doc a:hover {
+  text-decoration-color: var(--ww-ember);
+}
+
 .vp-doc :not(pre) > code {
   font-size: 0.9em;
   padding: 1px 6px;
   border-radius: var(--ww-radius-xs);
-}
-
-.vp-doc blockquote {
-  font-family: var(--ww-font-serif);
-  font-style: italic;
-  font-size: 1.25rem;
-  line-height: 1.5;
-  color: var(--vp-c-text-1);
-  border-left: 1px solid var(--vp-c-divider);
 }
 
 /* Remove default VitePress emoji styling */
@@ -271,6 +261,14 @@
 .vp-doc .custom-block {
   border: 1px solid var(--vp-c-divider);
   border-radius: var(--ww-radius-md);
+}
+
+/* Body ink for callout links and code: the semantic colours are too light
+   on their own tints to read. */
+.vp-doc .custom-block a,
+.vp-doc .custom-block a:hover,
+.vp-doc .custom-block :not(pre) > code {
+  color: var(--vp-c-text-1);
 }
 
 /* -- Top nav: secondary ink at rest, primary when active or hovered -------- */
