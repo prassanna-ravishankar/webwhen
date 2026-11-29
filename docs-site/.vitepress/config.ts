@@ -1,6 +1,5 @@
 import { defineConfig, type PageData } from 'vitepress'
 import { existsSync } from 'node:fs'
-import { withMermaid } from 'vitepress-plugin-mermaid'
 
 // docs.torale.ai 301s to docs.webwhen.ai post-cutover. Bake webwhen.ai into
 // canonicals + sitemap so the live origin owns the index signal. Otherwise
@@ -96,8 +95,7 @@ function breadcrumbJsonLd(rel: string, pageTitle: string): string | null {
   }).replace(/</g, '\\u003c')
 }
 
-export default withMermaid(
-  defineConfig({
+export default defineConfig({
   title: 'webwhen docs',
   description: SITE_DESCRIPTION,
   base: '/',
@@ -117,18 +115,6 @@ export default withMermaid(
     // Ignore localhost URLs in documentation
     /^http:\/\/localhost/
   ],
-
-  // Mermaid pulls in 30+ diagram chunks via dynamic import; without this filter
-  // VitePress emits `<link rel="modulepreload">` for every one of them (plus
-  // katex, dagre, cose-bilkent) on every page, including the home page which
-  // has zero diagrams. Only one page in the site (architecture/self-scheduling-
-  // agents) actually renders mermaid. Demoting these to `<link rel="prefetch">`
-  // via `shouldPreload` lets the browser still grab them on idle bandwidth so
-  // mermaid renders fast on the one page that uses it, without contending with
-  // the LCP on every other page. ~600KB of contention dropped from first paint.
-  // See #306.
-  shouldPreload: (link, _page) =>
-    !/(?:Diagram|diagram-|katex|dagre|cose-bilkent|-definition|virtual_mermaid)/.test(link),
 
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }],
@@ -223,50 +209,19 @@ export default withMermaid(
   },
 
   markdown: {
+    // ```mermaid fences render client-side via theme/Mermaid.vue.
+    config(md) {
+      const fence = md.renderer.rules.fence!
+      md.renderer.rules.fence = (tokens, idx, ...rest) => {
+        const token = tokens[idx]
+        if (token.info.trim() !== 'mermaid') return fence(tokens, idx, ...rest)
+        return `<Mermaid graph="${encodeURIComponent(token.content)}" />`
+      }
+    },
     theme: {
       light: 'github-light',
       dark: 'github-dark'
     },
     lineNumbers: false
-  },
-
-  mermaid: {
-    theme: 'base',
-    themeVariables: {
-      // webwhen palette: warm canvas, near-black ink, single ember accent.
-      primaryColor: '#FAFAF7',           // canvas
-      primaryTextColor: '#0B0B0C',       // ink-1
-      primaryBorderColor: '#0B0B0C',     // ink-1
-
-      secondaryColor: '#FFFFFF',         // paper
-      secondaryTextColor: '#0B0B0C',     // ink-1
-      secondaryBorderColor: '#E6E6E0',   // ink-6 hairline
-
-      tertiaryColor: '#F4F2EC',          // canvas-soft
-      tertiaryTextColor: '#5C5C60',      // ink-3
-      tertiaryBorderColor: '#E6E6E0',    // ink-6 hairline
-
-      // General styling — editorial, calm.
-      background: '#FFFFFF',
-      mainBkg: '#FAFAF7',
-      lineColor: '#0B0B0C',
-      textColor: '#0B0B0C',
-      fontFamily: 'Instrument Sans, Inter, system-ui, sans-serif',
-      fontSize: '16px',
-
-      // Flowchart — hairline borders, ink lines.
-      nodeBorder: '#0B0B0C',
-      clusterBkg: '#F4F2EC',
-      clusterBorder: '#0B0B0C',
-      defaultLinkColor: '#0B0B0C',
-
-      // Node colors
-      nodeTextColor: '#0B0B0C',
-
-      // Single ember accent — terracotta, used sparingly for emphasis.
-      accentColor: '#C9582A',
-      accentTextColor: '#FFFFFF'
-    }
   }
 })
-)

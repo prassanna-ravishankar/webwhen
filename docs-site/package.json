@@ -9,13 +9,9 @@
     "docs:preview": "vitepress preview"
   },
   "devDependencies": {
-    "@iconify-json/carbon": "^1.2.14",
-    "@iconify-json/logos": "^1.2.10",
-    "@iconify-json/mdi": "^1.2.3",
     "esbuild": "^0.25.0",
     "mermaid": "^11.16.1",
     "vitepress": "^1.5.0",
-    "vitepress-plugin-mermaid": "^2.0.17",
     "vue": "^3.5.13"
   },
   "overrides": {

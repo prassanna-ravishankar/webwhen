@@ -3,7 +3,22 @@
  * "The Machine" - Technical, precise, brutally honest
  */
 
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+/* Self-hosted so no third-party stylesheet blocks first paint (#319). */
+@font-face {
+  font-family: 'Instrument Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./fonts/instrument-sans-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('./fonts/jetbrains-mono-latin.woff2') format('woff2');
+}
 
 :root {
   /* Neo-Brutalist Brand Colors */
@@ -66,13 +81,13 @@
   --vp-code-block-bg: #18181b;
 }
 
-/* Neo-brutalist headings - use Space Grotesk */
+/* Headings use the webwhen display sans */
 .vp-doc h1,
 .vp-doc h2,
 .vp-doc h3,
 .vp-doc h4 {
-  font-family: 'Space Grotesk', sans-serif;
-  font-weight: 700;
+  font-family: 'Instrument Sans', 'Inter', sans-serif;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 
