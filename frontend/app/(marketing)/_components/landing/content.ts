@@ -76,14 +76,9 @@ export const FAQ_ITEMS: { question: string; answer: string }[] = [
       "Yes. webwhen is free while it's in beta, and you don't need a credit card. Places are limited during the beta, so if it's full you can join the waitlist.",
   },
   {
-    question: 'Do I need to be technical?',
-    answer:
-      "No. You write what you're waiting for in plain words. There's nothing to set up beyond that.",
-  },
-  {
     question: 'How often does it check?',
     answer:
-      'It checks right after you create a watch. After that, webwhen picks the next check itself: sooner when something looks close, later when nothing is moving.',
+      'It checks right after you set it up. After that, webwhen picks the next check itself: sooner when something looks close, later when nothing is moving.',
   },
   {
     question: 'How will I hear about it?',
@@ -97,6 +92,6 @@ export const FAQ_ITEMS: { question: string; answer: string }[] = [
   {
     question: 'What if it gets it wrong?',
     answer:
-      'Every email shows where webwhen found the answer, with links, so you can check for yourself. You can edit or pause a watch at any time.',
+      'Every email shows where webwhen found the answer, with links, so you can check for yourself. You can change or pause it at any time.',
   },
 ]

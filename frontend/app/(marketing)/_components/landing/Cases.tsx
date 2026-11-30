@@ -22,12 +22,12 @@ export function Cases() {
       <div className={styles.container}>
         <div className={styles.eyebrow}>Live</div>
         <h2 className={styles.sectionHeading}>
-          Real watches,{' '}
-          <span className={styles.sectionHeadingAccent}>running right now.</span>
+          What people are following{' '}
+          <span className={styles.sectionHeadingAccent}>right now.</span>
         </h2>
         <p className={styles.sectionDesc}>
-          These are public watches on webwhen, with what each one found most
-          recently.
+          These are real, public requests on webwhen, with what each one found
+          most recently.
         </p>
         <div className={styles.cases}>
           {cases.map((entry) => {

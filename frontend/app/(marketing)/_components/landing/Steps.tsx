@@ -6,9 +6,9 @@ export function Steps() {
       <div className={styles.container}>
         <div className={styles.eyebrow}>How it works</div>
         <h2 className={styles.sectionHeading}>
-          You write it once.{' '}
+          Ask once.{' '}
           <span className={styles.sectionHeadingAccent}>
-            webwhen keeps checking.
+            webwhen keeps checking for you.
           </span>
         </h2>
         <div className={styles.steps}>

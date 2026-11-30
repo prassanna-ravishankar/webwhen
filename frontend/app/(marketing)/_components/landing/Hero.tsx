@@ -133,7 +133,7 @@ export function Hero() {
         >
           <div className={styles.composer}>
             <div className={styles.composerHead}>
-              <span>new watch</span>
+              <span>new request</span>
               <span>in your own words</span>
             </div>
             <div className={styles.composerBody}>

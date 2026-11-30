@@ -60,7 +60,7 @@ export function Video() {
       <div className={styles.container}>
         <div className={styles.eyebrow}>See it work</div>
         <h2 className={styles.sectionHeading}>
-          One watch, start to finish.{' '}
+          One request, start to finish.{' '}
           <span className={styles.sectionHeadingAccent}>Then four more.</span>
         </h2>
         <div ref={frameRef} className={styles.videoFrame}>
@@ -68,7 +68,7 @@ export function Video() {
             <source media={MOBILE_QUERY} srcSet="/video/landing-poster-9x16.jpg" />
             <img
               src="/video/landing-poster-16x9.jpg"
-              alt="Four webwhen watches side by side, each with the email it sent."
+              alt="Four webwhen requests side by side, each with the email it sent."
               className={styles.videoPoster}
               loading="lazy"
               decoding="async"

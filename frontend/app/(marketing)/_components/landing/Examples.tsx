@@ -10,9 +10,9 @@ export function Examples() {
       <div className={styles.container}>
         <div className={styles.eyebrow}>What people wait for</div>
         <h2 className={styles.sectionHeading}>
-          If it shows up on the web,{' '}
+          If it happens online,{' '}
           <span className={styles.sectionHeadingAccent}>
-            webwhen can wait for it.
+            webwhen can tell you.
           </span>
         </h2>
         <div className={styles.cases}>
