@@ -1,0 +1,154 @@
+@font-face { font-family: "Instrument Sans"; font-weight: 400 700; src: url("fonts/instrument-sans-latin.woff2") format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-style: normal; src: url("fonts/instrument-serif-latin.woff2") format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-style: italic; src: url("fonts/instrument-serif-italic-latin.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400 600; src: url("fonts/jetbrains-mono-latin.woff2") format("woff2"); }
+
+:root {
+  --ink-0: #0B0B0C; --ink-1: #1C1C1E; --ink-2: #3A3A3D; --ink-3: #6B6B70; --ink-4: #9A9AA0;
+  --ink-5: #C7C7CC; --ink-6: #E5E5E2; --ink-7: #EFEEEA; --ink-8: #F5F4F0;
+  --canvas: #FAFAF7; --paper: #FFFFFF; --ember: #C9582A; --ember-soft: #F4E4DA;
+  --sans: "Instrument Sans", system-ui, sans-serif;
+  --serif: "Instrument Serif", Georgia, serif;
+  --mono: "JetBrains Mono", Menlo, monospace;
+  --shadow-md: 0 10px 30px -6px rgba(11,11,12,0.08), 0 4px 10px -2px rgba(11,11,12,0.05);
+  --shadow-lg: 0 30px 70px -20px rgba(11,11,12,0.16), 0 8px 16px -4px rgba(11,11,12,0.05);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { background: var(--canvas); overflow: hidden; -webkit-font-smoothing: antialiased; }
+#root { position: relative; overflow: hidden; background: var(--canvas); font-family: var(--sans); color: var(--ink-2); }
+.wide { width: 1920px; height: 1080px; }
+
+.scene { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 48px; opacity: 0; }
+
+/* step label, top of frame */
+.step { font-family: var(--mono); font-size: 28px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); display: flex; align-items: center; gap: 14px; }
+.step::before { content: ""; width: 34px; height: 1.5px; background: var(--ink-5); }
+
+.big { font-family: var(--serif); font-weight: 400; color: var(--ink-0); letter-spacing: -0.02em; line-height: 1.05; text-align: center; }
+.wide .big { font-size: 112px; }
+.em { color: var(--ember); }
+
+/* browser window (unbranded) */
+.win { background: var(--paper); border: 1.5px solid var(--ink-6); border-radius: 22px; box-shadow: var(--shadow-lg); overflow: hidden; }
+.wide .win { width: 1080px; }
+.winbar { display: flex; align-items: center; gap: 12px; padding: 18px 24px; border-bottom: 1.5px solid var(--ink-7); background: var(--ink-8); }
+.winbar i { width: 14px; height: 14px; border-radius: 99px; background: var(--ink-6); display: block; }
+.url { flex: 1; margin-left: 14px; background: var(--paper); border: 1.5px solid var(--ink-6); border-radius: 10px; padding: 8px 16px; font-family: var(--mono); font-size: 28px; color: var(--ink-3); }
+.refresh { width: 34px; height: 34px; color: var(--ink-3); }
+.winbody { padding: 40px 44px 48px; display: grid; gap: 22px; }
+.wintitle { font-family: var(--sans); font-weight: 600; font-size: 36px; color: var(--ink-0); }
+.field { border: 1.5px solid var(--ink-6); border-radius: 12px; padding: 16px 20px; font-size: 30px; color: var(--ink-2); display: flex; justify-content: space-between; }
+.field span:last-child { font-family: var(--mono); font-size: 28px; color: var(--ink-3); align-self: center; }
+.empty { border: 1.5px dashed var(--ink-6); border-radius: 12px; padding: 34px; text-align: center; font-family: var(--mono); font-size: 30px; color: var(--ink-3); letter-spacing: 0.02em; }
+
+/* composer (mirrors the landing hero composer) */
+.composer { background: var(--paper); border: 1.5px solid var(--ink-6); border-radius: 26px; box-shadow: var(--shadow-md); overflow: hidden; }
+.wide .composer { width: 1180px; }
+.chead { padding: 22px 34px; border-bottom: 1.5px solid var(--ink-7); display: flex; justify-content: space-between; font-family: var(--mono); font-size: 28px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+.cbody { padding: 40px 40px 34px; }
+.prompt { font-family: var(--serif); color: var(--ink-0); line-height: 1.3; min-height: 2.6em; }
+.wide .prompt { font-size: 58px; }
+.prompt .c { display: none; }
+.cursor { display: inline-block; width: 3px; height: 0.9em; background: var(--ember); margin-left: 4px; vertical-align: -0.1em; }
+.csub { margin-top: 18px; font-size: 30px; color: var(--ink-3); }
+.cfoot { padding: 22px 34px; border-top: 1.5px solid var(--ink-7); display: flex; justify-content: space-between; align-items: center; }
+.chip { font-family: var(--mono); font-size: 28px; color: var(--ink-3); padding: 8px 18px; border-radius: 99px; border: 1.5px solid var(--ink-6); background: var(--canvas); }
+.chip b { font-weight: 500; color: var(--ember); }
+.btn { font-family: var(--sans); font-weight: 500; font-size: 26px; color: #fff; background: var(--ink-0); border-radius: 12px; padding: 14px 26px; }
+
+/* waiting: mark + timeline */
+.mark { color: var(--ink-1); }
+.wide .mark { width: 220px; height: 220px; }
+.tl { display: grid; gap: 22px; font-family: var(--mono); color: var(--ink-3); }
+.wide .tl { font-size: 30px; width: 1240px; }
+.row { display: flex; align-items: center; gap: 22px; opacity: 0; }
+.row .when { width: 150px; color: var(--ink-3); flex: none; }
+.row i { width: 12px; height: 12px; border-radius: 99px; background: var(--ink-4); flex: none; }
+.row.hit { color: var(--ink-0); }
+.row.hit i { background: var(--ember); }
+
+/* the email (webwhen's own design) */
+.mail { background: var(--paper); border: 1.5px solid var(--ink-6); border-left: 6px solid var(--ember); border-radius: 18px; box-shadow: var(--shadow-lg); display: grid; }
+.wide .mail.solo { width: 1140px; padding: 44px 52px; gap: 22px; }
+.mfrom { display: flex; align-items: center; gap: 14px; font-family: var(--mono); font-size: 28px; color: var(--ink-3); }
+.mfrom svg { width: 34px; height: 34px; color: var(--ink-1); }
+.mfrom b { font-family: var(--serif); font-weight: 400; font-size: 32px; color: var(--ink-0); }
+.msubj { font-family: var(--sans); font-weight: 600; color: var(--ink-0); letter-spacing: -0.01em; line-height: 1.2; }
+.solo .msubj { font-size: 46px; }
+.mtext { font-size: 28px; line-height: 1.5; color: var(--ink-3); }
+.msrc { font-family: var(--mono); font-size: 28px; color: var(--ink-3); }
+.later { font-family: var(--mono); font-size: 30px; color: var(--ink-3); letter-spacing: 0.04em; }
+
+/* grid of four */
+.ghead { font-family: var(--serif); color: var(--ink-0); letter-spacing: -0.02em; text-align: center; line-height: 1.1; }
+.wide .ghead { font-size: 76px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; }
+.wide .grid { width: 1760px; gap: 24px 28px; }
+.cell { background: var(--paper); border: 1.5px solid var(--ink-6); border-radius: 20px; box-shadow: var(--shadow-md); display: flex; flex-direction: column; justify-content: space-between; opacity: 0; }
+.wide .cell { height: 372px; padding: 26px 30px; gap: 12px; }
+.ctag { font-family: var(--mono); font-size: 28px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.cprompt { font-family: var(--serif); color: var(--ink-0); line-height: 1.25; flex: 1; margin-top: 12px; }
+.wide .cprompt { font-size: 36px; }
+.cprompt .c { display: none; }
+.cmail { border-left: 5px solid var(--ember); background: var(--canvas); border-radius: 10px; padding: 14px 20px; display: grid; gap: 4px; opacity: 0; }
+.cmail .msubj { font-size: 32px; }
+.cmail .msrc { font-size: 28px; }
+
+.checking { font-family: var(--mono); font-size: 28px; color: var(--ink-3); opacity: 0; }
+
+/* outro */
+.wm { display: flex; align-items: center; gap: 26px; }
+.wm svg { color: var(--ink-0); }
+.wide .wm svg { width: 110px; height: 110px; }
+.wm span { font-family: var(--serif); color: var(--ink-0); letter-spacing: -0.01em; }
+.wide .wm span { font-size: 120px; }
+.outline { font-family: var(--sans); font-weight: 500; color: var(--ink-2); letter-spacing: -0.01em; }
+.wide .outline { font-size: 52px; }
+.ourl { font-family: var(--mono); font-size: 28px; color: var(--ink-3); letter-spacing: 0.02em; }
+
+#later { opacity: 0; }
+.cslot { display: grid; }
+.cslot > * { grid-area: 1 / 1; }
+.checking { align-self: end; }
+
+/* tall: 720x1280 logical, rendered at 1.5x to 1080x1920 */
+.tall { width: 720px; height: 1280px; }
+.tall .scene { gap: 40px; padding: 0 30px; }
+.tall .step { font-size: 24px; }
+.tall .big { font-size: 96px; }
+.tall .win { width: 660px; }
+.tall .composer { width: 660px; }
+.tall .chead { padding: 18px 24px; font-size: 20px; }
+.tall .cbody { padding: 28px 28px 24px; }
+.tall .prompt { font-size: 48px; min-height: 3.9em; }
+.tall .csub { font-size: 24px; }
+.tall .cfoot { padding: 16px 24px; }
+.tall .chip { font-size: 20px; padding: 6px 14px; }
+.tall .btn { font-size: 24px; padding: 10px 20px; }
+.tall .mark { width: 200px; height: 200px; }
+.tall .tl { font-size: 26px; width: 640px; gap: 18px; }
+.tall .row .when { width: 110px; }
+.tall .mail.solo { width: 660px; padding: 34px 34px; gap: 18px; }
+.tall .solo .msubj { font-size: 40px; }
+.tall .mtext { font-size: 26px; }
+.tall .msrc { font-size: 22px; }
+.tall .mfrom { font-size: 22px; }
+.tall .later { font-size: 26px; }
+.tall .ghead { font-size: 66px; }
+.tall .grid { width: 680px; gap: 14px; }
+.tall .cell { height: 470px; padding: 20px 20px; gap: 10px; }
+.tall .ctag { font-size: 18px; }
+.tall .cprompt { font-size: 34px; }
+.tall .cmail { padding: 12px 14px; }
+.tall .cmail .msubj { font-size: 26px; }
+.tall .cmail .msrc { font-size: 18px; }
+.tall .checking { font-size: 20px; }
+.tall .wm svg { width: 90px; height: 90px; }
+.tall .wm span { font-size: 100px; }
+.tall .outline { font-size: 40px; text-align: center; }
+.tall .ourl { font-size: 24px; }
+.tall .url { font-size: 22px; }
+.tall .field { font-size: 26px; }
+.tall .field span:last-child { font-size: 22px; }
+.tall .empty { font-size: 24px; }
+.tall .wintitle { font-size: 32px; }

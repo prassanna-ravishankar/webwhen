@@ -20,13 +20,15 @@ export function Cases() {
   return (
     <section className={cn(styles.section, styles.sectionAlt)} id="cases">
       <div className={styles.container}>
-        <div className={styles.eyebrow}>Receipts</div>
+        <div className={styles.eyebrow}>Live</div>
         <h2 className={styles.sectionHeading}>
-          If it lives on the open web,{' '}
-          <span className={styles.sectionHeadingAccent}>
-            webwhen can wait for it.
-          </span>
+          What people are following{' '}
+          <span className={styles.sectionHeadingAccent}>right now.</span>
         </h2>
+        <p className={styles.sectionDesc}>
+          These are real, public requests on webwhen, with what each one found
+          most recently.
+        </p>
         <div className={styles.cases}>
           {cases.map((entry) => {
             const settled = entry.state === 'completed'

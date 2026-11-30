@@ -4,16 +4,16 @@ import './globals.css'
 import { OrganizationJsonLd } from '../components/seo/OrganizationJsonLd'
 import { PostHogProvider } from '../components/analytics/PostHogProvider'
 import { getSiteOrigin } from '../lib/api/origin'
+import { SITE_DESCRIPTION, SITE_TITLE } from '../lib/seo/siteCopy'
 
 // Root metadata — per-page metadata in (marketing)/* and (app)/* overrides
 // title via `template`. See app/(marketing)/page.tsx etc.
 export const metadata: Metadata = {
   title: {
-    default: 'webwhen — the agent that waits for the web',
+    default: SITE_TITLE,
     template: '%s · webwhen',
   },
-  description:
-    'Tell webwhen what to watch for in plain English. It will sit with the question, search the web on a schedule, and tell you the moment your condition is met.',
+  description: SITE_DESCRIPTION,
   metadataBase: new URL(getSiteOrigin()),
 }
 

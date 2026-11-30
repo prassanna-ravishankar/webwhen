@@ -15,8 +15,8 @@ interface NavProps {
 
 const TOP_LEVEL_LINKS: Array<{ href: string; label: string; matchPath?: string }> = [
   { href: '/#how', label: 'How it works' },
-  { href: '/#cases', label: 'Use cases', matchPath: '/use-cases' },
-  { href: '/#manifesto', label: 'Approach', matchPath: '/concepts' },
+  { href: '/#examples', label: 'Examples', matchPath: '/use-cases' },
+  { href: '/#faq', label: 'Questions' },
 ]
 
 // Anonymous-only nav for the marketing tree. The auth-aware Dashboard CTA
