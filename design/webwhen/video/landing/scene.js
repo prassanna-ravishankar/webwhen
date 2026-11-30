@@ -23,7 +23,7 @@
   const PROMPT = 'Tell me if anyone applies for planning permission on Elm Road.'
   const FOUR = [
     { tag: 'Bills', prompt: 'April energy price cap announced', subj: 'Ofgem has announced the April price cap.', src: 'ofgem.gov.uk' },
-    { tag: 'Tickets', prompt: 'BBC Proms 2027 tickets on sale', subj: 'BBC Proms 2027 booking dates are out.', src: 'bbc.co.uk/proms' },
+    { tag: 'Tickets', prompt: 'BBC Proms 2027 tickets on sale', subj: 'BBC Proms 2027 tickets are on sale now.', src: 'bbc.co.uk/proms' },
     { tag: 'Second-hand', prompt: 'Quad ESL-57s listed on a forum', subj: 'A pair of Quad ESL-57s was just listed.', src: 'hi-fi forum · classifieds' },
     { tag: 'Announcements', prompt: 'WWDC 2027 dates announced', subj: 'Apple has announced the WWDC 2027 dates.', src: 'apple.com' },
   ]
