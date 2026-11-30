@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import socket
 from ipaddress import ip_address
 from typing import Any
@@ -86,6 +87,21 @@ SHARED_MEMORY_TOP_K = 3
 RECALL_WINDOW = 100
 
 _SYSTEM_SCOPE = {"agent_id": SYSTEM_MEMORY_AGENT_ID}
+
+# A memory is a durable pattern. Text pinned to a date ("as of late November
+# 2026", "on November 23") is nearly always a check result, which belongs in
+# execution history; stored, it piles up and crowds out real patterns.
+_MONTH = r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
+_DATED_TEXT = re.compile(
+    rf"\b(?:19|20)\d\d\b|\bas of\b|\b(?:early|mid|late|end of)[- ]{_MONTH}\b"
+    rf"|\b{_MONTH} \d{{1,2}}\b|\bsince {_MONTH}\b|\b(?:today|yesterday|this week|last week)\b",
+    re.IGNORECASE,
+)
+DATED_MEMORY_ERROR = ToolError(
+    error="Not stored: memories are durable source, search or timing patterns, not dated "
+    "status. Drop the date and the current state and store the pattern, or skip it; "
+    "check results already live in execution history."
+)
 
 
 def _memory_search_scope(deps: MonitoringDeps) -> tuple[dict, int]:
@@ -250,9 +266,11 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
 
     @agent.tool
     async def add_memory(ctx: RunContext[MonitoringDeps], text: str) -> str | ToolError:
-        """Store a durable insight: a source pattern, timing pattern or search strategy, not an individual check result."""
+        """Store a durable pattern that will help future runs: a new source, search tactic or timing pattern. Never a status or check result; dated text is refused."""
         if (clients := _get_clients(ctx)) is None:
             return _NO_CLIENTS
+        if _DATED_TEXT.search(text):
+            return DATED_MEMORY_ERROR
         role, entity = _memory_add_scope(ctx.deps)
         try:
             result = await clients.mem0.add([{"role": role, "content": text}], **entity)

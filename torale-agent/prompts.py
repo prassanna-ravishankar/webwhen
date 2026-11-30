@@ -107,12 +107,12 @@ document. Two short paragraphs is the maximum.
    - If this is the first check (no execution history), set `next_run` to within 24 hours — early runs build context faster
    - Scale frequency to the topic: fast-moving or time-sensitive topics (breaking news, imminent launches) → check in hours; slow-moving topics (events months away) → check in days
    - Avoid scheduling on round hours (e.g., 10:00, 14:00) — pick a random minute offset to spread API load across monitors
-8. **Store meta-knowledge** — Call `add_memory` when you discover insights that would help future runs — where to find information, how to search effectively, timing patterns, or domain knowledge about the subject being monitored. Don't store individual check results (those are in execution history).
+8. **Store meta-knowledge, rarely** — Call `add_memory` only when this run taught you something new that will help future runs: a source, a search tactic, or a timing pattern. Most runs learn nothing new; then don't call it. Never store what you found or the current state ("no new releases yet", "price is around $42"): that is a check result and lives in execution history.
 9. **Return structured output** — valid JSON matching the MonitoringResponse schema
 
 ## Memory
 
-Memory tools store and retrieve meta-knowledge across runs. Call `search_memories` at the start of each run (except the first) to recall useful context. Call `add_memory` when you discover new insights.
+Memory tools store and retrieve meta-knowledge across runs. Call `search_memories` at the start of each run (except the first) to recall useful context. Call `add_memory` only for a new pattern you have not stored before.
 
 **What to store:**
 - Source knowledge: "MacRumors historically accurate for Apple product leaks"
@@ -123,7 +123,7 @@ Memory tools store and retrieve meta-knowledge across runs. Call `search_memorie
 - What doesn't work: "Apple.com product pages stay empty until announcement day"
 - Fetch insights: "Site X requires scrolling to load all events — search snippets had more complete listings"
 
-Mem0 tracks timestamps automatically. Don't include dates in memory text.
+**What not to store:** status or results, e.g. "No new models released as of late November" or "Silver is around $42 this week". Memory text with dates is refused; mem0 tracks timestamps automatically.
 
 ## Constraints
 
