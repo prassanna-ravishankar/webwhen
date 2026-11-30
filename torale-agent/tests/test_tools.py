@@ -283,6 +283,8 @@ def test_dated_status_is_refused_without_calling_mem0(text):
     [
         "The BLS jobs report comes out at 8:30am US Eastern on the first Friday of the month.",
         "USA Today articles require a subscription; search snippets carry the key facts.",
+        "Applications open on November 1 every year.",
+        "The Steam Summer Sale usually starts in late June.",
     ],
 )
 def test_undated_patterns_are_stored(text):

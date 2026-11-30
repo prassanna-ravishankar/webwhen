@@ -88,15 +88,29 @@ RECALL_WINDOW = 100
 
 _SYSTEM_SCOPE = {"agent_id": SYSTEM_MEMORY_AGENT_ID}
 
-# A memory is a durable pattern. Text pinned to a date ("as of late November
-# 2026", "on November 23") is nearly always a check result, which belongs in
-# execution history; stored, it piles up and crowds out real patterns.
+# A memory is a durable pattern. Text pinned to a point in time ("as of late
+# November 2026", "on November 23") is nearly always a check result, which
+# belongs in execution history; stored, it piles up and crowds out real
+# patterns. A calendar phrase that recurs ("late June every year") is a timing
+# pattern and is kept.
 _MONTH = r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
-_DATED_TEXT = re.compile(
-    rf"\b(?:19|20)\d\d\b|\bas of\b|\b(?:early|mid|late|end of)[- ]{_MONTH}\b"
-    rf"|\b{_MONTH} \d{{1,2}}\b|\bsince {_MONTH}\b",
+_POINT_IN_TIME = re.compile(r"\b(?:19|20)\d\d\b|\bas of\b", re.IGNORECASE)
+_CALENDAR_DATE = re.compile(
+    rf"\b(?:early|mid|late|end of)[- ]{_MONTH}\b|\b{_MONTH} \d{{1,2}}\b|\bsince {_MONTH}\b",
     re.IGNORECASE,
 )
+_RECURRING = re.compile(
+    r"\b(?:every|each|annual(?:ly)?|yearly|usually|typically)\b", re.IGNORECASE
+)
+
+
+def _is_dated_status(text: str) -> bool:
+    return bool(
+        _POINT_IN_TIME.search(text)
+        or (_CALENDAR_DATE.search(text) and not _RECURRING.search(text))
+    )
+
+
 DATED_MEMORY_ERROR = ToolError(
     error="Not stored: memories are durable source, search or timing patterns, not dated "
     "status. Drop the date and the current state and store the pattern, or skip it; "
@@ -269,7 +283,7 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
         """Store a durable pattern that will help future runs: a new source, search tactic or timing pattern. Never a status or check result; dated text is refused."""
         if (clients := _get_clients(ctx)) is None:
             return _NO_CLIENTS
-        if _DATED_TEXT.search(text):
+        if _is_dated_status(text):
             return DATED_MEMORY_ERROR
         role, entity = _memory_add_scope(ctx.deps)
         try:
