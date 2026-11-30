@@ -247,3 +247,16 @@
     width: 110px;
   }
 }
+
+/* Page padding when the column sits inside the marketing shell
+   (/explore under its hero, /tasks/:id directly under the nav). Applied
+   to the column, since the landing .container owns horizontal padding. */
+.page {
+  padding-bottom: 96px;
+}
+.pageTop {
+  padding-top: 64px;
+}
+@media (max-width: 768px) {
+  .pageTop { padding-top: 32px; }
+}
