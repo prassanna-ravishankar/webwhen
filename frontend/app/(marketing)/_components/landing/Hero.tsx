@@ -104,8 +104,8 @@ export function Hero() {
         <div>
           <div className={styles.heroMeta}>
             <span className={styles.liveDot}></span>
-            webwhen is watching {liveCount.toLocaleString('en-US')}{' '}
-            {liveCount === 1 ? 'thing' : 'things'} right now
+            {liveCount.toLocaleString('en-US')} public{' '}
+            {liveCount === 1 ? 'request' : 'requests'} running now
           </div>
           <h1 className={styles.heroTitle}>
             Stop checking. webwhen tells you{' '}
