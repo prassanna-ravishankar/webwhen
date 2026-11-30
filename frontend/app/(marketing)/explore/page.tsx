@@ -9,8 +9,11 @@ import {
   type PublicFeedExecution,
   type PublicGroundingSource,
 } from '../../../lib/api/public'
-import { formatTimeAgo } from '@/lib/utils'
+import { cn, formatTimeAgo } from '@/lib/utils'
 import styles from '@/components/explore/Explore.module.css'
+import landingStyles from '@/components/landing/Landing.module.css'
+import marketingStyles from '@/components/marketing/marketing.module.css'
+import { MarketingLayout } from '../_components/MarketingLayout'
 import { SCHEMA_CONTEXT } from '../../../lib/seo/jsonLd'
 import { JsonLd } from '../../../lib/seo/jsonLdComponent'
 import { makeConstrainedMarkdown } from '../../../lib/seo/constrainedMarkdown'
@@ -31,8 +34,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: 'Explore — webwhen',
-    description:
-      'Public watches and recent triggers across the open web.',
+    description: 'Public watches and recent triggers across the open web.',
     url: '/explore',
     type: 'website',
   },
@@ -56,7 +58,7 @@ function FeedEntry({ execution }: { execution: PublicFeedExecution }) {
   const sources: PublicGroundingSource[] =
     execution.result?.sources && execution.result.sources.length > 0
       ? execution.result.sources
-      : execution.grounding_sources ?? []
+      : (execution.grounding_sources ?? [])
   const isLong = content.length > 600
 
   return (
@@ -77,7 +79,10 @@ function FeedEntry({ execution }: { execution: PublicFeedExecution }) {
         <div
           className={`${styles.entryBody} ${isLong ? styles.entryClipped : ''}`}
         >
-          <ReactMarkdown rehypePlugins={[rehypeSanitize]} components={markdownCompact}>
+          <ReactMarkdown
+            rehypePlugins={[rehypeSanitize]}
+            components={markdownCompact}
+          >
             {content}
           </ReactMarkdown>
         </div>
@@ -89,7 +94,9 @@ function FeedEntry({ execution }: { execution: PublicFeedExecution }) {
           {sources.slice(0, 4).map((src, i) => (
             <div key={`${src.url}-${i}`} className={styles.entrySource}>
               <span className={styles.entrySourceHost}>{getHost(src.url)}</span>
-              <span className={styles.entrySourceLink}>{src.title || src.url}</span>
+              <span className={styles.entrySourceLink}>
+                {src.title || src.url}
+              </span>
             </div>
           ))}
         </div>
@@ -118,25 +125,42 @@ export default async function ExplorePage() {
   }
 
   return (
-    <>
+    <MarketingLayout activePath="/explore">
       {/* task_name is user-controlled; JsonLd escapes for inline-script safety. */}
       <JsonLd data={itemListJsonLd} />
-      <div className={styles.column}>
-        {feed.length === 0 ? (
-          <div className={styles.empty}>
-            <p className={styles.emptyPull}>Nothing public yet.</p>
-            <p className={styles.emptySub}>
-              Recent triggers from public watches will appear here.
+      <section className={marketingStyles.articleHero}>
+        <div className={landingStyles.container}>
+          <div className={styles.column}>
+            <div className={marketingStyles.articleHeroEyebrow}>Explore</div>
+            <h1 className={marketingStyles.articleHeading}>
+              What webwhen found{' '}
+              <span className={marketingStyles.articleHeroEmber}>recently</span>
+              .
+            </h1>
+            <p className={marketingStyles.articleLede}>
+              The latest answers from requests people chose to make public.
             </p>
           </div>
-        ) : (
-          <div className={styles.feed}>
-            {feed.map((execution) => (
-              <FeedEntry key={execution.id} execution={execution} />
-            ))}
-          </div>
-        )}
+        </div>
+      </section>
+      <div className={landingStyles.container}>
+        <div className={cn(styles.column, styles.page)}>
+          {feed.length === 0 ? (
+            <div className={styles.empty}>
+              <p className={styles.emptyPull}>Nothing public yet.</p>
+              <p className={styles.emptySub}>
+                Recent triggers from public watches will appear here.
+              </p>
+            </div>
+          ) : (
+            <div className={styles.feed}>
+              {feed.map((execution) => (
+                <FeedEntry key={execution.id} execution={execution} />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
-    </>
+    </MarketingLayout>
   )
 }

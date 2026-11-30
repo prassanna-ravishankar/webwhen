@@ -1,6 +1,10 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ownerWatchPath, publicWatchPath, watchRssPath } from '@/lib/watchRoutes'
+import {
+  ownerWatchPath,
+  publicWatchPath,
+  watchRssPath,
+} from '@/lib/watchRoutes'
 import { notFound } from 'next/navigation'
 import ReactMarkdown from 'react-markdown'
 import rehypeSanitize from 'rehype-sanitize'
@@ -15,6 +19,9 @@ import {
 import { apiUrl, getSiteOrigin } from '../../../../lib/api/origin'
 import { formatTimeAgo } from '@/lib/utils'
 import watchStyles from '@/components/watch/Watch.module.css'
+import landingStyles from '@/components/landing/Landing.module.css'
+import exploreStyles from '@/components/explore/Explore.module.css'
+import { MarketingLayout } from '../../_components/MarketingLayout'
 import { SCHEMA_CONTEXT } from '../../../../lib/seo/jsonLd'
 import { JsonLd } from '../../../../lib/seo/jsonLdComponent'
 import { makeConstrainedMarkdown } from '../../../../lib/seo/constrainedMarkdown'
@@ -99,7 +106,10 @@ function MomentBlock({
       </div>
       {answer ? (
         <div className={watchStyles.momentAnswer}>
-          <ReactMarkdown rehypePlugins={[rehypeSanitize]} components={momentMarkdown}>
+          <ReactMarkdown
+            rehypePlugins={[rehypeSanitize]}
+            components={momentMarkdown}
+          >
             {answer}
           </ReactMarkdown>
         </div>
@@ -172,14 +182,14 @@ export default async function PublicTaskPage({
   const sources: PublicGroundingSource[] =
     last?.result?.sources && last.result.sources.length > 0
       ? last.result.sources
-      : last?.grounding_sources ?? []
+      : (last?.grounding_sources ?? [])
 
   const lastWhen = last?.completed_at || last?.started_at || null
 
   const siteOrigin = getSiteOrigin()
 
   return (
-    <>
+    <MarketingLayout activePath="/explore">
       <JsonLd data={buildJsonLd(task, siteOrigin)} />
       <link
         rel="alternate"
@@ -188,57 +198,69 @@ export default async function PublicTaskPage({
         href={apiUrl(watchRssPath(task.id))}
       />
 
-      <header className={watchStyles.detailHead}>
-        <div className={watchStyles.left}>
-          <div className={watchStyles.pillRow}>
-            <span
-              className={`${watchStyles.pill} ${
-                last?.notification ? watchStyles.pillTriggered : watchStyles.pillWatching
-              }`}
-            >
-              {last?.notification ? 'triggered' : 'watching'}
-            </span>
-          </div>
-          <h1 className={watchStyles.question}>{task.condition_description}</h1>
-          <div className={watchStyles.meta}>
-            {lastWhen && (
-              <span>
-                <strong>checked</strong> {formatTimeAgo(lastWhen)}
-              </span>
-            )}
-            <span>
-              <strong>views</strong> {task.view_count}
-            </span>
-            <span>
-              <Link href="/explore">← back to explore</Link>
-            </span>
-            {/* Passive affordance — statically rendered for everyone.
+      <div className={landingStyles.container}>
+        <div
+          className={`${exploreStyles.column} ${exploreStyles.page} ${exploreStyles.pageTop}`}
+        >
+          <header className={watchStyles.detailHead}>
+            <div className={watchStyles.left}>
+              <div className={watchStyles.pillRow}>
+                <span
+                  className={`${watchStyles.pill} ${
+                    last?.notification
+                      ? watchStyles.pillTriggered
+                      : watchStyles.pillWatching
+                  }`}
+                >
+                  {last?.notification ? 'triggered' : 'watching'}
+                </span>
+              </div>
+              <h1 className={watchStyles.question}>
+                {task.condition_description}
+              </h1>
+              <div className={watchStyles.meta}>
+                {lastWhen && (
+                  <span>
+                    <strong>checked</strong> {formatTimeAgo(lastWhen)}
+                  </span>
+                )}
+                <span>
+                  <strong>views</strong> {task.view_count}
+                </span>
+                <span>
+                  <Link href="/explore">← back to explore</Link>
+                </span>
+                {/* Passive affordance — statically rendered for everyone.
                 Signed-in owners click through to the dashboard view;
                 visitors without a Clerk session land on /sign-in. Avoids
                 conditional rendering so the page stays cacheable. */}
-            <span>
-              <Link href={ownerWatchPath(task.id)}>open in dashboard →</Link>
-            </span>
-          </div>
-        </div>
-      </header>
+                <span>
+                  <Link href={ownerWatchPath(task.id)}>
+                    open in dashboard →
+                  </Link>
+                </span>
+              </div>
+            </div>
+          </header>
 
-      {last && (last.notification || last.result?.evidence) ? (
-        <>
-          <h2 className={watchStyles.sectionH}>the moment</h2>
-          <MomentBlock
-            notification={last.notification}
-            evidence={last.result?.evidence}
-            sources={sources}
-            completedAt={last.completed_at}
-            startedAt={last.started_at}
-          />
-        </>
-      ) : (
-        <p className={watchStyles.momentAnswer}>
-          webwhen is sitting with this question. Check back soon.
-        </p>
-      )}
-    </>
+          {last && (last.notification || last.result?.evidence) ? (
+            <>
+              <h2 className={watchStyles.sectionH}>the moment</h2>
+              <MomentBlock
+                notification={last.notification}
+                evidence={last.result?.evidence}
+                sources={sources}
+                completedAt={last.completed_at}
+                startedAt={last.started_at}
+              />
+            </>
+          ) : (
+            <p className={watchStyles.momentAnswer}>
+              webwhen is sitting with this question. Check back soon.
+            </p>
+          )}
+        </div>
+      </div>
+    </MarketingLayout>
   )
 }
