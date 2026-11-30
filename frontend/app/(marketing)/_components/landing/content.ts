@@ -37,7 +37,7 @@ export const HERO_EXAMPLES: HeroExample[] = [
     steps: [
       { when: 'mar', text: 'checked the Proms site · no dates yet' },
       { when: 'apr', text: 'season announced · booking date not out' },
-      { when: 'apr', text: 'booking date published · email sent' },
+      { when: 'may', text: 'tickets on sale · email sent' },
     ],
   },
   {
