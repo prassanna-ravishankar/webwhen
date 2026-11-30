@@ -192,7 +192,7 @@ def test_watch_search_covers_both_scopes_in_one_call_when_recall_is_on(monkeypat
     (tool_return,) = run_tool_once("search_memories", clients)
 
     clients.mem0.search.assert_awaited_once_with(
-        "test", filters={"OR": [WATCH_FILTER, SYSTEM_FILTER]}, top_k=25
+        "test", filters={"OR": [WATCH_FILTER, SYSTEM_FILTER]}, top_k=100
     )
     memories = json.loads(tool_return.model_response_str())
     assert [m.get("shared", False) for m in memories] == [False, True]
