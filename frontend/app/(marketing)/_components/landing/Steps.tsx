@@ -20,7 +20,7 @@ export function Steps() {
               settings to learn.
             </p>
             <div className={styles.stepHint}>
-              Tell me when BBC Proms 2027 tickets go on sale.
+              Email me when BBC Proms 2027 tickets go on sale.
             </div>
           </div>
           <div className={styles.step}>

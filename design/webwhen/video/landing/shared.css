@@ -88,7 +88,7 @@ html, body { background: var(--canvas); overflow: hidden; -webkit-font-smoothing
 .wide .cell { height: 372px; padding: 26px 30px; gap: 12px; }
 .ctag { font-family: var(--mono); font-size: 28px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
 .cprompt { font-family: var(--serif); color: var(--ink-0); line-height: 1.25; flex: 1; margin-top: 12px; }
-.wide .cprompt { font-size: 36px; }
+.wide .cprompt { font-size: 54px; }
 .cprompt .c { display: none; }
 .cmail { border-left: 5px solid var(--ember); background: var(--canvas); border-radius: 10px; padding: 14px 20px; display: grid; gap: 4px; opacity: 0; }
 .cmail .msubj { font-size: 32px; }
@@ -138,7 +138,7 @@ html, body { background: var(--canvas); overflow: hidden; -webkit-font-smoothing
 .tall .grid { width: 680px; gap: 14px; }
 .tall .cell { height: 470px; padding: 20px 20px; gap: 10px; }
 .tall .ctag { font-size: 18px; }
-.tall .cprompt { font-size: 34px; }
+.tall .cprompt { font-size: 42px; }
 .tall .cmail { padding: 12px 14px; }
 .tall .cmail .msubj { font-size: 26px; }
 .tall .cmail .msrc { font-size: 18px; }
