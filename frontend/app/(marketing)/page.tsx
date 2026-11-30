@@ -4,32 +4,36 @@ import { MarketingLayout } from './_components/MarketingLayout'
 import { Hero } from './_components/landing/Hero'
 import { Steps } from './_components/landing/Steps'
 import { Cases } from './_components/landing/Cases'
-import { Manifesto } from './_components/landing/Manifesto'
+import { Examples } from './_components/landing/Examples'
+import { Faq } from './_components/landing/Faq'
+import { Video } from './_components/landing/Video'
+import { FAQ_ITEMS } from './_components/landing/content'
 import { CTA } from './_components/landing/CTA'
 import { LandingExamplesProvider } from './_components/landing/LandingExamplesContext'
 import { SCHEMA_CONTEXT } from '../../lib/seo/jsonLd'
 import { JsonLd } from '../../lib/seo/jsonLdComponent'
 import { siteUrl } from '../../lib/api/origin'
+import { SITE_DESCRIPTION, SITE_TITLE } from '../../lib/seo/siteCopy'
+import { generateFAQStructuredData } from '@/utils/structuredData'
 
 // Per lib/publicRoutes.ts: /, priority 1.0.
 export const metadata: Metadata = {
-  title: 'webwhen — the agent that waits for the web',
-  description:
-    'Tell webwhen what to watch for in plain English. It will sit with the question, search the web on a schedule, and tell you the moment your condition is met.',
+  // absolute: skip the root "%s · webwhen" template, the title already
+  // leads with the name.
+  title: { absolute: SITE_TITLE },
+  description: SITE_DESCRIPTION,
   alternates: { canonical: '/' },
   openGraph: {
     type: 'website',
     url: siteUrl('/'),
-    title: 'webwhen — the agent that waits for the web',
-    description:
-      'Tell webwhen what to watch for in plain English. It will sit with the question, search the web on a schedule, and tell you the moment your condition is met.',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
     images: [siteUrl('/og-image.webp')],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'webwhen — the agent that waits for the web',
-    description:
-      'Tell webwhen what to watch for in plain English. It will sit with the question, search the web on a schedule, and tell you the moment your condition is met.',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
     images: [siteUrl('/og-image.webp')],
   },
 }
@@ -45,19 +49,21 @@ const softwareJsonLd = {
     price: '0',
     priceCurrency: 'USD',
   },
-  description:
-    'Tell webwhen what to watch for in plain English. It searches the web on a schedule and tells you the moment your condition is met.',
+  description: SITE_DESCRIPTION,
 }
 
 export default function LandingPage() {
   return (
     <MarketingLayout activePath="">
       <JsonLd data={softwareJsonLd} />
+      <JsonLd data={generateFAQStructuredData(FAQ_ITEMS)} />
       <LandingExamplesProvider>
         <Hero />
         <Steps />
+        <Video />
+        <Examples />
+        <Faq />
         <Cases />
-        <Manifesto />
         <CTA />
       </LandingExamplesProvider>
     </MarketingLayout>

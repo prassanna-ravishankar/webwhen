@@ -12,8 +12,7 @@ export function CTA() {
           What are you waiting <span className={styles.heroEmber}>for</span>?
         </h2>
         <p className={styles.ctaBody}>
-          Free while in beta. No credit card. One condition takes about 30
-          seconds to set up.
+          Free while in beta. No credit card.
         </p>
         <Link
           href="/sign-up"

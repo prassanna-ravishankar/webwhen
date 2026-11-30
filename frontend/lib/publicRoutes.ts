@@ -4,6 +4,7 @@
 import { COMPETITORS } from '@/data/competitors';
 import { USE_CASES } from '@/data/useCases';
 import { CONCEPTS } from '@/data/concepts';
+import { SITE_DESCRIPTION, SITE_TITLE } from './seo/siteCopy';
 
 export interface PublicRoute {
   path: string;
@@ -17,9 +18,8 @@ export interface PublicRoute {
 const STATIC_ROUTES: PublicRoute[] = [
   {
     path: '/',
-    title: 'webwhen — the agent that waits for the web',
-    description:
-      'Tell webwhen what to watch for in plain English. It will sit with the question, search the web on a schedule, and tell you the moment your condition is met.',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
     priority: 1.0,
   },
   {

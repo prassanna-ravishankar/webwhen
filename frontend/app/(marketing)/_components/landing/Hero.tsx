@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 
+import { HERO_EXAMPLES as hero } from './content'
 import { useLandingExamples } from './LandingExamplesContext'
 import { cn } from '@/lib/utils'
 
@@ -21,21 +22,14 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 }
 
-function shortDate(iso: string): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-}
-
 export function Hero() {
-  const { hero, snapshot } = useLandingExamples()
+  const { snapshot } = useLandingExamples()
 
   // Deterministic first paint: index 0, full prompt, idle phase.
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const [phase, setPhase] = useState<Phase>('idle')
-  const [typed, setTyped] = useState<string>(() => hero[0]?.displayPrompt ?? '')
+  const [typed, setTyped] = useState<string>(() => hero[0]?.prompt ?? '')
 
   const targetIndexRef = useRef(0)
 
@@ -47,7 +41,7 @@ export function Hero() {
         const next = (targetIndexRef.current + 1) % hero.length
         targetIndexRef.current = next
         setIndex(next)
-        setTyped(hero[next]?.displayPrompt ?? '')
+        setTyped(hero[next]?.prompt ?? '')
       }, IDLE_MS + 1500)
       return () => window.clearTimeout(id)
     }
@@ -72,7 +66,7 @@ export function Hero() {
 
     const tickType = () => {
       if (cancelled) return
-      const target = hero[targetIndexRef.current]?.displayPrompt ?? ''
+      const target = hero[targetIndexRef.current]?.prompt ?? ''
       setTyped((prev) => {
         if (prev.length >= target.length) {
           setPhase('idle')
@@ -98,7 +92,7 @@ export function Hero() {
       cancelled = true
       if (timeoutId !== undefined) window.clearTimeout(timeoutId)
     }
-  }, [phase, paused, hero])
+  }, [phase, paused])
 
   const current = hero[index] ?? hero[0]
   const liveCount = snapshot.totalPublicConditions
@@ -110,16 +104,18 @@ export function Hero() {
         <div>
           <div className={styles.heroMeta}>
             <span className={styles.liveDot}></span>
-            watching · {liveCount.toLocaleString('en-US')}{' '}
-            {liveCount === 1 ? 'condition' : 'conditions'}
+            webwhen is watching {liveCount.toLocaleString('en-US')}{' '}
+            {liveCount === 1 ? 'thing' : 'things'} right now
           </div>
           <h1 className={styles.heroTitle}>
-            Get notified <span className={styles.heroEmber}>when</span> it matters.
+            Stop checking. webwhen tells you{' '}
+            <span className={styles.heroEmber}>when</span> it happens.
           </h1>
           <p className={styles.heroLede}>
-            Tell webwhen what to watch for in plain English. It will sit with the
-            question, search the web on a schedule, and tell you the moment your
-            condition is met.
+            Tickets going on sale. A price drop on something you&apos;ve been
+            eyeing. A release date finally announced. Write what you&apos;re
+            waiting for in your own words. webwhen keeps checking the web and
+            emails you when it happens.
           </p>
           <div className={styles.heroActions}>
             <Link
@@ -138,7 +134,7 @@ export function Hero() {
           <div className={styles.composer}>
             <div className={styles.composerHead}>
               <span>new watch</span>
-              <span>plain english · no rules</span>
+              <span>in your own words</span>
             </div>
             <div className={styles.composerBody}>
               <p className={styles.composerPrompt} aria-hidden="true">
@@ -155,20 +151,20 @@ export function Hero() {
                 aria-live="polite"
                 aria-atomic="true"
               >
-                {phase === 'idle' ? current?.displayPrompt ?? '' : ''}
+                {phase === 'idle' ? current?.prompt ?? '' : ''}
               </span>
               <p className={styles.composerSub}>
-                webwhen will sit with this and decide when to check.
+                webwhen keeps checking and emails you when it happens.
               </p>
             </div>
             <div className={styles.composerFoot}>
               <div>
                 <span className={styles.chip}>
-                  {current?.tag ?? 'nothing to tune'}
+                  {current?.tag ?? 'example'}
                 </span>
               </div>
               <Link
-                href="/explore"
+                href="/sign-up"
                 className={cn(styles.btn, styles.btnPrimary)}
                 style={{ padding: '8px 14px' }}
               >
@@ -178,20 +174,16 @@ export function Hero() {
             </div>
           </div>
           <div className={styles.log}>
-            {(current?.activity ?? []).map((step, i, arr) => {
+            {(current?.steps ?? []).map((step, i, arr) => {
               const isLast = i === arr.length - 1
-              const date = shortDate(current?.startedAt ?? '')
               return (
                 <div
-                  key={`${current?.taskId}-${i}`}
+                  key={`${index}-${i}`}
                   className={cn(styles.logItem, isLast && styles.logItemEmber)}
                 >
-                  <span className={styles.logItemTime}>{date || '—'}</span>
+                  <span className={styles.logItemTime}>{step.when}</span>
                   <span className={styles.logItemDot}></span>
-                  <span className={styles.logItemBody}>
-                    {step.verb}
-                    {step.detail ? ` · ${step.detail}` : ''}
-                  </span>
+                  <span className={styles.logItemBody}>{step.text}</span>
                 </div>
               )
             })}

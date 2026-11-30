@@ -6,47 +6,44 @@ export function Steps() {
       <div className={styles.container}>
         <div className={styles.eyebrow}>How it works</div>
         <h2 className={styles.sectionHeading}>
-          You set the condition.{' '}
+          You write it once.{' '}
           <span className={styles.sectionHeadingAccent}>
-            webwhen does the rest.
+            webwhen keeps checking.
           </span>
         </h2>
         <div className={styles.steps}>
           <div className={styles.step}>
-            <div className={styles.stepNum}>01 / describe</div>
-            <h3 className={styles.stepHeading}>Describe the condition.</h3>
+            <div className={styles.stepNum}>01 / write it</div>
+            <h3 className={styles.stepHeading}>Write what you&apos;re waiting for.</h3>
             <p className={styles.stepBody}>
-              Plain English. No XPath, no regex, no flaky CSS selectors. Just
-              say what you're waiting for.
+              Type it the way you&apos;d say it to a friend. There are no
+              settings to learn.
             </p>
             <div className={styles.stepHint}>
-              Tell me when the next iPhone release date is announced.
+              Tell me when BBC Proms 2027 tickets go on sale.
             </div>
           </div>
           <div className={styles.step}>
-            <div className={styles.stepNum}>02 / settle</div>
-            <h3 className={styles.stepHeading}>The agent settles in.</h3>
+            <div className={styles.stepNum}>02 / it checks</div>
+            <h3 className={styles.stepHeading}>webwhen keeps checking, so you don&apos;t.</h3>
             <p className={styles.stepBody}>
-              webwhen searches across the open web, evaluates evidence against
-              your condition, and remembers what it already knew.
+              It looks across the web right away, then checks again on its own
+              schedule: sooner when something looks close, later when nothing
+              is moving.
             </p>
             <div className={styles.stepHint}>
-              searches · evaluates · remembers · waits
+              first check right away · then on its own schedule
             </div>
           </div>
           <div className={styles.step}>
-            <div className={styles.stepNum}>03 / the moment</div>
-            <h3 className={styles.stepHeading}>
-              You hear from it when it has something to say.
-            </h3>
+            <div className={styles.stepNum}>03 / the email</div>
+            <h3 className={styles.stepHeading}>You get an email when it happens.</h3>
             <p className={styles.stepBody}>
-              The agent decides when to speak. The condition is met, you get
-              the answer and the sources. No false positives, no daily digest
-              you'll learn to ignore.
+              The email gives you the answer and links to where webwhen found
+              it. No daily digests in between.
             </p>
             <div className={styles.stepHint}>
-              the agent <span className={styles.stepHintEm}>decides</span> · you
-              just listen
+              quiet until <span className={styles.stepHintEm}>the moment</span>
             </div>
           </div>
         </div>
