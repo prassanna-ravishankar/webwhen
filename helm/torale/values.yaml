@@ -210,6 +210,9 @@ agents:
 agent:
   enabled: true
   thinkingLevel: minimal
+  # Watch runs also search the shared memory written by the nightly research
+  # agent. Set to false to switch it off.
+  sharedMemoryRecall: true
   image:
     name: torale-agent
 

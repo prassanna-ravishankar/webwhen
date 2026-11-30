@@ -51,6 +51,8 @@ spec:
         {{- end }}
         - name: MODEL_THINKING_LEVEL
           value: {{ $.Values.agent.thinkingLevel | quote }}
+        - name: SHARED_MEMORY_RECALL
+          value: {{ $.Values.agent.sharedMemoryRecall | quote }}
         - name: MEM0_API_KEY
           valueFrom:
             secretKeyRef:
