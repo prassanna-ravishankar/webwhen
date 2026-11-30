@@ -39,8 +39,8 @@ export function Steps() {
             <div className={styles.stepNum}>03 / the email</div>
             <h3 className={styles.stepHeading}>You get an email when it happens.</h3>
             <p className={styles.stepBody}>
-              The email gives you the answer and links to where webwhen found
-              it. No daily digests in between.
+              The email tells you what happened and, where it can, links to
+              where webwhen found it. No daily digests in between.
             </p>
             <div className={styles.stepHint}>
               quiet until <span className={styles.stepHintEm}>the moment</span>

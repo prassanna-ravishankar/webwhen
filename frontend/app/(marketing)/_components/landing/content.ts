@@ -92,6 +92,6 @@ export const FAQ_ITEMS: { question: string; answer: string }[] = [
   {
     question: 'What if it gets it wrong?',
     answer:
-      'Every email shows where webwhen found the answer, with links, so you can check for yourself. You can change or pause it at any time.',
+      'Emails include the sources webwhen used when it has them, so you can check for yourself. You can change or pause it at any time.',
   },
 ]

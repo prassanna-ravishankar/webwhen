@@ -8,14 +8,16 @@ import styles from '@/components/landing/Landing.module.css'
 
 // Below-the-fold demo video. Nothing but the poster loads until the section
 // nears the viewport: then the 12s cut autoplays muted on a loop. The full
-// cut loads only when asked for. Phones get the 9:16 renders.
-const MOBILE_QUERY = '(max-width: 767px)'
+// cut loads only when asked for. Phones get the 9:16 renders; the query
+// matches the <=768px breakpoint in Landing.module.css that reshapes the frame.
+const MOBILE_QUERY = '(max-width: 768px)'
 const SRC = {
   short: { wide: '/video/landing-short-16x9.mp4', tall: '/video/landing-short-9x16.mp4' },
   full: { wide: '/video/landing-full-16x9.mp4', tall: '/video/landing-full-9x16.mp4' },
 }
 
 type Cut = 'short' | 'full'
+type Shape = 'wide' | 'tall'
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
@@ -25,6 +27,17 @@ export function Video() {
   const frameRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const [cut, setCut] = useState<Cut | null>(null)
+  const [shape, setShape] = useState<Shape>('wide')
+
+  // Follow the viewport so the source always matches the frame's shape,
+  // including after a phone rotates or a window crosses the breakpoint.
+  useEffect(() => {
+    const mq = window.matchMedia(MOBILE_QUERY)
+    const sync = () => setShape(mq.matches ? 'tall' : 'wide')
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
 
   // Attach the short cut once the frame is close to the viewport.
   useEffect(() => {
@@ -43,15 +56,20 @@ export function Video() {
     return () => io.disconnect()
   }, [])
 
+  const lastCut = useRef<Cut | null>(null)
   useEffect(() => {
     const video = videoRef.current
     if (!video || !cut) return
-    const shape = window.matchMedia(MOBILE_QUERY).matches ? 'tall' : 'wide'
+    // Keep the playhead when only the shape changed (both renders share a
+    // timeline); start over when switching cuts.
+    const resumeAt = lastCut.current === cut ? video.currentTime : 0
+    lastCut.current = cut
     video.src = SRC[cut][shape]
+    if (resumeAt > 0) video.currentTime = resumeAt
     video.play().catch(() => {
       // Autoplay refused (data saver, low-power mode): the poster stays.
     })
-  }, [cut])
+  }, [cut, shape])
 
   const full = cut === 'full'
 
