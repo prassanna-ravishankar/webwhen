@@ -83,7 +83,7 @@ SHARED_MEMORY_TOP_K = 3
 # Shared memories rarely outscore a watch's own, so a recall search asks for a
 # wider window and keeps up to SHARED_MEMORY_TOP_K of them. mem0 counts
 # retrievals per call, so the wider window costs nothing extra.
-RECALL_WINDOW = 25
+RECALL_WINDOW = 100
 
 _SYSTEM_SCOPE = {"agent_id": SYSTEM_MEMORY_AGENT_ID}
 
