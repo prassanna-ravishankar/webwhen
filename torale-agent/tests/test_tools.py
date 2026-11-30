@@ -278,9 +278,15 @@ def test_dated_status_is_refused_without_calling_mem0(text):
     clients.mem0.add.assert_not_awaited()
 
 
-def test_timing_patterns_are_stored():
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The BLS jobs report comes out at 8:30am US Eastern on the first Friday of the month.",
+        "USA Today articles require a subscription; search snippets carry the key facts.",
+    ],
+)
+def test_undated_patterns_are_stored(text):
     clients = mem0_clients()
-    text = "The BLS jobs report comes out at 8:30am US Eastern on the first Friday of the month."
 
     run_tool_once("add_memory", clients, {"text": text})
 

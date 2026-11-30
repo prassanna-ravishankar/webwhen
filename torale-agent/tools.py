@@ -94,7 +94,7 @@ _SYSTEM_SCOPE = {"agent_id": SYSTEM_MEMORY_AGENT_ID}
 _MONTH = r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
 _DATED_TEXT = re.compile(
     rf"\b(?:19|20)\d\d\b|\bas of\b|\b(?:early|mid|late|end of)[- ]{_MONTH}\b"
-    rf"|\b{_MONTH} \d{{1,2}}\b|\bsince {_MONTH}\b|\b(?:today|yesterday|this week|last week)\b",
+    rf"|\b{_MONTH} \d{{1,2}}\b|\bsince {_MONTH}\b",
     re.IGNORECASE,
 )
 DATED_MEMORY_ERROR = ToolError(
