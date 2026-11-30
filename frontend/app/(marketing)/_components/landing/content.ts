@@ -23,7 +23,7 @@ export const HERO_EXAMPLES: HeroExample[] = [
     ],
   },
   {
-    prompt: 'Tell me what the April energy price cap is as soon as Ofgem announces it.',
+    prompt: "What's the April energy price cap going to be? Let me know as soon as Ofgem says.",
     tag: 'example · bills',
     steps: [
       { when: 'jan', text: 'checked Ofgem and the news · not announced' },
@@ -32,7 +32,7 @@ export const HERO_EXAMPLES: HeroExample[] = [
     ],
   },
   {
-    prompt: 'Tell me when BBC Proms 2027 tickets go on sale.',
+    prompt: 'Email me when BBC Proms 2027 tickets go on sale.',
     tag: 'example · tickets',
     steps: [
       { when: 'mar', text: 'checked the Proms site · no dates yet' },
@@ -41,7 +41,7 @@ export const HERO_EXAMPLES: HeroExample[] = [
     ],
   },
   {
-    prompt: 'Tell me when someone lists a pair of Quad ESL-57s on a hi-fi forum.',
+    prompt: "I'm after a pair of Quad ESL-57s. Shout if any come up on a hi-fi forum.",
     tag: 'example · second-hand',
     steps: [
       { when: 'mon', text: 'checked 3 forums · nothing listed' },
@@ -50,7 +50,7 @@ export const HERO_EXAMPLES: HeroExample[] = [
     ],
   },
   {
-    prompt: "Tell me when Baldur's Gate 3 is at least half price on Steam.",
+    prompt: "Baldur's Gate 3 at half price or less on Steam.",
     tag: 'example · sales',
     steps: [
       { when: 'day 1', text: 'checked the store page · full price' },
@@ -61,12 +61,12 @@ export const HERO_EXAMPLES: HeroExample[] = [
 ]
 
 export const EXAMPLE_CARDS: { tag: string; prompt: string }[] = [
-  { tag: 'Your street', prompt: 'Tell me if anyone applies for planning permission on my street.' },
-  { tag: 'Bills', prompt: 'Tell me what the April energy price cap is as soon as Ofgem announces it.' },
-  { tag: 'Tickets', prompt: 'Tell me when BBC Proms 2027 tickets go on sale.' },
-  { tag: 'Second-hand finds', prompt: 'Tell me when someone lists a pair of Quad ESL-57s on a hi-fi forum.' },
-  { tag: 'School', prompt: "Tell me when my kids' school publishes next year's term dates." },
-  { tag: 'Announcements', prompt: 'Tell me when Apple announces the dates for WWDC 2027.' },
+  { tag: 'Your street', prompt: 'Planning applications on my street' },
+  { tag: 'Bills', prompt: 'April energy price cap announced' },
+  { tag: 'Tickets', prompt: 'BBC Proms 2027 tickets on sale' },
+  { tag: 'Second-hand finds', prompt: 'Quad ESL-57s listed on a forum' },
+  { tag: 'School', prompt: 'School term dates published' },
+  { tag: 'Announcements', prompt: 'WWDC 2027 dates announced' },
 ]
 
 export const FAQ_ITEMS: { question: string; answer: string }[] = [
@@ -79,6 +79,10 @@ export const FAQ_ITEMS: { question: string; answer: string }[] = [
     question: 'How often does it check?',
     answer:
       'It checks right after you set it up. After that, webwhen picks the next check itself: sooner when something looks close, later when nothing is moving.',
+  },
+  {
+    question: 'Do I have to phrase it a certain way?',
+    answer: "No, just write it how you'd say it.",
   },
   {
     question: 'How will I hear about it?',
