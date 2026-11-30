@@ -80,6 +80,10 @@ MEMORY_FIELDS = ("memory", "created_at", "updated_at")
 MEMORY_TOP_K = 10
 # Room for a few shared memories without crowding out the watch's own.
 SHARED_MEMORY_TOP_K = 3
+# Shared memories rarely outscore a watch's own, so a recall search asks for a
+# wider window and keeps up to SHARED_MEMORY_TOP_K of them. mem0 counts
+# retrievals per call, so the wider window costs nothing extra.
+RECALL_WINDOW = 25
 
 _SYSTEM_SCOPE = {"agent_id": SYSTEM_MEMORY_AGENT_ID}
 
@@ -90,8 +94,23 @@ def _memory_search_scope(deps: MonitoringDeps) -> tuple[dict, int]:
         return _SYSTEM_SCOPE, MEMORY_TOP_K
     watch = {"AND": [{"user_id": deps.user_id}, {"app_id": deps.task_id}]}
     if shared_memory_recall():
-        return {"OR": [watch, _SYSTEM_SCOPE]}, MEMORY_TOP_K + SHARED_MEMORY_TOP_K
+        return {"OR": [watch, _SYSTEM_SCOPE]}, RECALL_WINDOW
     return watch, MEMORY_TOP_K
+
+
+def _is_shared(hit: dict) -> bool:
+    return hit.get("agent_id") == SYSTEM_MEMORY_AGENT_ID
+
+
+def _keep_watch_hits(hits: list[dict]) -> list[dict]:
+    """Up to MEMORY_TOP_K own and SHARED_MEMORY_TOP_K shared hits, in rank order."""
+    caps = {False: MEMORY_TOP_K, True: SHARED_MEMORY_TOP_K}
+    kept = []
+    for hit in hits:
+        if caps[_is_shared(hit)] > 0:
+            caps[_is_shared(hit)] -= 1
+            kept.append(hit)
+    return kept
 
 
 def _memory_add_scope(deps: MonitoringDeps) -> tuple[str, dict]:
@@ -220,13 +239,11 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
         except Mem0Error as e:
             return _provider_error("Memory search", e, MEMORY_FALLBACK_HINT)
         hits = results.get("results", []) if isinstance(results, dict) else results
+        if ctx.deps.scope == "watch":
+            hits = _keep_watch_hits(hits)
         memories = [
             {k: hit.get(k) for k in MEMORY_FIELDS}
-            | (
-                {"shared": True}
-                if hit.get("agent_id") == SYSTEM_MEMORY_AGENT_ID
-                else {}
-            )
+            | ({"shared": True} if _is_shared(hit) else {})
             for hit in hits
         ]
         return json.dumps(memories, default=str)

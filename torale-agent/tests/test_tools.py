@@ -192,10 +192,26 @@ def test_watch_search_covers_both_scopes_in_one_call_when_recall_is_on(monkeypat
     (tool_return,) = run_tool_once("search_memories", clients)
 
     clients.mem0.search.assert_awaited_once_with(
-        "test", filters={"OR": [WATCH_FILTER, SYSTEM_FILTER]}, top_k=13
+        "test", filters={"OR": [WATCH_FILTER, SYSTEM_FILTER]}, top_k=25
     )
     memories = json.loads(tool_return.model_response_str())
     assert [m.get("shared", False) for m in memories] == [False, True]
+
+
+def test_recall_keeps_shared_hits_ranked_below_the_watchs_own(monkeypatch):
+    monkeypatch.setenv("SHARED_MEMORY_RECALL", "true")
+    own = [{"memory": f"own {i}", "app_id": "t"} for i in range(15)]
+    shared = [
+        {"memory": f"shared {i}", "agent_id": SYSTEM_MEMORY_AGENT_ID} for i in range(5)
+    ]
+    clients = mem0_clients(own + shared)
+
+    (tool_return,) = run_tool_once("search_memories", clients)
+
+    memories = json.loads(tool_return.model_response_str())
+    assert [m["memory"] for m in memories] == [f"own {i}" for i in range(10)] + [
+        f"shared {i}" for i in range(3)
+    ]
 
 
 def test_research_search_reads_only_shared_memory():
