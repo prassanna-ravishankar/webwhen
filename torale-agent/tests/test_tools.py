@@ -258,3 +258,38 @@ def test_research_agent_has_the_monitoring_tools_and_returns_text():
     assert {"search_memories", "add_memory", "perplexity_search", "fetch_url"} <= tools
     assert agent.output_type is str
     assert agent.model_settings == {"thinking": "high"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Silver spot prices dipped below $40 in late November 2026.",
+        "As of late November, no new advisories beyond the known ones.",
+        "Claude Code released v2.1.331 on November 23.",
+        "No new models since mid-November.",
+    ],
+)
+def test_dated_status_is_refused_without_calling_mem0(text):
+    clients = mem0_clients()
+
+    (tool_return,) = run_tool_once("add_memory", clients, {"text": text})
+
+    assert "Not stored" in str(tool_return.content)
+    clients.mem0.add.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The BLS jobs report comes out at 8:30am US Eastern on the first Friday of the month.",
+        "USA Today articles require a subscription; search snippets carry the key facts.",
+        "Applications open on November 1 every year.",
+        "The Steam Summer Sale usually starts in late June.",
+    ],
+)
+def test_undated_patterns_are_stored(text):
+    clients = mem0_clients()
+
+    run_tool_once("add_memory", clients, {"text": text})
+
+    clients.mem0.add.assert_awaited_once()
