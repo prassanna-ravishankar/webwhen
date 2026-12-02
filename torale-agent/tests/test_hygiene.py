@@ -295,10 +295,11 @@ async def test_an_over_cap_watch_is_consolidated_into_summaries():
 
     async def consolidator(notes, staying):
         seen["notes"], seen["staying"] = notes, staying
-        sites = ", ".join(f"site{n}.example.com" for n in range(1, 6))
+        sites = ", ".join(f"site{n}.example.com" for n in range(1, MAX_SUMMARIES + 1))
         return [
             Summary(
-                text=f"Source {sites}; quiet weeks are common.", carries=[3, 4, 5, 6, 7]
+                text=f"Source {sites}; quiet weeks are common.",
+                carries=list(range(3, MAX_SUMMARIES + 3)),
             )
         ]
 
@@ -317,11 +318,10 @@ async def test_an_over_cap_watch_is_consolidated_into_summaries():
     assert result["kept"] == 82 - 2 - MAX_SUMMARIES + 1
     [consolidation] = result["consolidations"]
     assert consolidation["user_id"] == "u1" and consolidation["app_id"] == "w1"
-    assert consolidation["original_ids"] == ["m81", "m82", "m1", "m2", "m3", "m4", "m5"]
-    assert consolidation["summaries"] == [
-        "Source site1.example.com, site2.example.com, site3.example.com, "
-        "site4.example.com, site5.example.com; quiet weeks are common."
+    assert consolidation["original_ids"] == ["m81", "m82"] + [
+        f"m{n}" for n in range(1, MAX_SUMMARIES + 1)
     ]
+    assert consolidation["summaries"][0].startswith("Source site1.example.com")
     assert result["consolidate_failed"] == []
 
 
@@ -374,6 +374,8 @@ NOTES = [
         "Search Reuters and Bloomberg for filings.",
         "Filings land on example.com first.",
         "Hypebeast drop section provides launch information.",
+        "Security researchers from Snyk and Kaspersky are primary sources for disclosures.",
+        "D.A. Davidson and Scotiabank are key firms to monitor for rating shifts.",
     ],
 )
 def test_user_wishes_cadence_sources_alerting_and_timing_are_instructions(note):

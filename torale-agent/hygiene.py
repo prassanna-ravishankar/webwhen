@@ -45,7 +45,7 @@ DELETE_BATCH = 500
 LIST_ATTEMPTS = 3
 RETRY_DELAY = 2.0
 # Consolidation: summaries per watch, their length, and how long an add may queue.
-MAX_SUMMARIES = 5
+MAX_SUMMARIES = 8
 SUMMARY_MAX_CHARS = 800
 # An instruction note is carried by a summary that claims it and keeps this share of its words.
 CARRIED_SHARE = 0.3
@@ -82,7 +82,7 @@ _STEERING = re.compile(
 _SOURCE_USE = re.compile(
     r"^(?:search|check|use|monitor|track|follow|watch|browse|query|look)\b|"
     r"\b(?:provides?|publish\w*|covers?|posts?|breaks?|lists?|carries|feeds?|"
-    r"aggregat\w*|site:)\b",
+    r"aggregat\w*|site:|sources?|outlets?|to (?:monitor|watch|check|follow))\b",
     re.IGNORECASE,
 )
 # Capitalised words a summary may start a sentence with without naming anything.

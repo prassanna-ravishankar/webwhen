@@ -187,7 +187,7 @@ def research_instructions() -> str:
 CONSOLIDATION_PROMPT = """\
 You tidy one watch's memory. A watch is a scheduled agent that checks the web for a user's condition and stores short notes that steer its later runs.
 
-<notes> holds numbered notes to merge into at most 5 summary notes that a future run reads in their place.
+<notes> holds numbered notes to merge into at most 8 summary notes that a future run reads in their place.
 
 <instructions> lists the numbers of the notes that steer the watch: what the user wants, which sources to use, how often to check, when to alert and when things happen. Every one must be carried into a summary, keeping its rule and its specifics (which sources, which days, how far ahead, what counts as worth an alert). In each summary's `carries`, list the numbers of the instruction notes it carries. Merge instructions that say the same thing.
 
