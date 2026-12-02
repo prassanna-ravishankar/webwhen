@@ -101,8 +101,13 @@ _AFTER_SOURCE = re.compile(
     re.IGNORECASE,
 )
 _BEFORE_SOURCE = re.compile(
-    r"(?:^|[.;]\s*)([^.;]+?)\s+(?:are|is)\s+(?:\w+\s+){0,2}(?:sources?|outlets?)\b",
+    r"(?:^|[.;]\s*)([^.;]+?)\s+(?:(?:are|is)\s+(?:\w+\s+){0,2}(?:sources?|outlets?)|"
+    r"(?:publish\w*|provides?|covers?|posts?|breaks?|lists?|carries|reports?)\b)",
     re.IGNORECASE,
+)
+# Acronyms that name a kind of flaw or technology, never a source.
+_TECHNICAL_ACRONYMS = frozenset(
+    "cvss cve rce api mcp ai llm llms sql xss csrf ssrf oauth sdk cli ide ui url".split()
 )
 # Capitalised words a summary may start a sentence with without naming anything.
 _PLAIN_CAPITALS = _NOT_SOURCES | frozenset(
@@ -212,14 +217,15 @@ def _common(notes: list[str]) -> set[str]:
 
 def _source_names(note: str) -> list[str]:
     """Names note presents as sources: after from/via/by/using/such as/include, or
-    before "are sources". Never acronyms or ids (CVSS, RCE, CVE-2025-59528)."""
+    as the subject of "are sources" or of publishes/provides/covers/reports. Never
+    technical acronyms or ids (CVSS, RCE, CVE-2025-59528)."""
     spans = _AFTER_SOURCE.findall(note) + _BEFORE_SOURCE.findall(note)
     domains = _domains(note)
     return [
         name
         for span in spans
         for name in _PROPER.findall(span)
-        if not name.isupper()
+        if name.lower() not in _TECHNICAL_ACRONYMS
         and not any(c.isdigit() for c in name)
         # "Orchesis" of "Orchesis.ai": the domain is required already.
         and not any(d.startswith(f"{name.lower()}.") for d in domains)
