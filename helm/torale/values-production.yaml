@@ -38,8 +38,9 @@ image:
 
 # Production resource sizing (minimal for startup)
 api:
-  # Weekly watch-memory hygiene; dryrun plans and exports, "on" also deletes.
-  memoryHygiene: "dryrun"
+  # Weekly watch-memory hygiene; dryrun plans and exports, "on" also deletes
+  # (gone, dated and repeat; over-cap notes are only planned for now).
+  memoryHygiene: "on"
   replicaCount: 1
   autoscaling:
     minReplicas: 1
