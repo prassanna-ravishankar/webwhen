@@ -60,12 +60,16 @@ logger = logging.getLogger(__name__)
 DATED_GUARD_SINCE = datetime(2026, 11, 30, 11, 5, tzinfo=UTC)
 
 _DOMAIN = re.compile(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b", re.IGNORECASE)
-_PROPER = re.compile(r"\b[A-Z][A-Za-z0-9&'-]+")
+# Dotted parts stay in one token, so model ids ("GPT-5.6", "Qwen2.5-VL-3B") and
+# domains are never split into fragments.
+_PROPER = re.compile(r"\b[A-Z][A-Za-z0-9&'-]+(?:\.[A-Za-z0-9&'-]+)*")
 _MONTHS = frozenset(
     "january february march april may june july august september october november "
     "december".split()
 )
-_WORD = re.compile(r"[A-Za-z0-9&'-]+")
+_WORD = re.compile(r"[A-Za-z0-9&'-]+(?:\.[A-Za-z0-9&'-]+)*")
+# Hyphens that look like "-" but split words: non-breaking and Unicode hyphen.
+_HYPHENS = str.maketrans({"\u2010": "-", "\u2011": "-"})
 _SENTENCE_START = re.compile(r"(?<=[.!?;:])\s+")
 # Capitalised words that start memories without naming a source.
 _NOT_SOURCES = frozenset(
@@ -116,7 +120,8 @@ _TECHNICAL_ACRONYMS = frozenset(
 _PLAIN_CAPITALS = _NOT_SOURCES | frozenset(
     "monitor monitoring track search check use follow watch skip expect focus treat "
     "ignore notify alert look run prioritize prioritise avoid do only if when during "
-    "keep send stay rely prefer it its they there news new no not key primary main ai".split()
+    "keep send stay rely prefer it its they there news new no not key primary main ai "
+    "both either neither several many all".split()
 )
 
 
@@ -196,8 +201,12 @@ def _ungrounded(summary: str, grounds: set[str]) -> list[str]:
 
 def _names(note: str, common: set[str]) -> set[str]:
     """Domains and capitalised names in note; words also written in lowercase in
-    the notes ("Future", "Market") are ordinary words, not names."""
-    names = {_word(n) for n in _PROPER.findall(note)} - common - _PLAIN_CAPITALS
+    the notes ("Future", "Market") are ordinary words, and generic acronyms
+    (API, LLM) are never names."""
+    plain = common | _PLAIN_CAPITALS | _TECHNICAL_ACRONYMS
+    names = {_word(n) for n in _PROPER.findall(note)}
+    # "API-only" is ordinary words joined; "GPT-5.6" is not.
+    names = {n for n in names if not all(p in plain for p in n.split("-") if p)}
     return _domains(note) | names
 
 
@@ -243,6 +252,7 @@ def steering(notes: list[str]) -> tuple[list[int], list[str]]:
     (see _source_names) and its domains still steer future runs, so they must
     appear in some summary.
     """
+    notes = [n.translate(_HYPHENS) for n in notes]
     common = _common(notes)
     carried, names = [], {}
     for n, note in enumerate(notes, 1):
@@ -251,11 +261,11 @@ def steering(notes: list[str]) -> tuple[list[int], list[str]]:
         if _dated_phrase(note) is None:
             carried.append(n)
             continue
+        for domain in _domains(note):
+            names.setdefault(domain, domain)
         for token in _source_names(note):
             if _word(token) in _names(note, common) - _MONTHS:
                 names.setdefault(_word(token), token.removesuffix("'s").rstrip("'"))
-        for domain in _domains(note):
-            names.setdefault(domain, domain)
     return carried, sorted(names.values(), key=str.lower)
 
 
@@ -271,6 +281,8 @@ def check_summaries(
     observations may be dropped.
     Summaries repeating a note that stays are dropped; what they carry, it keeps.
     """
+    notes = [n.translate(_HYPHENS) for n in notes]
+    staying = [n.translate(_HYPHENS) for n in staying]
     if len(summaries) > MAX_SUMMARIES:
         raise ConsolidationError(f"{len(summaries)} summaries, at most {MAX_SUMMARIES}")
     grounds = set().union(*map(_identifiers, notes))
@@ -294,7 +306,7 @@ def check_summaries(
         return done
 
     for summary in summaries:
-        text = summary.text.strip()
+        text = summary.text.strip().translate(_HYPHENS)
         if not text:
             continue
         if len(text) > SUMMARY_MAX_CHARS:
