@@ -61,6 +61,7 @@ DATED_GUARD_SINCE = datetime(2026, 11, 30, 11, 5, tzinfo=UTC)
 _DOMAIN = re.compile(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b", re.IGNORECASE)
 _PROPER = re.compile(r"\b[A-Z][A-Za-z0-9&'-]+")
 _WORD = re.compile(r"[A-Za-z0-9&'-]+")
+_SENTENCE_START = re.compile(r"(?<=[.!?;:])\s+")
 # Capitalised words that start memories without naming a source.
 _NOT_SOURCES = frozenset(
     "user agent the a an this these that for in on at as when after before major official "
@@ -137,15 +138,34 @@ def is_instruction(note: str) -> bool:
     )
 
 
+def _looks_named(token: str, leading: bool) -> bool:
+    """Whether token reads as a name or figure. A capitalised word opening a
+    sentence ("Conduct", "Pre-earnings") is just a word unless it has an inner
+    capital or a digit ("GuruFocus", "CNBC", "FY26")."""
+    if any(c.isdigit() for c in token):
+        return True
+    if leading:
+        return any(c.isupper() for c in token[1:])
+    return token[0].isupper()
+
+
+def _grounded(token: str, grounds: set[str]) -> bool:
+    """token, or every hyphen part of it, appears in the notes."""
+    word = _word(token)
+    return word in grounds or all(p in grounds for p in word.split("-") if p)
+
+
 def _ungrounded(summary: str, grounds: set[str]) -> list[str]:
     """Names, numbers and domains in summary that its notes never mention."""
-    words = [
-        w
-        for w in _WORD.findall(summary)
-        if (w[0].isupper() or any(c.isdigit() for c in w))
-        and _word(w) not in grounds
-        and _word(w) not in _PLAIN_CAPITALS
-    ]
+    words = []
+    for sentence in _SENTENCE_START.split(summary):
+        for i, token in enumerate(_WORD.findall(sentence)):
+            if (
+                _looks_named(token, leading=i == 0)
+                and not _grounded(token, grounds)
+                and _word(token) not in _PLAIN_CAPITALS
+            ):
+                words.append(token)
     return words + sorted(_domains(summary) - grounds)
 
 
@@ -159,7 +179,8 @@ def _names(note: str, common: set[str]) -> set[str]:
 def _missing(note: str, summary: str, common: set[str]) -> list[str]:
     """Why summary does not carry note: its names and domains summary lacks, or
     too few of its words. Empty when summary carries it."""
-    if lost := sorted(_names(note, common) - _identifiers(summary)):
+    kept = _identifiers(summary)
+    if lost := sorted(n for n in _names(note, common) if not _grounded(n, kept)):
         return lost
     words = _content_words(note)
     if words and len(words & _content_words(summary)) < CARRIED_SHARE * len(words):
@@ -181,6 +202,8 @@ def check_summaries(
     if len(summaries) > MAX_SUMMARIES:
         raise ConsolidationError(f"{len(summaries)} summaries, at most {MAX_SUMMARIES}")
     grounds = set().union(*map(_identifiers, notes))
+    # "GPT-5" in a note grounds "GPT 5" in a summary.
+    grounds |= {part for word in grounds for part in word.split("-") if part}
     common = {_word(w) for note in notes for w in _WORD.findall(note) if w[0].islower()}
     checked: list[str] = []
     carried: set[int] = set()

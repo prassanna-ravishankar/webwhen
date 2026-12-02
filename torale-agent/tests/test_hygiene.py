@@ -330,7 +330,7 @@ async def test_a_failed_or_invalid_consolidation_leaves_the_watch_to_the_cap_rul
     mem0 = fake_mem0(apps={}, watches={("u1", "w1"): over_cap_watch()})
 
     async def invents(notes, staying):
-        return [Summary(text="Reuters says quiet weeks are common.")]
+        return [Summary(text="Quiet weeks are common, says Reuters.")]
 
     result = await plan_hygiene(
         mem0, [{"task_id": "w1", "user_id": "u1"}], 1, ["u1"], invents
@@ -486,6 +486,36 @@ def test_a_dropped_repeat_carries_only_what_the_staying_note_says():
             ],
             notes,
             [REPEAT],
+        )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Conduct checks on Oracle earnings calls the same or next day.",
+        "Pre-earnings: Oracle earnings calls follow the release the same or next day.",
+    ],
+)
+def test_ordinary_words_opening_a_sentence_need_no_grounding(text):
+    assert check_summaries([Summary(text=text, carries=[1])], NOTES[1:2], []) == [text]
+
+
+def test_parts_of_a_hyphenated_note_word_are_grounded():
+    notes = ["User recommends tracking GPT-5 and Qwen-AgentWorld releases weekly."]
+    text = "Track GPT 5 and Qwen AgentWorld releases weekly."
+    assert check_summaries([Summary(text=text, carries=[1])], notes, []) == [text]
+
+
+def test_a_camel_case_name_opening_a_sentence_still_needs_grounding():
+    with pytest.raises(ConsolidationError, match="GuruFocus"):
+        check_summaries(
+            [
+                Summary(
+                    text="GuruFocus: Oracle calls the same or next day.", carries=[1]
+                )
+            ],
+            NOTES[1:2],
+            [],
         )
 
 
