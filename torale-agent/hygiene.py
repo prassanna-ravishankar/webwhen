@@ -454,6 +454,9 @@ async def plan_hygiene(
                 )
             except Exception as e:  # Any failure leaves the watch as it is.
                 logger.warning("Consolidating %s failed: %s", watch["task_id"], e)
+                # Only a refusal is remembered; a provider error is retried next run.
+                if not isinstance(e, ConsolidationError):
+                    del failure["notes"]
                 failures.append(failure | {"reason": str(e)})
             else:
                 for memory in picked:

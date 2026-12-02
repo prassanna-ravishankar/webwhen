@@ -470,3 +470,15 @@ async def test_consolidation_falls_back_once_to_the_research_model():
 
     assert [c.args for c in factory.call_args_list] == [(), (server.RESEARCH_MODEL,)]
     strong.run.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_consolidation_that_fails_on_both_models_is_a_refusal():
+    failing = MagicMock()
+    failing.run = AsyncMock(side_effect=UnexpectedModelBehavior("retries exceeded"))
+
+    with (
+        patch.object(server, "create_consolidation_agent", return_value=failing),
+        pytest.raises(server.ConsolidationError, match="retries exceeded"),
+    ):
+        await server.consolidate_notes(["User wants daily checks."], [])

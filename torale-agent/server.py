@@ -47,7 +47,13 @@ from agent import (
     create_monitoring_agent,
     create_research_agent,
 )
-from hygiene import RosterError, apply_hygiene, plan_hygiene, steering
+from hygiene import (
+    ConsolidationError,
+    RosterError,
+    apply_hygiene,
+    plan_hygiene,
+    steering,
+)
 from models import (
     RESEARCH_MODEL,
     Clients,
@@ -95,7 +101,13 @@ async def consolidate_notes(notes: list[str], staying: list[str]) -> list[Summar
             model=RESEARCH_MODEL,
             error=str(e),
         )
-        result = await create_consolidation_agent(RESEARCH_MODEL).run(prompt, deps=deps)
+        try:
+            result = await create_consolidation_agent(RESEARCH_MODEL).run(
+                prompt, deps=deps
+            )
+        except UnexpectedModelBehavior as e:
+            # Both models answered and neither passed: a refusal, not an outage.
+            raise ConsolidationError(str(e)) from e
     return result.output.summaries
 
 

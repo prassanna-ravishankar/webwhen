@@ -541,6 +541,10 @@ def test_a_year_inside_an_identifier_is_not_a_date(text):
     assert not hygiene._dated_phrase(text)
 
 
+def test_a_year_range_is_still_a_date():
+    assert hygiene._dated_phrase("User wants announcements during 2026-2027.")
+
+
 def test_an_iso_date_is_still_a_date():
     assert hygiene._dated_phrase("Release announced on 2026-12-02.") == "2026-12-02"
 
@@ -568,6 +572,19 @@ def test_a_dated_instruction_needs_its_names_in_some_summary_but_not_its_words()
             DATED_SOURCES,
             [],
         )
+
+
+@pytest.mark.asyncio
+async def test_a_provider_error_is_not_remembered_as_a_failure():
+    mem0 = fake_mem0(apps={}, watches={("u1", "w1"): over_cap_watch()})
+    consolidator = AsyncMock(side_effect=RuntimeError("503 from the model"))
+
+    result = await plan_hygiene(
+        mem0, [{"task_id": "w1", "user_id": "u1"}], 1, ["u1"], consolidator
+    )
+
+    [failure] = result["consolidate_failed"]
+    assert "notes" not in failure
 
 
 def test_a_dated_notes_name_kept_by_a_staying_note_counts():
