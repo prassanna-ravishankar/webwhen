@@ -79,16 +79,23 @@ async def run_memory_hygiene() -> None:
 
 
 async def apply_run(run_id: int) -> None:
-    """Delete the memories exported in a stored run, and nothing else."""
+    """Delete the memories exported in a stored run, and nothing else.
+
+    Memories of watches that came back into the roster since planning are skipped.
+    """
     removed = parse_jsonb(
         await db.fetch_val("SELECT removed FROM memory_hygiene_runs WHERE id = $1", run_id),
         "removed",
         list,
         [],
     )
-    memory_ids = (
-        [m["id"] for m in removed if isinstance(m, dict)] if isinstance(removed, list) else []
-    )
+    # A watch created or restarted while planning is live again: keep its memories.
+    live = {watch["task_id"] for watch in await build_roster()}
+    memory_ids = [
+        m["id"]
+        for m in (removed if isinstance(removed, list) else [])
+        if isinstance(m, dict) and not (m.get("rule") == "gone" and m.get("app_id") in live)
+    ]
     if not memory_ids:
         return
     result = await call_hygiene_agent({"mode": "hygiene_apply", "memory_ids": memory_ids})

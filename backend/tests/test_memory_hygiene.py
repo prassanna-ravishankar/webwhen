@@ -8,11 +8,16 @@ import pytest
 from webwhen.scheduler import memory_hygiene
 
 ROSTER = [{"task_id": "w1", "user_id": "u1"}]
+ROSTER_AT_APPLY = [*ROSTER, {"task_id": "w9", "user_id": "u1"}]
 PLAN = {
     "roster_size": 1,
     "kept": 5,
     "counts": {"dated": 1, "gone": 1},
-    "removals": [{"id": "m1", "rule": "dated"}, {"id": "m2", "rule": "gone"}],
+    "removals": [
+        {"id": "m1", "rule": "dated", "app_id": "w1"},
+        {"id": "m2", "rule": "gone", "app_id": "w2"},
+        {"id": "m3", "rule": "gone", "app_id": "w9"},
+    ],
 }
 
 
@@ -27,7 +32,8 @@ class FakeDb:
         if "FROM users" in query:
             return [{"id": "u1"}, {"id": "u2"}]
         self.calls.append("roster")
-        return ROSTER
+        # w9 is created and runs while the plan is being made.
+        return ROSTER_AT_APPLY if "read export" in self.calls else ROSTER
 
     async def fetch_val(self, query, *args):
         if "INSERT INTO memory_hygiene_runs" in query:
@@ -92,7 +98,7 @@ async def test_dryrun_plans_and_exports_but_deletes_nothing():
 
 
 @pytest.mark.asyncio
-async def test_on_exports_before_deleting_exactly_the_stored_ids():
+async def test_on_exports_before_deleting_the_stored_ids_of_watches_still_gone():
     db = FakeDb()
     agent = agent_calls(db)
 
@@ -103,6 +109,7 @@ async def test_on_exports_before_deleting_exactly_the_stored_ids():
         "hygiene_plan",
         "export",
         "read export",
+        "roster",
         "hygiene_apply",
         "mark applied",
         "prune",
