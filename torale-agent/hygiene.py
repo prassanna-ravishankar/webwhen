@@ -392,8 +392,8 @@ async def _list(mem0: AsyncMemoryClient, filters: dict) -> list[dict[str, Any]]:
 
 
 def _fingerprint(memories: list[dict[str, Any]]) -> str:
-    """Identifies a set of notes by id and text, to tell whether a watch changed
-    since a failure."""
+    """Identifies a watch's notes (picked and staying) by id and text, to tell
+    whether it changed since a failure."""
     notes = "\n".join(sorted(f"{m['id']}\t{m.get('memory', '')}" for m in memories))
     return hashlib.sha256(notes.encode()).hexdigest()[:16]
 
@@ -445,7 +445,7 @@ async def plan_hygiene(
             picked = over_cap(screened, MAX_SUMMARIES)
             notes = [m["memory"] for m in picked]
             staying = [m["memory"] for m in screened if m not in picked]
-            fingerprint = _fingerprint(picked)
+            fingerprint = _fingerprint(screened)
             failure = {"app_id": watch["task_id"], "notes": fingerprint}
             try:
                 if (watch["task_id"], fingerprint) in failed_before:
