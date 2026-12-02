@@ -10,6 +10,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 import hygiene
 from agent import ConsolidationDeps, create_consolidation_agent
+from models import Summary
 from hygiene import (
     DATED_GUARD_SINCE,
     MAX_SUMMARIES,
@@ -19,7 +20,7 @@ from hygiene import (
     RosterError,
     apply_hygiene,
     check_summaries,
-    required_sources,
+    is_instruction,
     plan_hygiene,
     plan_watch,
 )
@@ -288,14 +289,14 @@ def over_cap_watch() -> list[dict]:
 
 
 @pytest.mark.asyncio
-async def test_an_over_cap_watch_is_consolidated_into_summaries_that_keep_its_sources():
+async def test_an_over_cap_watch_is_consolidated_into_summaries():
     mem0 = fake_mem0(apps={}, watches={("u1", "w1"): over_cap_watch()})
     seen = {}
 
-    async def consolidator(notes, staying, sources):
+    async def consolidator(notes, staying):
         seen["notes"], seen["staying"] = notes, staying
         sites = ", ".join(f"site{n}.example.com" for n in range(1, 6))
-        return [f"Sources {sites} post weekly; weeks are quiet."]
+        return [Summary(text=f"Source {sites}; quiet weeks are common.")]
 
     result = await plan_hygiene(
         mem0, [{"task_id": "w1", "user_id": "u1"}], 1, ["u1"], consolidator
@@ -313,6 +314,10 @@ async def test_an_over_cap_watch_is_consolidated_into_summaries_that_keep_its_so
     [consolidation] = result["consolidations"]
     assert consolidation["user_id"] == "u1" and consolidation["app_id"] == "w1"
     assert consolidation["original_ids"] == ["m81", "m82", "m1", "m2", "m3", "m4", "m5"]
+    assert consolidation["summaries"] == [
+        "Source site1.example.com, site2.example.com, site3.example.com, "
+        "site4.example.com, site5.example.com; quiet weeks are common."
+    ]
     assert result["consolidate_failed"] == []
 
 
@@ -320,18 +325,18 @@ async def test_an_over_cap_watch_is_consolidated_into_summaries_that_keep_its_so
 async def test_a_failed_or_invalid_consolidation_leaves_the_watch_to_the_cap_rule():
     mem0 = fake_mem0(apps={}, watches={("u1", "w1"): over_cap_watch()})
 
-    async def loses_sources(notes, staying, sources):
-        return ["Quiet weeks are common."]
+    async def invents(notes, staying):
+        return [Summary(text="Reuters says quiet weeks are common.")]
 
     result = await plan_hygiene(
-        mem0, [{"task_id": "w1", "user_id": "u1"}], 1, ["u1"], loses_sources
+        mem0, [{"task_id": "w1", "user_id": "u1"}], 1, ["u1"], invents
     )
 
     assert result["counts"] == {"cap": 2}
     assert result["kept"] == MEMORY_CAP
     assert result["consolidations"] == []
     [failure] = result["consolidate_failed"]
-    assert failure["app_id"] == "w1" and "lose sources" in failure["reason"]
+    assert failure["app_id"] == "w1" and "Reuters" in failure["reason"]
 
 
 @pytest.mark.asyncio
@@ -347,43 +352,95 @@ async def test_a_watch_under_the_cap_makes_no_model_call():
     assert result["consolidations"] == []
 
 
-def test_summaries_must_keep_named_sources_not_only_domains():
-    sources = required_sources(["Search Reuters and Bloomberg weekly for filings."], [])
-
-    assert sources == ["Bloomberg", "Reuters"]
-    with pytest.raises(ConsolidationError, match="Bloomberg"):
-        check_summaries(["Search Reuters weekly for filings."], sources, [])
-    assert check_summaries(["Reuters and Bloomberg carry filings weekly."], sources, [])
+NOTES = [
+    "User indicates no notification is needed unless a breakthrough tool launch occurs.",
+    "Oracle earnings calls follow the release on the same or the next day.",
+    "Hacker News threads debate orchestration patterns at length.",
+]
 
 
 @pytest.mark.parametrize(
-    ("note", "summary"),
+    "note",
     [
-        ("Reuters publishes filings weekly.", "Check filings weekly."),
-        ("Filings land on example.com first.", "Filings land on notexample.com first."),
+        "User recommends checking Zacks before earnings.",
+        "User wants alerts only for major launches.",
+        "Results go stale fast, so browse recent threads directly.",
+        "Earnings dates are announced about a week ahead.",
+        "Oracle typically reports earnings in the second week of March.",
     ],
 )
-def test_a_source_leading_a_note_or_hidden_in_a_longer_word_is_not_kept(note, summary):
-    with pytest.raises(ConsolidationError, match="lose sources"):
-        check_summaries([summary], required_sources([note], []), [])
+def test_user_wishes_cadence_sources_alerting_and_timing_are_instructions(note):
+    assert is_instruction(note)
 
 
-def test_required_sources_skip_common_words_months_and_names_the_watch_keeps():
-    notes = [
-        "Both Reuters and Bun's changelog report it. What matters is timing.",
-        "In June, check both feeds and what bun ships; Stargate' news lands on Fridays.",
+def test_facts_and_observations_are_not_instructions():
+    assert not is_instruction("Oracle has over $100B net debt.")
+    assert not is_instruction(NOTES[2])
+
+
+def test_every_instruction_note_must_be_carried_and_facts_may_go():
+    carried = [
+        Summary(
+            text="No notification unless a breakthrough tool launch occurs; "
+            "earnings calls follow the release the same or next day.",
+            carries=[1, 2],
+        )
     ]
-    staying = ["Fridays are when Reuters posts."]
+    assert check_summaries(carried, NOTES, []) == [carried[0].text]
 
-    # "Both"/"What" appear in lowercase, "June" is a month, Reuters and Fridays
-    # are already in a staying note, and Bun's/bun are one word written lowercase.
-    assert required_sources(notes, staying) == ["Stargate"]
+    with pytest.raises(ConsolidationError, match=r"not carried: \[2\]"):
+        check_summaries(
+            [
+                Summary(
+                    text="No notification unless a breakthrough tool launch occurs.",
+                    carries=[1, 2],
+                )
+            ],
+            NOTES,
+            [],
+        )
+
+
+def test_a_claimed_instruction_must_keep_enough_of_its_words():
+    with pytest.raises(ConsolidationError, match=r"not carried: \[1\]"):
+        check_summaries(
+            [
+                Summary(
+                    text="Earnings calls follow the release the same or next day.",
+                    carries=[1, 2],
+                )
+            ],
+            NOTES,
+            [],
+        )
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "GuruFocus covers Oracle earnings calls the same or next day.",
+        "Oracle earnings calls follow the release within 2 days.",
+        "Oracle earnings calls are listed on gurufocus.com the same or next day.",
+    ],
+)
+def test_summaries_may_name_nothing_the_notes_do_not(summary):
+    with pytest.raises(ConsolidationError, match="names what no note does"):
+        check_summaries([Summary(text=summary, carries=[2])], NOTES[1:], [])
+
+
+def test_plain_sentence_openers_are_not_names():
+    text = "Track Oracle earnings calls; expect them the same or next day."
+    assert check_summaries([Summary(text=text, carries=[1])], NOTES[1:2], []) == [text]
 
 
 def test_summaries_that_repeat_a_staying_note_are_dropped():
+    notes = [KNOWN, "Check site1.example.com on Fridays."]
     assert check_summaries(
-        [KNOWN, "Check site1.example.com on Fridays."],
-        ["site1.example.com"],
+        [
+            Summary(text=KNOWN, carries=[1]),
+            Summary(text="Check site1.example.com on Fridays."),
+        ],
+        notes,
         [REPEAT],
     ) == ["Check site1.example.com on Fridays."]
 
@@ -392,14 +449,18 @@ def test_summaries_that_repeat_a_staying_note_are_dropped():
     ("summaries", "match"),
     [
         (["one"] * (MAX_SUMMARIES + 1), "at most"),
-        (["x" * 601], "characters"),
+        (["x" * 801], "characters"),
         (["As of December 2, 2026, the price is $5 on site1.example.com."], "dated"),
         (["", "  "], "no summaries"),
     ],
 )
 def test_invalid_summaries_are_refused(summaries, match):
     with pytest.raises(ConsolidationError, match=match):
-        check_summaries(summaries, ["site1.example.com"], [])
+        check_summaries(
+            [Summary(text=t) for t in summaries],
+            ["site1.example.com posts, as of December 2, 2026, $5 x"],
+            [],
+        )
 
 
 def mem0_with_adds(stored: list[dict], statuses=("SUCCEEDED",)):
@@ -547,10 +608,17 @@ async def test_an_add_answered_at_once_is_counted_without_waiting_for_an_event()
 
 
 @pytest.mark.asyncio
-async def test_a_consolidation_answer_that_loses_a_source_is_sent_back_once():
-    answers = iter(
-        [["Search filings weekly."], ["Search Reuters and Bloomberg weekly."]]
-    )
+async def test_a_consolidation_answer_that_drops_an_instruction_is_sent_back_once():
+    first = {
+        "text": "Earnings calls follow the release the same or next day.",
+        "carries": [2],
+    }
+    second = {
+        "text": "No notification unless a breakthrough tool launch occurs; earnings "
+        "calls follow the release the same or next day.",
+        "carries": [1, 2],
+    }
+    answers = iter([[first], [second]])
     calls = []
 
     def model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
@@ -563,10 +631,9 @@ async def test_a_consolidation_answer_that_loses_a_source_is_sent_back_once():
     agent = create_consolidation_agent()
     with agent.override(model=FunctionModel(model)):
         result = await agent.run(
-            "notes",
-            deps=ConsolidationDeps(sources=["Bloomberg", "Reuters"], staying=[]),
+            "notes", deps=ConsolidationDeps(notes=NOTES, staying=[])
         )
 
-    assert result.output.summaries == ["Search Reuters and Bloomberg weekly."]
+    assert result.output.summaries[0].text == second["text"]
     assert len(calls) == 2
-    assert "lose sources" in str(calls[1][-1])
+    assert "not carried: [1]" in str(calls[1][-1])

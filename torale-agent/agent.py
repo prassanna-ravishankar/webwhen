@@ -158,7 +158,7 @@ def create_research_agent(
 class ConsolidationDeps:
     """What a consolidation answer is checked against: see hygiene.check_summaries."""
 
-    sources: list[str]
+    notes: list[str]
     staying: list[str]
 
 
@@ -186,11 +186,9 @@ def create_consolidation_agent(
         ctx: RunContext[ConsolidationDeps], output: ConsolidatedNotes
     ) -> ConsolidatedNotes:
         try:
-            summaries = check_summaries(
-                output.summaries, ctx.deps.sources, ctx.deps.staying
-            )
+            check_summaries(output.summaries, ctx.deps.notes, ctx.deps.staying)
         except ConsolidationError as e:
             raise ModelRetry(f"{e}. Rewrite the summaries to fix this.") from e
-        return ConsolidatedNotes(summaries=summaries)
+        return output
 
     return agent

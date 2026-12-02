@@ -43,8 +43,14 @@ from agent import (
     create_monitoring_agent,
     create_research_agent,
 )
-from hygiene import RosterError, apply_hygiene, plan_hygiene
-from models import Clients, MonitoringDeps, MonitoringResponse, create_clients
+from hygiene import RosterError, apply_hygiene, is_instruction, plan_hygiene
+from models import (
+    Clients,
+    MonitoringDeps,
+    MonitoringResponse,
+    Summary,
+    create_clients,
+)
 from prompts import consolidation_prompt
 from runtime import MONITORING_USAGE_LIMITS, RESEARCH_USAGE_LIMITS, record_run_usage
 from tools import extract_activity
@@ -67,16 +73,15 @@ HYGIENE_PLAN_MODE = "hygiene_plan"
 HYGIENE_APPLY_MODE = "hygiene_apply"
 
 
-async def consolidate_notes(
-    notes: list[str], staying: list[str], sources: list[str]
-) -> list[str]:
+async def consolidate_notes(notes: list[str], staying: list[str]) -> list[Summary]:
     """A cheap model call rewriting a watch's over-cap notes into summaries.
 
     Refused answers are retried with the reason (see create_consolidation_agent).
     """
+    instructions = [n for n, note in enumerate(notes, 1) if is_instruction(note)]
     result = await create_consolidation_agent().run(
-        consolidation_prompt(notes, staying, sources),
-        deps=ConsolidationDeps(sources=sources, staying=staying),
+        consolidation_prompt(notes, instructions),
+        deps=ConsolidationDeps(notes=notes, staying=staying),
     )
     return result.output.summaries
 
