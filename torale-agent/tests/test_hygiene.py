@@ -236,3 +236,35 @@ async def test_apply_deletes_exactly_the_given_ids_in_batches(monkeypatch):
     assert result == {"deleted": 3}
     batches = [c.args[0] for c in mem0.batch_delete.await_args_list]
     assert batches == [[{"memory_id": "a"}, {"memory_id": "b"}], [{"memory_id": "c"}]]
+
+
+@pytest.mark.asyncio
+async def test_a_dropped_connection_on_a_listing_is_retried(monkeypatch):
+    monkeypatch.setattr(hygiene, "RETRY_DELAY", 0)
+    mem0 = fake_mem0(apps={}, watches={("u1", "w1"): [memory(KNOWN, 1)]})
+    listing = mem0.get_all.side_effect
+    failures = [hygiene.NetworkError("dropped", "NET_001")]
+
+    async def flaky(**kwargs):
+        if failures:
+            raise failures.pop()
+        return await listing(**kwargs)
+
+    mem0.get_all = AsyncMock(side_effect=flaky)
+
+    plan = await plan_hygiene(mem0, [{"task_id": "w1", "user_id": "u1"}], 1, ["u1"])
+
+    assert plan["kept"] == 1
+    assert mem0.get_all.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_a_listing_that_keeps_failing_ends_the_plan(monkeypatch):
+    monkeypatch.setattr(hygiene, "RETRY_DELAY", 0)
+    mem0 = fake_mem0(apps={}, watches={})
+    mem0.get_all = AsyncMock(side_effect=hygiene.NetworkError("down", "NET_001"))
+
+    with pytest.raises(hygiene.NetworkError):
+        await plan_hygiene(mem0, [{"task_id": "w1", "user_id": "u1"}], 1, ["u1"])
+
+    assert mem0.get_all.await_count == hygiene.LIST_ATTEMPTS
