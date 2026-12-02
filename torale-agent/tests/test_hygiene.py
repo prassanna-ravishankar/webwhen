@@ -477,3 +477,15 @@ async def test_a_repeated_apply_after_a_partial_add_changes_nothing():
     mem0.add.assert_not_awaited()
     assert [m["id"] for m in stored] == ["o1", "s1"]
     assert result["consolidated"] == 0
+
+
+@pytest.mark.asyncio
+async def test_a_replayed_consolidation_whose_originals_are_gone_adds_nothing():
+    stored = [{"id": "o1", "memory": "a"}]
+    mem0 = mem0_with_adds(stored)
+
+    result = await apply_hygiene(mem0, [], [CONSOLIDATION], run_id=7)
+
+    mem0.add.assert_not_awaited()
+    assert [m["id"] for m in stored] == ["o1"]
+    assert "no longer stored" in result["consolidate_failed"][0]["reason"]
