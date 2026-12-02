@@ -519,6 +519,15 @@ def test_a_camel_case_name_opening_a_sentence_still_needs_grounding():
         )
 
 
+def test_a_dated_summary_is_refused_naming_the_dated_phrase():
+    with pytest.raises(ConsolidationError, match="remove '2026'"):
+        check_summaries(
+            [Summary(text="Key sources for March 2026 incidents include Reco.")],
+            ["Key sources for March 2026 incidents include Reco."],
+            [],
+        )
+
+
 def test_plain_sentence_openers_are_not_names():
     text = "Track Oracle earnings calls; expect them the same or next day."
     assert check_summaries([Summary(text=text, carries=[1])], NOTES[1:2], []) == [text]

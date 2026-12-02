@@ -104,11 +104,17 @@ _RECURRING = re.compile(
 )
 
 
+def _dated_phrase(text: str) -> str | None:
+    """The phrase that pins text to a point in time, if any."""
+    if found := _POINT_IN_TIME.search(text):
+        return found.group()
+    if (found := _CALENDAR_DATE.search(text)) and not _RECURRING.search(text):
+        return found.group()
+    return None
+
+
 def _is_dated_status(text: str) -> bool:
-    return bool(
-        _POINT_IN_TIME.search(text)
-        or (_CALENDAR_DATE.search(text) and not _RECURRING.search(text))
-    )
+    return _dated_phrase(text) is not None
 
 
 # A new memory repeats a recalled one when most of its content words are already

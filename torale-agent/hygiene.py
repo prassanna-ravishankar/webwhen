@@ -33,7 +33,7 @@ from mem0.exceptions import MemoryError as Mem0Error
 from mem0.exceptions import NetworkError, RateLimitError
 
 from models import SYSTEM_MEMORY_APP_ID, Summary
-from tools import _content_words, _is_dated_status, _repeated_memory
+from tools import _content_words, _dated_phrase, _is_dated_status, _repeated_memory
 
 MEMORY_CAP = 80
 # One page per listing: mem0's 100-per-page paging repeats and skips memories.
@@ -225,8 +225,11 @@ def check_summaries(
             continue
         if len(text) > SUMMARY_MAX_CHARS:
             raise ConsolidationError(f"summary over {SUMMARY_MAX_CHARS} characters")
-        if _is_dated_status(text):
-            raise ConsolidationError(f"dated summary: {text!r}")
+        if phrase := _dated_phrase(text):
+            raise ConsolidationError(
+                f"dated summary: remove {phrase!r} and the point-in-time detail around "
+                f"it from {text[:80]!r}"
+            )
         if added := _ungrounded(text, grounds):
             raise ConsolidationError(f"summary names what no note does: {added}")
         known = _repeated_memory(text, staying)
