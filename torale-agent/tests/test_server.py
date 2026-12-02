@@ -473,12 +473,28 @@ async def test_consolidation_falls_back_once_to_the_research_model():
 
 
 @pytest.mark.asyncio
-async def test_consolidation_that_fails_on_both_models_is_a_refusal():
+async def test_consolidation_refused_on_every_attempt_by_both_models_is_a_refusal():
+    async def refused(prompt, deps):
+        deps.refusals.extend(["dated summary"] * 3)
+        raise UnexpectedModelBehavior("Exceeded maximum output retries (2)")
+
     failing = MagicMock()
-    failing.run = AsyncMock(side_effect=UnexpectedModelBehavior("retries exceeded"))
+    failing.run = AsyncMock(side_effect=refused)
 
     with (
         patch.object(server, "create_consolidation_agent", return_value=failing),
-        pytest.raises(server.ConsolidationError, match="retries exceeded"),
+        pytest.raises(server.ConsolidationError, match="dated summary"),
+    ):
+        await server.consolidate_notes(["User wants daily checks."], [])
+
+
+@pytest.mark.asyncio
+async def test_an_empty_answer_from_the_fallback_stays_retryable():
+    failing = MagicMock()
+    failing.run = AsyncMock(side_effect=UnexpectedModelBehavior("empty response"))
+
+    with (
+        patch.object(server, "create_consolidation_agent", return_value=failing),
+        pytest.raises(UnexpectedModelBehavior),
     ):
         await server.consolidate_notes(["User wants daily checks."], [])

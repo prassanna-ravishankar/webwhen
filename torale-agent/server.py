@@ -91,9 +91,10 @@ async def consolidate_notes(notes: list[str], staying: list[str]) -> list[Summar
     if the cheap model still fails, RESEARCH_MODEL gets one run.
     """
     prompt = consolidation_prompt(notes, *steering(notes))
-    deps = ConsolidationDeps(notes=notes, staying=staying)
     try:
-        result = await create_consolidation_agent().run(prompt, deps=deps)
+        result = await create_consolidation_agent().run(
+            prompt, deps=ConsolidationDeps(notes=notes, staying=staying)
+        )
     except UnexpectedModelBehavior as e:
         # One attempt on the stronger model for watches the cheap one cannot do.
         logfire.info(
@@ -101,13 +102,17 @@ async def consolidate_notes(notes: list[str], staying: list[str]) -> list[Summar
             model=RESEARCH_MODEL,
             error=str(e),
         )
+        deps = ConsolidationDeps(notes=notes, staying=staying)
         try:
             result = await create_consolidation_agent(RESEARCH_MODEL).run(
                 prompt, deps=deps
             )
         except UnexpectedModelBehavior as e:
-            # Both models answered and neither passed: a refusal, not an outage.
-            raise ConsolidationError(str(e)) from e
+            # Refused on every attempt: remembered, so unchanged notes are not
+            # retried. Anything else (an empty answer) stays retryable.
+            if deps.refused:
+                raise ConsolidationError(deps.refusals[-1]) from e
+            raise
     return result.output.summaries
 
 

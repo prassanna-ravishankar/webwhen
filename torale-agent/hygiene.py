@@ -392,9 +392,10 @@ async def _list(mem0: AsyncMemoryClient, filters: dict) -> list[dict[str, Any]]:
 
 
 def _fingerprint(memories: list[dict[str, Any]]) -> str:
-    """Identifies a set of notes, to tell whether a watch changed since a failure."""
-    ids = "\n".join(sorted(m["id"] for m in memories))
-    return hashlib.sha256(ids.encode()).hexdigest()[:16]
+    """Identifies a set of notes by id and text, to tell whether a watch changed
+    since a failure."""
+    notes = "\n".join(sorted(f"{m['id']}\t{m.get('memory', '')}" for m in memories))
+    return hashlib.sha256(notes.encode()).hexdigest()[:16]
 
 
 async def plan_hygiene(
