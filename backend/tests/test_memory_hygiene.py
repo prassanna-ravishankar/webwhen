@@ -24,6 +24,8 @@ class FakeDb:
         self.stored: str | None = None
 
     async def fetch_all(self, query, *args):
+        if "FROM users" in query:
+            return [{"id": "u1"}, {"id": "u2"}]
         self.calls.append("roster")
         return ROSTER
 
@@ -80,7 +82,12 @@ async def test_dryrun_plans_and_exports_but_deletes_nothing():
 
     assert db.calls == ["roster", "hygiene_plan", "export", "prune"]
     plan_call = agent.await_args_list[0].args[0]
-    assert plan_call == {"mode": "hygiene_plan", "roster": ROSTER, "previous_roster_size": 3}
+    assert plan_call == {
+        "mode": "hygiene_plan",
+        "roster": ROSTER,
+        "previous_roster_size": 3,
+        "user_ids": ["u1", "u2"],
+    }
     assert json.loads(db.stored) == PLAN["removals"]
 
 

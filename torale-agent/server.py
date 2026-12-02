@@ -377,6 +377,7 @@ class ToraleAgentExecutor(AgentExecutor):
                         self.clients.mem0,
                         list(metadata.get("roster") or []),
                         int(metadata.get("previous_roster_size") or 0),
+                        list(metadata.get("user_ids") or []),
                     )
                     span.set_attributes(
                         {"counts": result["counts"], "kept": result["kept"]}

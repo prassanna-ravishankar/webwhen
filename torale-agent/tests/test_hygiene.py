@@ -81,6 +81,16 @@ def test_a_repeat_naming_a_new_source_stays():
     assert removed(plan) == {}
 
 
+def test_a_repeat_starting_with_a_different_source_stays():
+    plan = Plan()
+
+    plan_watch(
+        [memory(KNOWN, 1), memory(KNOWN.replace("Hypebeast", "Highsnobiety"), 2)], plan
+    )
+
+    assert removed(plan) == {}
+
+
 def test_over_the_cap_sourceless_memories_go_first_then_the_oldest():
     sourced = [
         memory(f"Source number {n} is on site{n}.example.com", n) for n in range(1, 81)
@@ -136,13 +146,17 @@ def fake_mem0(apps: dict[str, list[dict]], watches: dict[tuple[str, str], list[d
 @pytest.mark.asyncio
 async def test_memories_of_watches_not_in_the_roster_go_and_shared_memory_is_untouched():
     mem0 = fake_mem0(
-        apps={"deleted-watch": [memory("A pattern from a deleted watch.", 1)]},
+        apps={
+            "deleted-watch": [
+                memory("A pattern from a deleted watch.", 1, user_id="u1")
+            ]
+        },
         watches={
             ("u1", "w1"): [memory(KNOWN, 2), memory("Palace drops on Fridays.", 3)]
         },
     )
 
-    plan = await plan_hygiene(mem0, [{"task_id": "w1", "user_id": "u1"}], 1)
+    plan = await plan_hygiene(mem0, [{"task_id": "w1", "user_id": "u1"}], 1, ["u1"])
 
     assert plan["counts"] == {"gone": 1}
     assert [m["id"] for m in plan["removals"]] == ["m1"]
@@ -162,7 +176,7 @@ async def test_a_missing_or_shrunk_roster_plans_nothing(roster_size, previous):
     roster = [{"task_id": f"w{n}", "user_id": "u1"} for n in range(roster_size)]
 
     with pytest.raises(RosterError):
-        await plan_hygiene(mem0, roster, previous)
+        await plan_hygiene(mem0, roster, previous, ["u1"])
 
     mem0.get_all.assert_not_awaited()
 
@@ -171,12 +185,33 @@ async def test_a_missing_or_shrunk_roster_plans_nothing(roster_size, previous):
 async def test_a_foreign_roster_that_would_mostly_remove_unknown_watches_plans_nothing():
     """Staging shares prod's mem0 project: its roster sees prod's watches as deleted."""
     mem0 = fake_mem0(
-        apps={"prod-watch": [memory(f"Prod pattern {n}.", n) for n in range(1, 4)]},
+        apps={
+            "prod-watch": [
+                memory(f"Prod pattern {n}.", n, user_id="u1") for n in range(1, 4)
+            ]
+        },
         watches={("u1", "staging-watch"): [memory("A staging pattern.", 5)]},
     )
 
     with pytest.raises(RosterError):
-        await plan_hygiene(mem0, [{"task_id": "staging-watch", "user_id": "u1"}], 0)
+        await plan_hygiene(
+            mem0, [{"task_id": "staging-watch", "user_id": "u1"}], 0, ["u1"]
+        )
+
+
+@pytest.mark.asyncio
+async def test_memories_of_another_environments_users_are_never_gone():
+    """Staging shares prod's mem0 project; its users are not in prod's user list."""
+    mem0 = fake_mem0(
+        apps={
+            "staging-watch": [memory("A staging pattern.", 1, user_id="staging-user")]
+        },
+        watches={("u1", "w1"): [memory(KNOWN, 2)]},
+    )
+
+    plan = await plan_hygiene(mem0, [{"task_id": "w1", "user_id": "u1"}], 1, ["u1"])
+
+    assert plan["removals"] == []
 
 
 @pytest.mark.asyncio
@@ -188,7 +223,7 @@ async def test_a_watch_with_more_memories_than_one_page_stops_the_plan(monkeypat
     )
 
     with pytest.raises(RuntimeError, match="PAGE_SIZE"):
-        await plan_hygiene(mem0, [{"task_id": "w1", "user_id": "u1"}], 1)
+        await plan_hygiene(mem0, [{"task_id": "w1", "user_id": "u1"}], 1, ["u1"])
 
 
 @pytest.mark.asyncio

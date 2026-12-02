@@ -3,7 +3,8 @@
 The backend sends the roster of watches whose memories stay (active, paused, and
 completed in the last 30 days). Planning lists mem0 and picks removals in this order:
 
-1. gone: every memory of an app (watch) that is not in the roster
+1. gone: every memory of a prod user's app (watch) that is not in the roster; staging
+   shares this mem0 project, and its users are not prod users, so it is left alone
 2. dated: dated status that slipped past add_memory's guard (stored after it went live;
    older dated memories were reviewed in the December 2026 cleanup and kept on purpose)
 3. repeat: a near-repeat of an older kept memory that names no new source
@@ -32,7 +33,12 @@ DELETE_BATCH = 500
 DATED_GUARD_SINCE = datetime(2026, 11, 30, 11, 5, tzinfo=UTC)
 
 _DOMAIN = re.compile(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b", re.IGNORECASE)
-_PROPER = re.compile(r"(?<=\s)[A-Z][A-Za-z0-9&'-]+")
+_PROPER = re.compile(r"\b[A-Z][A-Za-z0-9&'-]+")
+# Capitalised words that start memories without naming a source.
+_NOT_SOURCES = frozenset(
+    "user agent the a an this these that for in on at as when after before major official "
+    "new most many some search searching tracking checking monitoring".split()
+)
 
 
 class RosterError(ValueError):
@@ -41,7 +47,8 @@ class RosterError(ValueError):
 
 def _sources(text: str) -> set[str]:
     """Domains and proper names in text: what makes a memory point at a source."""
-    return {s.lower() for s in _DOMAIN.findall(text) + _PROPER.findall(text)}
+    names = {s.lower() for s in _DOMAIN.findall(text) + _PROPER.findall(text)}
+    return names - _NOT_SOURCES
 
 
 @dataclass
@@ -113,9 +120,16 @@ async def _list(mem0: AsyncMemoryClient, filters: dict) -> list[dict[str, Any]]:
 
 
 async def plan_hygiene(
-    mem0: AsyncMemoryClient, roster: list[dict[str, str]], previous_roster_size: int
+    mem0: AsyncMemoryClient,
+    roster: list[dict[str, str]],
+    previous_roster_size: int,
+    user_ids: list[str],
 ) -> dict[str, Any]:
-    """List mem0 and return the removals with their full records, plus counts."""
+    """List mem0 and return the removals with their full records, plus counts.
+
+    roster: the watches whose memories stay. user_ids: every prod user, so memories
+    of other environments' users are never treated as gone.
+    """
     if not roster or len(roster) < previous_roster_size * MIN_ROSTER_SHARE:
         raise RosterError(
             f"Roster of {len(roster)} watches against {previous_roster_size} last run; "
@@ -123,9 +137,11 @@ async def plan_hygiene(
         )
     plan = Plan()
     live = {w["task_id"] for w in roster}
+    users = set(user_ids)
     for app in sorted(await _app_ids(mem0) - live - {SYSTEM_MEMORY_APP_ID}):
         for memory in await _list(mem0, {"app_id": app}):
-            plan.remove(memory, "gone")
+            if memory.get("user_id") in users:
+                plan.remove(memory, "gone")
     gone = len(plan.removals)
     kept, listed = 0, 0
     for watch in roster:

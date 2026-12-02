@@ -42,8 +42,15 @@ async def run_memory_hygiene() -> None:
     previous = await db.fetch_val(
         "SELECT roster_size FROM memory_hygiene_runs ORDER BY created_at DESC LIMIT 1"
     )
+    # Every prod user, so the agent never treats another environment's memories as gone.
+    user_ids = [row["id"] for row in await db.fetch_all("SELECT id::text AS id FROM users")]
     plan = await call_hygiene_agent(
-        {"mode": "hygiene_plan", "roster": roster, "previous_roster_size": previous or 0}
+        {
+            "mode": "hygiene_plan",
+            "roster": roster,
+            "previous_roster_size": previous or 0,
+            "user_ids": user_ids,
+        }
     )
     run_id = await db.fetch_val(
         """
