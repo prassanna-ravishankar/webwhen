@@ -140,6 +140,17 @@ async def call_research_agent(prompt: str) -> str:
     )
 
 
+async def call_hygiene_agent(metadata: dict) -> dict:
+    """Run a memory-hygiene step (plan or apply) on the agent and return its result."""
+    return await _call_agent_internal(
+        settings.agent_url,
+        "memory hygiene",
+        metadata,
+        lambda data: data,
+        timeout=RESEARCH_TIMEOUT,
+    )
+
+
 async def _call_agent_internal(
     base_url: str,
     prompt: str,

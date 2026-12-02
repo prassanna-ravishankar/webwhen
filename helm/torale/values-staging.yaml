@@ -27,6 +27,8 @@ image:
 
 # Staging resource sizing (minimal, no autoscaling)
 api:
+  # Never on: staging shares prod's mem0 project.
+  memoryHygiene: "off"
   replicaCount: 1
   autoscaling:
     enabled: false
