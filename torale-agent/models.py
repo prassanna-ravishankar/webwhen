@@ -26,12 +26,21 @@ def shared_memory_recall() -> bool:
     return os.getenv("SHARED_MEMORY_RECALL", "").lower() == "true"
 
 
+class Summary(BaseModel):
+    """One summary note and the instruction notes it carries."""
+
+    text: str = Field(description="The summary note.")
+    carries: list[int] = Field(
+        default_factory=list,
+        description="Numbers of the instruction notes this summary carries.",
+    )
+
+
 class ConsolidatedNotes(BaseModel):
     """One watch's over-cap notes, rewritten by the consolidation call."""
 
-    summaries: list[str] = Field(
-        max_length=5,
-        description="At most 5 summary notes that keep every source, tactic and timing.",
+    summaries: list[Summary] = Field(
+        max_length=5, description="At most 5 summary notes."
     )
 
 

@@ -32,8 +32,8 @@ from mem0 import AsyncMemoryClient
 from mem0.exceptions import MemoryError as Mem0Error
 from mem0.exceptions import NetworkError, RateLimitError
 
-from models import SYSTEM_MEMORY_APP_ID
-from tools import _is_dated_status, _repeated_memory
+from models import SYSTEM_MEMORY_APP_ID, Summary
+from tools import _content_words, _is_dated_status, _repeated_memory
 
 MEMORY_CAP = 80
 # One page per listing: mem0's 100-per-page paging repeats and skips memories.
@@ -46,7 +46,9 @@ LIST_ATTEMPTS = 3
 RETRY_DELAY = 2.0
 # Consolidation: summaries per watch, their length, and how long an add may queue.
 MAX_SUMMARIES = 5
-SUMMARY_MAX_CHARS = 600
+SUMMARY_MAX_CHARS = 800
+# An instruction note is carried by a summary that claims it and keeps this share of its words.
+CARRIED_SHARE = 0.3
 EVENT_POLLS = 30
 EVENT_POLL_DELAY = 2.0
 _TRANSIENT = (NetworkError, RateLimitError, httpx.TransportError)
@@ -58,16 +60,36 @@ DATED_GUARD_SINCE = datetime(2026, 11, 30, 11, 5, tzinfo=UTC)
 
 _DOMAIN = re.compile(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b", re.IGNORECASE)
 _PROPER = re.compile(r"\b[A-Z][A-Za-z0-9&'-]+")
-# Dates are what summaries drop, so month names never count as sources.
-_MONTHS = frozenset(
-    "january february march april may june july august september october november "
-    "december".split()
-)
 _WORD = re.compile(r"[A-Za-z0-9&'-]+")
 # Capitalised words that start memories without naming a source.
 _NOT_SOURCES = frozenset(
     "user agent the a an this these that for in on at as when after before major official "
     "new most many some search searching tracking checking monitoring".split()
+)
+_INSTRUCTION = re.compile(
+    r"^(?:the )?user (?:recommends|states|wants|plans|intends|advises|suggests|"
+    r"prefers|expects|asks|requests|follows|indicates|instructs|specifies|considers|"
+    r"will)\b",
+    re.IGNORECASE,
+)
+_STEERING = re.compile(
+    r"\b(?:daily|weekly|hourly|monthly|cadence|frequen\w*|schedul\w*|notif\w*|"
+    r"alert\w*|ahead|same day|next day|after-hours|weekends?|weekdays?|browse|stale|"
+    r"prefer\w*|announc\w*|timing|time ?zone|typically|usually|quarterly|week of)\b",
+    re.IGNORECASE,
+)
+# Where to look: a directive to search or check, or a note on what a source covers.
+_SOURCE_USE = re.compile(
+    r"^(?:search|check|use|monitor|track|follow|watch|browse|query|look)\b|"
+    r"\b(?:provides?|publish\w*|covers?|posts?|breaks?|lists?|carries|feeds?|"
+    r"aggregat\w*|site:)\b",
+    re.IGNORECASE,
+)
+# Capitalised words a summary may start a sentence with without naming anything.
+_PLAIN_CAPITALS = _NOT_SOURCES | frozenset(
+    "monitor monitoring track search check use follow watch skip expect focus treat "
+    "ignore notify alert look run prioritize prioritise avoid do only if when during "
+    "keep send stay rely prefer it its they there news new no not".split()
 )
 
 
@@ -79,9 +101,8 @@ class ConsolidationError(ValueError):
     """Summaries are missing, invalid or not stored; the watch's memories stay as they are."""
 
 
-# Rewrites over-cap notes into summaries, given the notes that stay and the
-# sources the summaries must keep: (notes, staying, sources) -> summaries.
-Consolidator = Callable[[list[str], list[str], list[str]], Awaitable[list[str]]]
+# Rewrites over-cap notes into summaries, given the notes that stay.
+Consolidator = Callable[[list[str], list[str]], Awaitable[list[Summary]]]
 
 
 def _sources(text: str) -> set[str]:
@@ -100,57 +121,92 @@ def _word(token: str) -> str:
 
 
 def _identifiers(text: str) -> set[str]:
-    """Every domain and word in text, normalised, to look sources up exactly."""
+    """Every domain and word in text, normalised, to look names up exactly."""
     return _domains(text) | {_word(w) for w in _WORD.findall(text)}
 
 
-def required_sources(notes: list[str], staying: list[str]) -> list[str]:
-    """Sources named in notes that the staying notes do not already name.
+def is_instruction(note: str) -> bool:
+    """A note that steers future runs: what the user wants, or cadence, sources,
+    alerting or timing. Everything else is a fact or observation and may go."""
+    return bool(
+        _INSTRUCTION.search(note)
+        or _STEERING.search(note)
+        or _SOURCE_USE.search(note)
+        or _domains(note)
+    )
 
-    A source is a domain, or a capitalised word that is never written in lowercase
-    in this watch's notes: "Reuters" counts, a sentence that starts "Both" does not.
-    """
-    texts = notes + staying
-    common = {_word(w) for t in texts for w in _WORD.findall(t) if w[0].islower()}
-    forms: dict[str, str] = {}
-    for note in notes:
-        for domain in _domains(note):
-            forms.setdefault(domain, domain)
-        for name in _PROPER.findall(note):
-            forms.setdefault(_word(name), name.removesuffix("'s").rstrip("'"))
-    named = set(forms) - common - _NOT_SOURCES - _MONTHS
-    named -= set().union(*map(_identifiers, staying))
-    return sorted(forms[n] for n in named)
+
+def _ungrounded(summary: str, grounds: set[str]) -> list[str]:
+    """Names, numbers and domains in summary that its notes never mention."""
+    words = [
+        w
+        for w in _WORD.findall(summary)
+        if (w[0].isupper() or any(c.isdigit() for c in w))
+        and _word(w) not in grounds
+        and _word(w) not in _PLAIN_CAPITALS
+    ]
+    return words + sorted(_domains(summary) - grounds)
+
+
+def _carried(note: str, summary: str) -> bool:
+    """summary keeps note's domains and enough of its words to carry it."""
+    if _domains(note) - _domains(summary):
+        return False
+    words = _content_words(note)
+    kept = len(words & _content_words(summary))
+    return not words or kept >= CARRIED_SHARE * len(words)
 
 
 def check_summaries(
-    summaries: list[str], sources: list[str], staying: list[str]
+    summaries: list[Summary], notes: list[str], staying: list[str]
 ) -> list[str]:
-    """Summaries that may replace notes, or ConsolidationError.
+    """Summary texts that may replace notes, or ConsolidationError.
 
-    Summaries repeating a note that stays are dropped. Every one of sources (see
-    required_sources) must appear, as a whole word, in a summary.
+    Summaries name nothing (proper noun, number, domain) the notes do not, and every
+    instruction note (see is_instruction) is carried by a summary that lists its
+    number and keeps its domains and enough of its words. Facts and observations
+    may be dropped.
+    Summaries repeating a note that stays are dropped; what they carry, it keeps.
     """
     if len(summaries) > MAX_SUMMARIES:
         raise ConsolidationError(f"{len(summaries)} summaries, at most {MAX_SUMMARIES}")
+    grounds = set().union(*map(_identifiers, notes))
     checked: list[str] = []
-    for summary in (s.strip() for s in summaries):
-        if not summary:
+    carried: set[int] = set()
+    for summary in summaries:
+        text = summary.text.strip()
+        if not text:
             continue
-        if len(summary) > SUMMARY_MAX_CHARS:
+        if len(text) > SUMMARY_MAX_CHARS:
             raise ConsolidationError(f"summary over {SUMMARY_MAX_CHARS} characters")
-        if _is_dated_status(summary):
-            raise ConsolidationError(f"dated summary: {summary!r}")
-        known = _repeated_memory(summary, staying)
-        if known and not _sources(summary) - _sources(known):
+        if _is_dated_status(text):
+            raise ConsolidationError(f"dated summary: {text!r}")
+        if added := _ungrounded(text, grounds):
+            raise ConsolidationError(f"summary names what no note does: {added}")
+        known = _repeated_memory(text, staying)
+        if known and not _sources(text) - _sources(known):
+            # Dropped: what it claims to carry counts only if the staying note says it.
+            carried |= {
+                n
+                for n in summary.carries
+                if 0 < n <= len(notes) and _carried(notes[n - 1], known)
+            }
             continue
-        checked.append(summary)
+        carried |= {
+            n
+            for n in summary.carries
+            if 0 < n <= len(notes) and _carried(notes[n - 1], text)
+        }
+        checked.append(text)
     if not checked:
         raise ConsolidationError("no summaries left")
-    found = set().union(*map(_identifiers, checked))
-    lost = [source for source in sources if _word(source) not in found]
+    lost = [
+        n
+        for n, note in enumerate(notes, 1)
+        if is_instruction(note) and n not in carried
+    ]
     if lost:
-        raise ConsolidationError(f"summaries lose sources: {lost}")
+        raise ConsolidationError(f"instruction notes not carried: {lost}")
     return checked
 
 
@@ -291,10 +347,9 @@ async def plan_hygiene(
             picked = over_cap(screened, MAX_SUMMARIES)
             notes = [m["memory"] for m in picked]
             staying = [m["memory"] for m in screened if m not in picked]
-            sources = required_sources(notes, staying)
             try:
                 summaries = check_summaries(
-                    await consolidator(notes, staying, sources), sources, staying
+                    await consolidator(notes, staying), notes, staying
                 )
             except Exception as e:  # Any failure leaves the watch as it is.
                 logger.warning("Consolidating %s failed: %s", watch["task_id"], e)
