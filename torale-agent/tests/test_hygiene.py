@@ -376,6 +376,8 @@ NOTES = [
         "Hypebeast drop section provides launch information.",
         "Security researchers from Snyk and Kaspersky are primary sources for disclosures.",
         "D.A. Davidson and Scotiabank are key firms to monitor for rating shifts.",
+        "Oracle's Q3 earnings are a major event that requires immediate monitoring.",
+        "Earnings guidance needs close attention.",
     ],
 )
 def test_user_wishes_cadence_sources_alerting_and_timing_are_instructions(note):
@@ -391,7 +393,7 @@ def test_every_instruction_note_must_be_carried_and_facts_may_go():
     carried = [
         Summary(
             text="No notification unless a breakthrough tool launch occurs; "
-            "earnings calls follow the release the same or next day.",
+            "Oracle earnings calls follow the release the same or next day.",
             carries=[1, 2],
         )
     ]
@@ -415,7 +417,7 @@ def test_a_claimed_instruction_must_keep_enough_of_its_words():
         check_summaries(
             [
                 Summary(
-                    text="Earnings calls follow the release the same or next day.",
+                    text="Oracle earnings calls follow the release the same or next day.",
                     carries=[1, 2],
                 )
             ],
@@ -435,6 +437,28 @@ def test_a_claimed_instruction_must_keep_enough_of_its_words():
 def test_summaries_may_name_nothing_the_notes_do_not(summary):
     with pytest.raises(ConsolidationError, match="names what no note does"):
         check_summaries([Summary(text=summary, carries=[2])], NOTES[1:], [])
+
+
+def test_a_carried_instruction_keeps_its_names():
+    notes = [
+        "User states that news about key partners such as OpenAI is the main catalyst.",
+        "User notes that future catalysts matter.",
+    ]
+    with pytest.raises(ConsolidationError, match=r"note 1 needs \['openai'\]"):
+        check_summaries(
+            [
+                Summary(
+                    text="News about key partners is the main catalyst; future "
+                    "catalysts matter.",
+                    carries=[1, 2],
+                )
+            ],
+            notes,
+            [],
+        )
+    # "Future" leads a sentence but is written in lowercase too: not a name.
+    text = "News about key partners such as OpenAI is the main catalyst. Future catalysts matter."
+    assert check_summaries([Summary(text=text, carries=[1, 2])], notes, []) == [text]
 
 
 def test_a_carried_instruction_keeps_its_domains():
@@ -640,12 +664,12 @@ async def test_an_add_answered_at_once_is_counted_without_waiting_for_an_event()
 @pytest.mark.asyncio
 async def test_a_consolidation_answer_that_drops_an_instruction_is_sent_back_once():
     first = {
-        "text": "Earnings calls follow the release the same or next day.",
+        "text": "Oracle earnings calls follow the release the same or next day.",
         "carries": [2],
     }
     second = {
         "text": "No notification unless a breakthrough tool launch occurs; earnings "
-        "calls follow the release the same or next day.",
+        "Oracle calls follow the release the same or next day.",
         "carries": [1, 2],
     }
     answers = iter([[first], [second]])
