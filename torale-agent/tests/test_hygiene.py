@@ -678,6 +678,32 @@ def test_instruction_verbs_match_on_their_stem(note):
     assert is_instruction(note)
 
 
+def test_model_ids_stay_whole_and_generic_acronyms_are_not_required():
+    note = (
+        "User states that llm\u2011stats.com and ai-tldr.dev track releases such as "
+        "Qwen3.8-2.4T-A95B, LFM2.5-VL-3B and API\u2011only GPT-5.6 previews."
+    )
+    carry, _ = steering([note])
+    assert carry == [1]
+    with pytest.raises(ConsolidationError, match=r"needs \['lfm2\.5-vl-3b'\]"):
+        check_summaries(
+            [
+                Summary(
+                    text="llm-stats.com and ai-tldr.dev track releases such as "
+                    "Qwen3.8-2.4T-A95B and GPT-5.6.",
+                    carries=[1],
+                )
+            ],
+            [note],
+            [],
+        )
+    text = (
+        "llm-stats.com and ai-tldr.dev track releases such as Qwen3.8-2.4T-A95B, "
+        "LFM2.5-VL-3B and GPT-5.6."
+    )
+    assert check_summaries([Summary(text=text, carries=[1])], [note], []) == [text]
+
+
 def test_plain_sentence_openers_are_not_names():
     text = "Track Oracle earnings calls; expect them the same or next day."
     assert check_summaries([Summary(text=text, carries=[1])], NOTES[1:2], []) == [text]
