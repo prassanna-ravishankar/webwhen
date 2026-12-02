@@ -541,6 +541,10 @@ def test_a_year_inside_an_identifier_is_not_a_date(text):
     assert not hygiene._dated_phrase(text)
 
 
+def test_an_iso_date_is_still_a_date():
+    assert hygiene._dated_phrase("Release announced on 2026-12-02.") == "2026-12-02"
+
+
 DATED_SOURCES = [
     "Key sources for March 2026 AI agent security incidents include Snyk, Kodem and "
     "Kaspersky.",
@@ -564,6 +568,13 @@ def test_a_dated_instruction_needs_its_names_in_some_summary_but_not_its_words()
             DATED_SOURCES,
             [],
         )
+
+
+def test_a_dated_notes_name_kept_by_a_staying_note_counts():
+    staying = ["Snyk, Kodem and Kaspersky disclose agent security flaws."]
+    alerts = Summary(text="Alert only for actively exploited flaws.", carries=[2])
+    repeat = Summary(text="Snyk, Kodem and Kaspersky disclose agent security flaws.")
+    assert check_summaries([alerts, repeat], DATED_SOURCES, staying) == [alerts.text]
 
 
 @pytest.mark.asyncio

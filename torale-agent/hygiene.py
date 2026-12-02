@@ -242,6 +242,7 @@ def check_summaries(
     common = _common(notes)
     must_carry, names = steering(notes)
     checked: list[str] = []
+    absorbed: list[str] = []
     carried: set[int] = set()
     gaps: dict[int, list[str]] = {}
 
@@ -272,6 +273,7 @@ def check_summaries(
         if known and not _sources(text) - _sources(known):
             # Dropped: what it claims to carry counts only if the staying note says it.
             carried |= carries(summary, known)
+            absorbed.append(known)
             continue
         carried |= carries(summary, text)
         checked.append(text)
@@ -283,7 +285,7 @@ def check_summaries(
         raise ConsolidationError(
             f"instruction notes not carried: {lost}" + (f" ({why})" if why else "")
         )
-    written = set().union(*map(_identifiers, checked))
+    written = set().union(*map(_identifiers, checked + absorbed))
     if missing := [name for name in names if not _grounded(name, written)]:
         raise ConsolidationError(
             f"names from dated notes missing from every summary: {missing}"
