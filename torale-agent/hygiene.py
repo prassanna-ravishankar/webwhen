@@ -13,12 +13,16 @@ completed in the last 30 days). Planning lists mem0 and picks removals in this o
 Applying deletes exactly the ids the backend stored from the plan.
 """
 
+import asyncio
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TypeVar
 
+import httpx
 from mem0 import AsyncMemoryClient
+from mem0.exceptions import NetworkError, RateLimitError
 
 from models import SYSTEM_MEMORY_APP_ID
 from tools import _is_dated_status, _repeated_memory
@@ -29,6 +33,12 @@ PAGE_SIZE = 1000
 # Refuse to plan when the roster shrank below this share of the last run's.
 MIN_ROSTER_SHARE = 0.5
 DELETE_BATCH = 500
+# A run makes about 90 listing calls; a dropped connection on one should not end it.
+LIST_ATTEMPTS = 3
+RETRY_DELAY = 2.0
+_TRANSIENT = (NetworkError, RateLimitError, httpx.TransportError)
+
+T = TypeVar("T")
 # add_memory's dated-status guard (#415) went live here.
 DATED_GUARD_SINCE = datetime(2026, 11, 30, 11, 5, tzinfo=UTC)
 
@@ -94,24 +104,42 @@ def plan_watch(memories: list[dict[str, Any]], plan: Plan) -> int:
     return min(len(kept), MEMORY_CAP)
 
 
+async def _retrying(call: Callable[[], Awaitable[T]]) -> T:
+    """Run a read-only mem0 call, retrying transient network failures."""
+    for attempt in range(1, LIST_ATTEMPTS + 1):
+        try:
+            return await call()
+        except _TRANSIENT:
+            if attempt == LIST_ATTEMPTS:
+                raise
+            await asyncio.sleep(RETRY_DELAY * attempt)
+    raise AssertionError("unreachable")
+
+
 async def _app_ids(mem0: AsyncMemoryClient) -> set[str]:
     """Every app entity in mem0. The entities endpoint pages at 100 whatever is asked."""
     apps: set[str] = set()
     page = 1
     while True:
-        response = await mem0.async_client.get(
-            "/v1/entities/", params={"page": page, "page_size": 100}
-        )
-        response.raise_for_status()
-        body = response.json()
+        body = await _retrying(lambda page=page: _entities_page(mem0, page))
         apps |= {e["name"] for e in body.get("results", []) if e.get("type") == "app"}
         if not body.get("next"):
             return apps
         page += 1
 
 
+async def _entities_page(mem0: AsyncMemoryClient, page: int) -> dict[str, Any]:
+    response = await mem0.async_client.get(
+        "/v1/entities/", params={"page": page, "page_size": 100}
+    )
+    response.raise_for_status()
+    return response.json()
+
+
 async def _list(mem0: AsyncMemoryClient, filters: dict) -> list[dict[str, Any]]:
-    response = await mem0.get_all(filters=filters, page=1, page_size=PAGE_SIZE)
+    response = await _retrying(
+        lambda: mem0.get_all(filters=filters, page=1, page_size=PAGE_SIZE)
+    )
     if response.get("next"):
         raise RuntimeError(
             f"More than {PAGE_SIZE} memories for {filters}; raise PAGE_SIZE"
