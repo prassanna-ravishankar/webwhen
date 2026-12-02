@@ -489,3 +489,21 @@ async def test_a_replayed_consolidation_whose_originals_are_gone_adds_nothing():
     mem0.add.assert_not_awaited()
     assert [m["id"] for m in stored] == ["o1"]
     assert "no longer stored" in result["consolidate_failed"][0]["reason"]
+
+
+@pytest.mark.asyncio
+async def test_an_add_answered_at_once_is_counted_without_waiting_for_an_event():
+    stored = [{"id": "o1", "memory": "a"}, {"id": "o2", "memory": "b"}]
+    mem0 = mem0_with_adds(stored)
+    add = mem0.add.side_effect
+
+    async def answered_at_once(messages, **kwargs):
+        await add(messages, **kwargs)
+        return {"results": [{"id": "new", "event": "ADD"}]}
+
+    mem0.add.side_effect = answered_at_once
+
+    result = await apply_hygiene(mem0, [], [CONSOLIDATION], run_id=7)
+
+    mem0.async_client.get.assert_not_awaited()
+    assert result == {"deleted": 2, "consolidated": 1, "consolidate_failed": []}

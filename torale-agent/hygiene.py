@@ -311,10 +311,12 @@ async def _event_status(mem0: AsyncMemoryClient, event_id: str) -> str:
 
 
 async def _stored(mem0: AsyncMemoryClient, add_response: Mapping[str, Any]) -> None:
-    """Wait for a queued mem0 add to finish; ConsolidationError unless it succeeded."""
-    event_id = add_response.get("event_id")
-    if not event_id:
-        raise ConsolidationError(f"add returned no event: {add_response}")
+    """Wait for a queued mem0 add to finish; ConsolidationError if it failed.
+
+    An add answered at once (no event) needs no wait; the caller counts what is stored.
+    """
+    if not (event_id := add_response.get("event_id")):
+        return
     status = ""
     for _ in range(EVENT_POLLS):
         status = await _retrying(lambda: _event_status(mem0, event_id))
