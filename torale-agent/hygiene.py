@@ -149,10 +149,12 @@ def _ungrounded(summary: str, grounds: set[str]) -> list[str]:
 
 
 def _carried(note: str, summary: str) -> bool:
+    """summary keeps note's domains and enough of its words to carry it."""
+    if _domains(note) - _domains(summary):
+        return False
     words = _content_words(note)
-    return not words or len(words & _content_words(summary)) >= CARRIED_SHARE * len(
-        words
-    )
+    kept = len(words & _content_words(summary))
+    return not words or kept >= CARRIED_SHARE * len(words)
 
 
 def check_summaries(
@@ -162,7 +164,8 @@ def check_summaries(
 
     Summaries name nothing (proper noun, number, domain) the notes do not, and every
     instruction note (see is_instruction) is carried by a summary that lists its
-    number and keeps enough of its words. Facts and observations may be dropped.
+    number and keeps its domains and enough of its words. Facts and observations
+    may be dropped.
     Summaries repeating a note that stays are dropped; what they carry, it keeps.
     """
     if len(summaries) > MAX_SUMMARIES:

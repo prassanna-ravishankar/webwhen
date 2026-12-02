@@ -435,6 +435,14 @@ def test_summaries_may_name_nothing_the_notes_do_not(summary):
         check_summaries([Summary(text=summary, carries=[2])], NOTES[1:], [])
 
 
+def test_a_carried_instruction_keeps_its_domains():
+    notes = ["Check sec.gov and example.com for filings weekly."]
+    with pytest.raises(ConsolidationError, match=r"not carried: \[1\]"):
+        check_summaries(
+            [Summary(text="Check sec.gov for filings weekly.", carries=[1])], notes, []
+        )
+
+
 def test_a_dropped_repeat_carries_only_what_the_staying_note_says():
     notes = [KNOWN, "User wants notifications only for major launches."]
     with pytest.raises(ConsolidationError, match=r"not carried: \[2\]"):
