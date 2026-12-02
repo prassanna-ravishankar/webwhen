@@ -9,10 +9,13 @@ import pytest
 import hygiene
 from hygiene import (
     DATED_GUARD_SINCE,
+    MAX_SUMMARIES,
     MEMORY_CAP,
+    ConsolidationError,
     Plan,
     RosterError,
     apply_hygiene,
+    check_summaries,
     plan_hygiene,
     plan_watch,
 )
@@ -268,3 +271,259 @@ async def test_a_listing_that_keeps_failing_ends_the_plan(monkeypatch):
         await plan_hygiene(mem0, [{"task_id": "w1", "user_id": "u1"}], 1, ["u1"])
 
     assert mem0.get_all.await_count == hygiene.LIST_ATTEMPTS
+
+
+def over_cap_watch() -> list[dict]:
+    """82 memories: 80 sourced and two sourceless, so two are over the cap."""
+    return [
+        memory(f"Source number {n} is on site{n}.example.com", n) for n in range(1, 81)
+    ] + [
+        memory("quiet weeks are common", 81),
+        memory("prices barely move overnight", 82),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_an_over_cap_watch_is_consolidated_into_summaries_that_keep_its_sources():
+    mem0 = fake_mem0(apps={}, watches={("u1", "w1"): over_cap_watch()})
+    seen = {}
+
+    async def consolidator(notes, staying):
+        seen["notes"], seen["staying"] = notes, staying
+        sites = ", ".join(f"site{n}.example.com" for n in range(1, 6))
+        return [f"Sources {sites} post weekly; weeks are quiet."]
+
+    result = await plan_hygiene(
+        mem0, [{"task_id": "w1", "user_id": "u1"}], 1, ["u1"], consolidator
+    )
+
+    # Two over the cap plus MAX_SUMMARIES more: the sourceless pair, then the oldest.
+    assert len(seen["notes"]) == 2 + MAX_SUMMARIES
+    assert seen["notes"][:2] == [
+        "quiet weeks are common",
+        "prices barely move overnight",
+    ]
+    assert len(seen["staying"]) == 82 - 2 - MAX_SUMMARIES
+    assert result["counts"] == {"consolidate": 2 + MAX_SUMMARIES}
+    assert result["kept"] == 82 - 2 - MAX_SUMMARIES + 1
+    [consolidation] = result["consolidations"]
+    assert consolidation["user_id"] == "u1" and consolidation["app_id"] == "w1"
+    assert consolidation["original_ids"] == ["m81", "m82", "m1", "m2", "m3", "m4", "m5"]
+    assert result["consolidate_failed"] == []
+
+
+@pytest.mark.asyncio
+async def test_a_failed_or_invalid_consolidation_leaves_the_watch_to_the_cap_rule():
+    mem0 = fake_mem0(apps={}, watches={("u1", "w1"): over_cap_watch()})
+
+    async def loses_sources(notes, staying):
+        return ["Quiet weeks are common."]
+
+    result = await plan_hygiene(
+        mem0, [{"task_id": "w1", "user_id": "u1"}], 1, ["u1"], loses_sources
+    )
+
+    assert result["counts"] == {"cap": 2}
+    assert result["kept"] == MEMORY_CAP
+    assert result["consolidations"] == []
+    [failure] = result["consolidate_failed"]
+    assert failure["app_id"] == "w1" and "lose sources" in failure["reason"]
+
+
+@pytest.mark.asyncio
+async def test_a_watch_under_the_cap_makes_no_model_call():
+    mem0 = fake_mem0(apps={}, watches={("u1", "w1"): [memory(KNOWN, 1)]})
+    consolidator = AsyncMock()
+
+    result = await plan_hygiene(
+        mem0, [{"task_id": "w1", "user_id": "u1"}], 1, ["u1"], consolidator
+    )
+
+    consolidator.assert_not_awaited()
+    assert result["consolidations"] == []
+
+
+def test_summaries_must_keep_named_sources_not_only_domains():
+    notes = ["Search Reuters and Bloomberg weekly for filings."]
+
+    with pytest.raises(ConsolidationError, match="bloomberg"):
+        check_summaries(["Search Reuters weekly for filings."], notes, [])
+    assert check_summaries(["Reuters and Bloomberg carry filings weekly."], notes, [])
+
+
+@pytest.mark.parametrize(
+    ("note", "summary"),
+    [
+        ("Reuters publishes filings weekly.", "Check filings weekly."),
+        ("Filings land on example.com first.", "Filings land on notexample.com first."),
+    ],
+)
+def test_a_source_leading_a_note_or_hidden_in_a_longer_word_is_not_kept(note, summary):
+    with pytest.raises(ConsolidationError, match="lose sources"):
+        check_summaries([summary], [note], [])
+
+
+def test_summaries_that_repeat_a_staying_note_are_dropped():
+    assert check_summaries(
+        [KNOWN, "Check site1.example.com on Fridays."],
+        ["site1.example.com posts"],
+        [REPEAT],
+    ) == ["Check site1.example.com on Fridays."]
+
+
+@pytest.mark.parametrize(
+    ("summaries", "match"),
+    [
+        (["one"] * (MAX_SUMMARIES + 1), "at most"),
+        (["x" * 601], "characters"),
+        (["As of December 2, 2026, the price is $5 on site1.example.com."], "dated"),
+        (["", "  "], "no summaries"),
+    ],
+)
+def test_invalid_summaries_are_refused(summaries, match):
+    with pytest.raises(ConsolidationError, match=match):
+        check_summaries(summaries, ["site1.example.com posts"], [])
+
+
+def mem0_with_adds(stored: list[dict], statuses=("SUCCEEDED",)):
+    """A mem0 whose add stores into `stored` and whose events report statuses in turn."""
+    mem0 = fake_mem0(apps={}, watches={})
+
+    async def get_all(filters, page, page_size):
+        return {"results": list(stored)}
+
+    async def add(messages, **kwargs):
+        stored.append(
+            {"id": f"s{len(stored)}", "memory": messages[0]["content"]}
+            | {"metadata": kwargs["metadata"]}
+        )
+        return {"event_id": f"e{len(stored)}", "status": "PENDING"}
+
+    events = iter(statuses)
+
+    async def get(path, params=None):
+        response = MagicMock()
+        response.json.return_value = {"status": next(events, "SUCCEEDED")}
+        return response
+
+    async def batch_delete(items):
+        ids = {i["memory_id"] for i in items}
+        stored[:] = [m for m in stored if m["id"] not in ids]
+
+    mem0.get_all = AsyncMock(side_effect=get_all)
+    mem0.add = AsyncMock(side_effect=add)
+    mem0.async_client = SimpleNamespace(get=AsyncMock(side_effect=get))
+    mem0.batch_delete = AsyncMock(side_effect=batch_delete)
+    return mem0
+
+
+CONSOLIDATION = {
+    "user_id": "u1",
+    "app_id": "w1",
+    "original_ids": ["o1", "o2"],
+    "summaries": ["first summary", "second summary"],
+}
+
+
+@pytest.mark.asyncio
+async def test_a_consolidation_adds_every_summary_before_deleting_the_originals(
+    monkeypatch,
+):
+    monkeypatch.setattr(hygiene, "EVENT_POLL_DELAY", 0)
+    stored = [{"id": "o1", "memory": "a"}, {"id": "o2", "memory": "b"}]
+    mem0 = mem0_with_adds(stored, statuses=("RUNNING", "SUCCEEDED", "SUCCEEDED"))
+
+    result = await apply_hygiene(mem0, ["g1"], [CONSOLIDATION], run_id=7)
+
+    assert [m["memory"] for m in stored] == ["first summary", "second summary"]
+    assert all(m["metadata"] == {"consolidated_in_run": "7"} for m in stored)
+    assert mem0.add.await_args.kwargs["infer"] is False
+    assert result == {"deleted": 3, "consolidated": 1, "consolidate_failed": []}
+
+
+@pytest.mark.asyncio
+async def test_a_failed_summary_add_removes_the_added_ones_and_keeps_the_originals(
+    monkeypatch,
+):
+    monkeypatch.setattr(hygiene, "EVENT_POLL_DELAY", 0)
+    stored = [{"id": "o1", "memory": "a"}, {"id": "o2", "memory": "b"}]
+    mem0 = mem0_with_adds(stored, statuses=("SUCCEEDED", "FAILED"))
+
+    result = await apply_hygiene(mem0, [], [CONSOLIDATION], run_id=7)
+
+    assert [m["id"] for m in stored] == ["o1", "o2"]
+    assert result["consolidated"] == 0
+    assert "failed" in result["consolidate_failed"][0]["reason"]
+
+
+@pytest.mark.asyncio
+async def test_a_repeated_apply_never_adds_again_and_finishes_deleting_originals():
+    stored = [
+        {"id": "o2", "memory": "b"},
+        {
+            "id": "s1",
+            "memory": "first summary",
+            "metadata": {"consolidated_in_run": "7"},
+        },
+        {
+            "id": "s2",
+            "memory": "second summary",
+            "metadata": {"consolidated_in_run": "7"},
+        },
+    ]
+    mem0 = mem0_with_adds(stored)
+
+    result = await apply_hygiene(mem0, [], [CONSOLIDATION], run_id=7)
+
+    mem0.add.assert_not_awaited()
+    assert [m["id"] for m in stored] == ["s1", "s2"]
+    assert result == {"deleted": 1, "consolidated": 1, "consolidate_failed": []}
+
+
+@pytest.mark.asyncio
+async def test_a_repeated_apply_after_a_partial_add_changes_nothing():
+    stored = [
+        {"id": "o1", "memory": "a"},
+        {
+            "id": "s1",
+            "memory": "first summary",
+            "metadata": {"consolidated_in_run": "7"},
+        },
+    ]
+    mem0 = mem0_with_adds(stored)
+
+    result = await apply_hygiene(mem0, [], [CONSOLIDATION], run_id=7)
+
+    mem0.add.assert_not_awaited()
+    assert [m["id"] for m in stored] == ["o1", "s1"]
+    assert result["consolidated"] == 0
+
+
+@pytest.mark.asyncio
+async def test_a_replayed_consolidation_whose_originals_are_gone_adds_nothing():
+    stored = [{"id": "o1", "memory": "a"}]
+    mem0 = mem0_with_adds(stored)
+
+    result = await apply_hygiene(mem0, [], [CONSOLIDATION], run_id=7)
+
+    mem0.add.assert_not_awaited()
+    assert [m["id"] for m in stored] == ["o1"]
+    assert "no longer stored" in result["consolidate_failed"][0]["reason"]
+
+
+@pytest.mark.asyncio
+async def test_an_add_answered_at_once_is_counted_without_waiting_for_an_event():
+    stored = [{"id": "o1", "memory": "a"}, {"id": "o2", "memory": "b"}]
+    mem0 = mem0_with_adds(stored)
+    add = mem0.add.side_effect
+
+    async def answered_at_once(messages, **kwargs):
+        await add(messages, **kwargs)
+        return {"results": [{"id": "new", "event": "ADD"}]}
+
+    mem0.add.side_effect = answered_at_once
+
+    result = await apply_hygiene(mem0, [], [CONSOLIDATION], run_id=7)
+
+    mem0.async_client.get.assert_not_awaited()
+    assert result == {"deleted": 2, "consolidated": 1, "consolidate_failed": []}

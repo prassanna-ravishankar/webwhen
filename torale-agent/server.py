@@ -37,9 +37,14 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from agent import create_monitoring_agent, create_research_agent
+from agent import (
+    create_consolidation_agent,
+    create_monitoring_agent,
+    create_research_agent,
+)
 from hygiene import RosterError, apply_hygiene, plan_hygiene
 from models import Clients, MonitoringDeps, MonitoringResponse, create_clients
+from prompts import consolidation_prompt
 from runtime import MONITORING_USAGE_LIMITS, RESEARCH_USAGE_LIMITS, record_run_usage
 from tools import extract_activity
 
@@ -59,6 +64,14 @@ RESEARCH_MODE = "research"
 # A2A metadata modes for weekly memory hygiene: plan removals, then delete stored ids.
 HYGIENE_PLAN_MODE = "hygiene_plan"
 HYGIENE_APPLY_MODE = "hygiene_apply"
+
+
+async def consolidate_notes(notes: list[str], staying: list[str]) -> list[str]:
+    """One cheap model call rewriting a watch's over-cap notes into summaries."""
+    result = await create_consolidation_agent().run(
+        consolidation_prompt(notes, staying)
+    )
+    return result.output.summaries
 
 
 def _build_mcp_toolsets(
@@ -366,7 +379,7 @@ class ToraleAgentExecutor(AgentExecutor):
     async def _run_hygiene(
         self, metadata: dict, event_queue: EventQueue, task_id: str, context_id: str
     ) -> None:
-        """Plan or apply watch-memory hygiene; no model calls."""
+        """Plan or apply watch-memory hygiene. Only consolidation calls a model."""
         mode = metadata["mode"]
         try:
             if self.clients is None:
@@ -378,16 +391,27 @@ class ToraleAgentExecutor(AgentExecutor):
                         list(metadata.get("roster") or []),
                         int(metadata.get("previous_roster_size") or 0),
                         list(metadata.get("user_ids") or []),
+                        consolidate_notes if metadata.get("consolidate") else None,
                     )
                     span.set_attributes(
-                        {"counts": result["counts"], "kept": result["kept"]}
+                        {
+                            "counts": result["counts"],
+                            "kept": result["kept"],
+                            "consolidate_failed": len(result["consolidate_failed"]),
+                        }
                     )
                 else:
+                    run_id = metadata.get("run_id")
                     result = await apply_hygiene(
-                        self.clients.mem0, list(metadata.get("memory_ids") or [])
+                        self.clients.mem0,
+                        list(metadata.get("memory_ids") or []),
+                        list(metadata.get("consolidations") or []),
+                        int(run_id) if run_id is not None else None,
                     )
-                    span.set_attribute("deleted", result["deleted"])
-        except (RosterError, Mem0Error, httpx.HTTPError, RuntimeError) as e:
+                    span.set_attributes(
+                        {k: v for k, v in result.items() if isinstance(v, int)}
+                    )
+        except (RosterError, Mem0Error, httpx.HTTPError, RuntimeError, ValueError) as e:
             logger.exception("Memory hygiene %s failed", mode)
             await self._emit_failure(
                 event_queue,

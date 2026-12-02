@@ -14,8 +14,14 @@ from pydantic_ai.profiles.openai import openai_model_profile
 from pydantic_ai.providers.google import GoogleProvider
 from pydantic_ai.settings import ThinkingLevel
 
-from models import DEFAULT_MODEL, RESEARCH_MODEL, MonitoringDeps, MonitoringResponse
-from prompts import instructions, research_instructions
+from models import (
+    DEFAULT_MODEL,
+    RESEARCH_MODEL,
+    ConsolidatedNotes,
+    MonitoringDeps,
+    MonitoringResponse,
+)
+from prompts import CONSOLIDATION_PROMPT, instructions, research_instructions
 from tools import register_tools
 
 OutputMode = Literal["tool", "native"]
@@ -142,3 +148,18 @@ def create_research_agent(
     )
     register_tools(agent)
     return agent
+
+
+def create_consolidation_agent(
+    model_id: str = DEFAULT_MODEL,
+) -> Agent[None, ConsolidatedNotes]:
+    """One tool-free call that rewrites a watch's over-cap notes into a few summaries."""
+    model, model_settings, _ = _model_and_settings(model_id, None)
+    return Agent[None, ConsolidatedNotes](
+        model,
+        output_type=ConsolidatedNotes,
+        instructions=CONSOLIDATION_PROMPT,
+        retries=1,
+        model_settings=model_settings,
+        defer_model_check=True,
+    )

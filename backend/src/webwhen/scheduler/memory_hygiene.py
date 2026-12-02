@@ -3,6 +3,11 @@
 The agent owns mem0 and picks removals (see torale-agent/hygiene.py); this job
 owns the roster and the export. Order: plan, store the plan's full records as an
 export row, then (mode "on" only) delete exactly the ids in that stored row.
+
+Consolidation has its own mode. When not off, planning rewrites each over-cap
+watch's lowest-ranked notes into a few summaries, stored in the row next to the
+originals (rule "consolidate"). Only with both modes on does applying add the
+summaries and then delete those originals.
 """
 
 import json
@@ -18,8 +23,8 @@ logger = logging.getLogger(__name__)
 # Completed watches keep their memories this long, in case the user restarts them.
 COMPLETED_KEEP_DAYS = 30
 EXPORT_KEEP_DAYS = 30
-# Rules whose removals mode "on" deletes. "cap" is planned and logged only, until
-# consolidating over-cap notes into summaries replaces deleting them.
+# Rules whose removals mode "on" deletes directly. "cap" is planned and logged only;
+# "consolidate" originals go only after their summaries are stored.
 APPLIED_RULES = frozenset({"gone", "dated", "repeat"})
 
 
@@ -53,25 +58,31 @@ async def run_memory_hygiene() -> None:
             "roster": roster,
             "previous_roster_size": previous or 0,
             "user_ids": user_ids,
+            "consolidate": settings.memory_consolidation != "off",
         }
     )
     run_id = await db.fetch_val(
         """
-        INSERT INTO memory_hygiene_runs (mode, roster_size, kept, counts, removed)
-        VALUES ($1, $2, $3, $4::jsonb, $5::jsonb) RETURNING id
+        INSERT INTO memory_hygiene_runs
+            (mode, roster_size, kept, counts, removed, consolidations, consolidate_failed)
+        VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb, $7::jsonb) RETURNING id
         """,
         mode,
         plan["roster_size"],
         plan["kept"],
         json.dumps(plan["counts"]),
         json.dumps(plan["removals"]),
+        json.dumps(plan.get("consolidations", [])),
+        json.dumps(plan.get("consolidate_failed", [])),
     )
     logger.info(
-        "Memory hygiene %s planned: %s removals %s, %s kept",
+        "Memory hygiene %s planned: %s removals %s, %s kept, %s watches to consolidate, %s failed",
         mode,
         len(plan["removals"]),
         plan["counts"],
         plan["kept"],
+        len(plan.get("consolidations", [])),
+        len(plan.get("consolidate_failed", [])),
     )
     if mode == "on":
         await apply_run(run_id)
@@ -82,17 +93,17 @@ async def run_memory_hygiene() -> None:
 
 
 async def apply_run(run_id: int) -> None:
-    """Delete the memories exported in a stored run, and nothing else.
+    """Apply a stored run: its consolidations, then its deletes, and nothing else.
 
-    Only APPLIED_RULES removals go. Memories of watches that came back into the
-    roster since planning are skipped.
+    Only APPLIED_RULES removals go directly. Memories of watches that came back into
+    the roster since planning are skipped, and so are consolidations of watches that
+    left it. Consolidations apply only when memory_consolidation is on.
     """
-    removed = parse_jsonb(
-        await db.fetch_val("SELECT removed FROM memory_hygiene_runs WHERE id = $1", run_id),
-        "removed",
-        list,
-        [],
+    row = await db.fetch_one(
+        "SELECT removed, consolidations FROM memory_hygiene_runs WHERE id = $1", run_id
     )
+    removed = parse_jsonb(row["removed"], "removed", list, []) if row else []
+    planned = parse_jsonb(row["consolidations"], "consolidations", list, []) if row else []
     # A watch created or restarted while planning is live again: keep its memories.
     live = {watch["task_id"] for watch in await build_roster()}
     memory_ids = [
@@ -102,12 +113,36 @@ async def apply_run(run_id: int) -> None:
         and m.get("rule") in APPLIED_RULES
         and not (m.get("rule") == "gone" and m.get("app_id") in live)
     ]
-    if not memory_ids:
+    consolidations = (
+        [c for c in planned if isinstance(c, dict) and c.get("app_id") in live]
+        if settings.memory_consolidation == "on" and isinstance(planned, list)
+        else []
+    )
+    if not memory_ids and not consolidations:
         return
-    result = await call_hygiene_agent({"mode": "hygiene_apply", "memory_ids": memory_ids})
+    result = await call_hygiene_agent(
+        {
+            "mode": "hygiene_apply",
+            "memory_ids": memory_ids,
+            "consolidations": consolidations,
+            "run_id": run_id,
+        }
+    )
     await db.execute(
-        "UPDATE memory_hygiene_runs SET deleted = $1, applied_at = now() WHERE id = $2",
-        result["deleted"],
+        """
+        UPDATE memory_hygiene_runs
+        SET deleted = $1, consolidated = $2,
+            consolidate_failed = consolidate_failed || $3::jsonb, applied_at = now()
+        WHERE id = $4
+        """,
+        int(result["deleted"]),
+        int(result["consolidated"]) if "consolidated" in result else None,
+        json.dumps(result.get("consolidate_failed", [])),
         run_id,
     )
-    logger.info("Memory hygiene deleted %s memories from run %s", result["deleted"], run_id)
+    logger.info(
+        "Memory hygiene deleted %s memories and consolidated %s watches from run %s",
+        result["deleted"],
+        result.get("consolidated", 0),
+        run_id,
+    )
