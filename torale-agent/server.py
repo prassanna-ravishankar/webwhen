@@ -30,7 +30,11 @@ from a2a.types import (
 from dotenv import load_dotenv
 from mem0.exceptions import MemoryError as Mem0Error
 from pydantic_ai import Agent
-from pydantic_ai.exceptions import FallbackExceptionGroup, ModelHTTPError
+from pydantic_ai.exceptions import (
+    FallbackExceptionGroup,
+    ModelHTTPError,
+    UnexpectedModelBehavior,
+)
 from pydantic_ai.mcp import MCPToolset
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -45,6 +49,7 @@ from agent import (
 )
 from hygiene import RosterError, apply_hygiene, is_instruction, plan_hygiene
 from models import (
+    RESEARCH_MODEL,
     Clients,
     MonitoringDeps,
     MonitoringResponse,
@@ -76,13 +81,23 @@ HYGIENE_APPLY_MODE = "hygiene_apply"
 async def consolidate_notes(notes: list[str], staying: list[str]) -> list[Summary]:
     """A cheap model call rewriting a watch's over-cap notes into summaries.
 
-    Refused answers are retried with the reason (see create_consolidation_agent).
+    Refused answers are retried with the reason (see create_consolidation_agent);
+    if the cheap model still fails, RESEARCH_MODEL gets one run.
     """
-    instructions = [n for n, note in enumerate(notes, 1) if is_instruction(note)]
-    result = await create_consolidation_agent().run(
-        consolidation_prompt(notes, instructions),
-        deps=ConsolidationDeps(notes=notes, staying=staying),
+    prompt = consolidation_prompt(
+        notes, [n for n, note in enumerate(notes, 1) if is_instruction(note)]
     )
+    deps = ConsolidationDeps(notes=notes, staying=staying)
+    try:
+        result = await create_consolidation_agent().run(prompt, deps=deps)
+    except UnexpectedModelBehavior as e:
+        # One attempt on the stronger model for watches the cheap one cannot do.
+        logfire.info(
+            "consolidation falls back to {model}: {error}",
+            model=RESEARCH_MODEL,
+            error=str(e),
+        )
+        result = await create_consolidation_agent(RESEARCH_MODEL).run(prompt, deps=deps)
     return result.output.summaries
 
 

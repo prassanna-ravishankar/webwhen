@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
+from pydantic_ai.exceptions import UnexpectedModelBehavior
 from a2a.client import ClientConfig, create_client
 from a2a.helpers import get_data_parts, get_message_text, new_text_message
 from a2a.server.events import Event, EventQueue
@@ -450,3 +451,22 @@ async def test_a_refused_hygiene_plan_is_reported_as_failed_task():
         json.loads(get_message_text(final.status.message))["error_type"]
         == "RosterError"
     )
+
+
+@pytest.mark.asyncio
+async def test_consolidation_falls_back_once_to_the_research_model():
+    cheap, strong = MagicMock(), MagicMock()
+    cheap.run = AsyncMock(side_effect=UnexpectedModelBehavior("retries exceeded"))
+    strong.run = AsyncMock(
+        return_value=SimpleNamespace(output=SimpleNamespace(summaries=["s"]))
+    )
+
+    with patch.object(
+        server,
+        "create_consolidation_agent",
+        side_effect=lambda *a: strong if a else cheap,
+    ) as factory:
+        assert await server.consolidate_notes(["User wants daily checks."], []) == ["s"]
+
+    assert [c.args for c in factory.call_args_list] == [(), (server.RESEARCH_MODEL,)]
+    strong.run.assert_awaited_once()

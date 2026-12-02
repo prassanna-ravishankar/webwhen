@@ -75,7 +75,8 @@ _INSTRUCTION = re.compile(
 _STEERING = re.compile(
     r"\b(?:daily|weekly|hourly|monthly|cadence|frequen\w*|schedul\w*|notif\w*|"
     r"alert\w*|ahead|same day|next day|after-hours|weekends?|weekdays?|browse|stale|"
-    r"prefer\w*|announc\w*|timing|time ?zone|typically|usually|quarterly|week of)\b",
+    r"prefer\w*|announc\w*|timing|time ?zone|typically|usually|quarterly|week of|"
+    r"(?:requires?|needs?|warrants?)(?: \w+)? (?:monitoring|attention|tracking|checks?))\b",
     re.IGNORECASE,
 )
 # Where to look: a directive to search or check, or a note on what a source covers.
@@ -148,13 +149,22 @@ def _ungrounded(summary: str, grounds: set[str]) -> list[str]:
     return words + sorted(_domains(summary) - grounds)
 
 
-def _carried(note: str, summary: str) -> bool:
-    """summary keeps note's domains and enough of its words to carry it."""
-    if _domains(note) - _domains(summary):
-        return False
+def _names(note: str, common: set[str]) -> set[str]:
+    """Domains and capitalised names in note; words also written in lowercase in
+    the notes ("Future", "Market") are ordinary words, not names."""
+    names = {_word(n) for n in _PROPER.findall(note)} - common - _PLAIN_CAPITALS
+    return _domains(note) | names
+
+
+def _missing(note: str, summary: str, common: set[str]) -> list[str]:
+    """Why summary does not carry note: its names and domains summary lacks, or
+    too few of its words. Empty when summary carries it."""
+    if lost := sorted(_names(note, common) - _identifiers(summary)):
+        return lost
     words = _content_words(note)
-    kept = len(words & _content_words(summary))
-    return not words or kept >= CARRIED_SHARE * len(words)
+    if words and len(words & _content_words(summary)) < CARRIED_SHARE * len(words):
+        return ["too few of its words"]
+    return []
 
 
 def check_summaries(
@@ -164,15 +174,28 @@ def check_summaries(
 
     Summaries name nothing (proper noun, number, domain) the notes do not, and every
     instruction note (see is_instruction) is carried by a summary that lists its
-    number and keeps its domains and enough of its words. Facts and observations
-    may be dropped.
+    number and keeps its names, domains and enough of its words. Facts and
+    observations may be dropped.
     Summaries repeating a note that stays are dropped; what they carry, it keeps.
     """
     if len(summaries) > MAX_SUMMARIES:
         raise ConsolidationError(f"{len(summaries)} summaries, at most {MAX_SUMMARIES}")
     grounds = set().union(*map(_identifiers, notes))
+    common = {_word(w) for note in notes for w in _WORD.findall(note) if w[0].islower()}
     checked: list[str] = []
     carried: set[int] = set()
+    gaps: dict[int, list[str]] = {}
+
+    def carries(summary: Summary, text: str) -> set[int]:
+        done = set()
+        for n in summary.carries:
+            if 0 < n <= len(notes):
+                if missing := _missing(notes[n - 1], text, common):
+                    gaps[n] = missing
+                else:
+                    done.add(n)
+        return done
+
     for summary in summaries:
         text = summary.text.strip()
         if not text:
@@ -186,17 +209,9 @@ def check_summaries(
         known = _repeated_memory(text, staying)
         if known and not _sources(text) - _sources(known):
             # Dropped: what it claims to carry counts only if the staying note says it.
-            carried |= {
-                n
-                for n in summary.carries
-                if 0 < n <= len(notes) and _carried(notes[n - 1], known)
-            }
+            carried |= carries(summary, known)
             continue
-        carried |= {
-            n
-            for n in summary.carries
-            if 0 < n <= len(notes) and _carried(notes[n - 1], text)
-        }
+        carried |= carries(summary, text)
         checked.append(text)
     if not checked:
         raise ConsolidationError("no summaries left")
@@ -206,7 +221,10 @@ def check_summaries(
         if is_instruction(note) and n not in carried
     ]
     if lost:
-        raise ConsolidationError(f"instruction notes not carried: {lost}")
+        why = "; ".join(f"note {n} needs {gaps[n]}" for n in lost if n in gaps)
+        raise ConsolidationError(
+            f"instruction notes not carried: {lost}" + (f" ({why})" if why else "")
+        )
     return checked
 
 
