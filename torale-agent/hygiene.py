@@ -1,4 +1,4 @@
-"""Weekly memory hygiene for watch memories in mem0. No model calls.
+"""Weekly memory hygiene for watch memories in mem0.
 
 The backend sends the roster of watches whose memories stay (active, paused, and
 completed in the last 30 days). Planning lists mem0 and picks removals in this order:
@@ -9,19 +9,27 @@ completed in the last 30 days). Planning lists mem0 and picks removals in this o
    older dated memories were reviewed in the December 2026 cleanup and kept on purpose)
 3. repeat: a near-repeat of an older kept memory that names no new source
 4. cap: over MEMORY_CAP per watch, sourceless memories first, oldest first
+5. consolidate (when asked): instead of capping, the over-cap memories plus
+   MAX_SUMMARIES more are rewritten by one model call into at most MAX_SUMMARIES
+   summaries; a watch whose call fails or whose summaries fail check_summaries
+   falls back to cap
 
-Applying deletes exactly the ids the backend stored from the plan.
+Applying deletes exactly the ids the backend stored from the plan. Consolidations
+add their summaries first and delete the originals only once every summary of
+that watch is stored.
 """
 
 import asyncio
+import logging
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, TypeVar
 
 import httpx
 from mem0 import AsyncMemoryClient
+from mem0.exceptions import MemoryError as Mem0Error
 from mem0.exceptions import NetworkError, RateLimitError
 
 from models import SYSTEM_MEMORY_APP_ID
@@ -36,9 +44,15 @@ DELETE_BATCH = 500
 # A run makes about 90 listing calls; a dropped connection on one should not end it.
 LIST_ATTEMPTS = 3
 RETRY_DELAY = 2.0
+# Consolidation: summaries per watch, their length, and how long an add may queue.
+MAX_SUMMARIES = 5
+SUMMARY_MAX_CHARS = 600
+EVENT_POLLS = 30
+EVENT_POLL_DELAY = 2.0
 _TRANSIENT = (NetworkError, RateLimitError, httpx.TransportError)
 
 T = TypeVar("T")
+logger = logging.getLogger(__name__)
 # add_memory's dated-status guard (#415) went live here.
 DATED_GUARD_SINCE = datetime(2026, 11, 30, 11, 5, tzinfo=UTC)
 
@@ -55,10 +69,54 @@ class RosterError(ValueError):
     """The roster looks wrong, so planning would remove memories of live watches."""
 
 
+class ConsolidationError(ValueError):
+    """Summaries are missing, invalid or not stored; the watch's memories stay as they are."""
+
+
+# Rewrites over-cap notes (first list) into summaries, given the notes that stay.
+Consolidator = Callable[[list[str], list[str]], Awaitable[list[str]]]
+
+
 def _sources(text: str) -> set[str]:
     """Domains and proper names in text: what makes a memory point at a source."""
     names = {s.lower() for s in _DOMAIN.findall(text) + _PROPER.findall(text)}
     return names - _NOT_SOURCES
+
+
+def _domains(text: str) -> set[str]:
+    return {d.lower().removeprefix("www.") for d in _DOMAIN.findall(text)}
+
+
+def check_summaries(
+    summaries: list[str], notes: list[str], staying: list[str]
+) -> list[str]:
+    """Summaries that may replace notes, or ConsolidationError.
+
+    Summaries repeating a note that stays are dropped. Every domain in notes must
+    survive in a summary or a staying note.
+    """
+    if len(summaries) > MAX_SUMMARIES:
+        raise ConsolidationError(f"{len(summaries)} summaries, at most {MAX_SUMMARIES}")
+    checked: list[str] = []
+    for summary in (s.strip() for s in summaries):
+        if not summary:
+            continue
+        if len(summary) > SUMMARY_MAX_CHARS:
+            raise ConsolidationError(f"summary over {SUMMARY_MAX_CHARS} characters")
+        if _is_dated_status(summary):
+            raise ConsolidationError(f"dated summary: {summary!r}")
+        known = _repeated_memory(summary, staying)
+        if known and not _sources(summary) - _sources(known):
+            continue
+        checked.append(summary)
+    if not checked:
+        raise ConsolidationError("no summaries left")
+    lost = set().union(*map(_domains, notes)) - set().union(
+        *map(_domains, checked + staying)
+    )
+    if lost:
+        raise ConsolidationError(f"summaries lose sources: {sorted(lost)}")
+    return checked
 
 
 @dataclass
@@ -83,6 +141,14 @@ def _created(memory: dict[str, Any]) -> datetime:
 
 def plan_watch(memories: list[dict[str, Any]], plan: Plan) -> int:
     """Add one watch's removals to plan by rules dated, repeat and cap; return how many stay."""
+    kept = screen_watch(memories, plan)
+    for memory in over_cap(kept):
+        plan.remove(memory, "cap")
+    return min(len(kept), MEMORY_CAP)
+
+
+def screen_watch(memories: list[dict[str, Any]], plan: Plan) -> list[dict[str, Any]]:
+    """Add one watch's dated and repeat removals to plan; return the rest, oldest first."""
     kept: list[dict[str, Any]] = []
     for memory in sorted(memories, key=_created):
         text = memory.get("memory") or ""
@@ -96,12 +162,16 @@ def plan_watch(memories: list[dict[str, Any]], plan: Plan) -> int:
             plan.remove(memory, "repeat")
             continue
         kept.append(memory)
+    return kept
+
+
+def over_cap(kept: list[dict[str, Any]], spare: int = 0) -> list[dict[str, Any]]:
+    """The memories over MEMORY_CAP, plus spare more when there are any."""
     excess = len(kept) - MEMORY_CAP
-    if excess > 0:
-        # Sourceless first, then oldest; sorted() is stable, so age order holds within each.
-        for memory in sorted(kept, key=lambda m: bool(_sources(m["memory"])))[:excess]:
-            plan.remove(memory, "cap")
-    return min(len(kept), MEMORY_CAP)
+    if excess <= 0:
+        return []
+    # Sourceless first, then oldest; sorted() is stable, so age order holds within each.
+    return sorted(kept, key=lambda m: bool(_sources(m["memory"])))[: excess + spare]
 
 
 async def _retrying(call: Callable[[], Awaitable[T]]) -> T:
@@ -152,11 +222,13 @@ async def plan_hygiene(
     roster: list[dict[str, str]],
     previous_roster_size: int,
     user_ids: list[str],
+    consolidator: Consolidator | None = None,
 ) -> dict[str, Any]:
     """List mem0 and return the removals with their full records, plus counts.
 
     roster: the watches whose memories stay. user_ids: every prod user, so memories
-    of other environments' users are never treated as gone.
+    of other environments' users are never treated as gone. consolidator: given,
+    over-cap watches are consolidated rather than capped where it succeeds.
     """
     if not roster or len(roster) < previous_roster_size * MIN_ROSTER_SHARE:
         raise RosterError(
@@ -172,11 +244,41 @@ async def plan_hygiene(
                 plan.remove(memory, "gone")
     gone = len(plan.removals)
     kept, listed = 0, 0
+    consolidations: list[dict[str, Any]] = []
+    failures: list[dict[str, str]] = []
     for watch in roster:
         filters = {"AND": [{"user_id": watch["user_id"]}, {"app_id": watch["task_id"]}]}
         memories = await _list(mem0, filters)
         listed += len(memories)
-        kept += plan_watch(memories, plan)
+        screened = screen_watch(memories, plan)
+        capped = over_cap(screened)
+        if capped and consolidator:
+            picked = over_cap(screened, MAX_SUMMARIES)
+            notes = [m["memory"] for m in picked]
+            staying = [m["memory"] for m in screened if m not in picked]
+            try:
+                summaries = check_summaries(
+                    await consolidator(notes, staying), notes, staying
+                )
+            except Exception as e:  # Any failure leaves the watch as it is.
+                logger.warning("Consolidating %s failed: %s", watch["task_id"], e)
+                failures.append({"app_id": watch["task_id"], "reason": str(e)})
+            else:
+                for memory in picked:
+                    plan.remove(memory, "consolidate")
+                consolidations.append(
+                    {
+                        "user_id": watch["user_id"],
+                        "app_id": watch["task_id"],
+                        "original_ids": [m["id"] for m in picked],
+                        "summaries": summaries,
+                    }
+                )
+                kept += len(staying) + len(summaries)
+                continue
+        for memory in capped:
+            plan.remove(memory, "cap")
+        kept += len(screened) - len(capped)
     # Staging shares prod's mem0 project; a foreign or broken roster sees most
     # memories as belonging to deleted watches.
     if gone > listed:
@@ -189,15 +291,110 @@ async def plan_hygiene(
         "kept": kept,
         "counts": plan.counts,
         "removals": plan.removals,
+        "consolidations": consolidations,
+        "consolidate_failed": failures,
     }
 
 
-async def apply_hygiene(
-    mem0: AsyncMemoryClient, memory_ids: list[str]
-) -> dict[str, Any]:
-    """Delete exactly the given memory ids."""
+async def _delete(mem0: AsyncMemoryClient, memory_ids: list[str]) -> int:
     ids = list(dict.fromkeys(memory_ids))
     for start in range(0, len(ids), DELETE_BATCH):
         batch = ids[start : start + DELETE_BATCH]
         await mem0.batch_delete([{"memory_id": memory_id} for memory_id in batch])
-    return {"deleted": len(ids)}
+    return len(ids)
+
+
+async def _event_status(mem0: AsyncMemoryClient, event_id: str) -> str:
+    response = await mem0.async_client.get(f"/v1/event/{event_id}/")
+    response.raise_for_status()
+    return response.json().get("status", "")
+
+
+async def _stored(mem0: AsyncMemoryClient, add_response: Mapping[str, Any]) -> None:
+    """Wait for a queued mem0 add to finish; ConsolidationError unless it succeeded."""
+    event_id = add_response.get("event_id")
+    if not event_id:
+        raise ConsolidationError(f"add returned no event: {add_response}")
+    status = ""
+    for _ in range(EVENT_POLLS):
+        status = await _retrying(lambda: _event_status(mem0, event_id))
+        if status == "SUCCEEDED":
+            return
+        if status == "FAILED":
+            raise ConsolidationError(f"add event {event_id} failed")
+        await asyncio.sleep(EVENT_POLL_DELAY)
+    raise ConsolidationError(f"add event {event_id} still {status}")
+
+
+async def _consolidate_watch(
+    mem0: AsyncMemoryClient, consolidation: Mapping[str, Any], run_id: int
+) -> int:
+    """Add one watch's summaries, then delete its originals; return how many went.
+
+    The summaries carry consolidated_in_run, which is how they are counted after
+    adding and found again to undo a partial add.
+    """
+    user_id, app_id = consolidation["user_id"], consolidation["app_id"]
+    summaries = list(consolidation["summaries"])
+    filters = {"AND": [{"user_id": user_id}, {"app_id": app_id}]}
+
+    async def added() -> list[str]:
+        return [
+            m["id"]
+            for m in await _list(mem0, filters)
+            if (m.get("metadata") or {}).get("consolidated_in_run") == str(run_id)
+        ]
+
+    # A repeated apply must not add twice, nor undo a finished consolidation.
+    if await added():
+        raise ConsolidationError(f"run {run_id} already added summaries")
+    try:
+        for summary in summaries:
+            response = await mem0.add(
+                [{"role": "user", "content": summary}],
+                user_id=user_id,
+                app_id=app_id,
+                infer=False,
+                metadata={"consolidated_in_run": str(run_id)},
+            )
+            await _stored(mem0, response)
+        if len(stored := await added()) != len(summaries):
+            raise ConsolidationError(
+                f"{len(stored)} of {len(summaries)} summaries stored"
+            )
+    except (ConsolidationError, Mem0Error, httpx.HTTPError):
+        # Undo what was stored; an add still queued may land later, next to its originals.
+        await _delete(mem0, await added())
+        raise
+    return await _delete(mem0, list(consolidation["original_ids"]))
+
+
+async def apply_hygiene(
+    mem0: AsyncMemoryClient,
+    memory_ids: list[str],
+    consolidations: list[dict[str, Any]] | None = None,
+    run_id: int | None = None,
+) -> dict[str, Any]:
+    """Apply consolidations watch by watch, then delete exactly the given memory ids.
+
+    A consolidation that fails leaves its watch as it was; the others go ahead.
+    """
+    result: dict[str, Any] = {"deleted": 0}
+    if consolidations:
+        if run_id is None:
+            raise ValueError("consolidations need the run id")
+        done, failed = 0, []
+        for consolidation in consolidations:
+            try:
+                result["deleted"] += await _consolidate_watch(
+                    mem0, consolidation, run_id
+                )
+                done += 1
+            except (ConsolidationError, Mem0Error, httpx.HTTPError) as e:
+                logger.warning(
+                    "Consolidating %s failed: %s", consolidation["app_id"], e
+                )
+                failed.append({"app_id": consolidation["app_id"], "reason": str(e)})
+        result |= {"consolidated": done, "consolidate_failed": failed}
+    result["deleted"] += await _delete(mem0, memory_ids)
+    return result

@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     agent_url: str = "http://localhost:8001"
     # Weekly watch-memory hygiene: off, dryrun (plan and export only) or on (also delete).
     memory_hygiene: Literal["off", "dryrun", "on"] = "off"
+    # Rewrite over-cap watch notes into summaries (one cheap model call per watch):
+    # off, dryrun (plan and store the summaries) or on (apply, when hygiene is on too).
+    memory_consolidation: Literal["off", "dryrun", "on"] = "off"
 
     openai_api_key: str | None = None
     anthropic_api_key: str | None = None

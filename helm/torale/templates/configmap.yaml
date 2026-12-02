@@ -14,6 +14,8 @@ data:
   AGENT_URL: {{ printf "http://%s-agent-free" (include "torale.fullname" .) | quote }}
   # Weekly watch-memory hygiene: off, dryrun (plan and export only) or on.
   MEMORY_HYGIENE: {{ .Values.api.memoryHygiene | default "off" | quote }}
+  # Over-cap note consolidation (one cheap model call per watch): off, dryrun or on.
+  MEMORY_CONSOLIDATION: {{ .Values.api.memoryConsolidation | default "off" | quote }}
 
   # API + frontend self-URLs (used for email links, OAuth callbacks, etc.).
   # Resolution order: live first (post-cutover hostname), then legacy (the

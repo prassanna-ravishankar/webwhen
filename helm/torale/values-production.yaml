@@ -41,6 +41,8 @@ api:
   # Weekly watch-memory hygiene; dryrun plans and exports, "on" also deletes
   # (gone, dated and repeat; over-cap notes are only planned for now).
   memoryHygiene: "on"
+  # dryrun: over-cap watches get summaries planned and stored, nothing applied.
+  memoryConsolidation: "dryrun"
   replicaCount: 1
   autoscaling:
     minReplicas: 1

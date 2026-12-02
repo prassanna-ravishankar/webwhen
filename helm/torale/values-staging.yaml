@@ -29,6 +29,7 @@ image:
 api:
   # Never on: staging shares prod's mem0 project.
   memoryHygiene: "off"
+  memoryConsolidation: "off"
   replicaCount: 1
   autoscaling:
     enabled: false
