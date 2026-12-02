@@ -355,7 +355,7 @@ async def test_hygiene_plan_runs_without_a_model_and_returns_the_plan():
             queue,
         )
 
-    plan_hygiene.assert_awaited_once_with("mem0", roster, 1, ["u1"], None)
+    plan_hygiene.assert_awaited_once_with("mem0", roster, 1, ["u1"], None, [])
     monitoring.run.assert_not_awaited()
     artifact = next(e for e in queue.events if isinstance(e, TaskArtifactUpdateEvent))
     assert get_data_parts(artifact.artifact.parts) == [plan]

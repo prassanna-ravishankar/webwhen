@@ -20,6 +20,7 @@ that watch is stored.
 """
 
 import asyncio
+import hashlib
 import logging
 import re
 from collections.abc import Awaitable, Callable, Mapping
@@ -60,6 +61,10 @@ DATED_GUARD_SINCE = datetime(2026, 11, 30, 11, 5, tzinfo=UTC)
 
 _DOMAIN = re.compile(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b", re.IGNORECASE)
 _PROPER = re.compile(r"\b[A-Z][A-Za-z0-9&'-]+")
+_MONTHS = frozenset(
+    "january february march april may june july august september october november "
+    "december".split()
+)
 _WORD = re.compile(r"[A-Za-z0-9&'-]+")
 _SENTENCE_START = re.compile(r"(?<=[.!?;:])\s+")
 # Capitalised words that start memories without naming a source.
@@ -91,7 +96,7 @@ _SOURCE_USE = re.compile(
 _PLAIN_CAPITALS = _NOT_SOURCES | frozenset(
     "monitor monitoring track search check use follow watch skip expect focus treat "
     "ignore notify alert look run prioritize prioritise avoid do only if when during "
-    "keep send stay rely prefer it its they there news new no not".split()
+    "keep send stay rely prefer it its they there news new no not key primary main ai".split()
 )
 
 
@@ -188,14 +193,44 @@ def _missing(note: str, summary: str, common: set[str]) -> list[str]:
     return []
 
 
+def _common(notes: list[str]) -> set[str]:
+    """Words the notes also write in lowercase: ordinary words, not names."""
+    return {_word(w) for note in notes for w in _WORD.findall(note) if w[0].islower()}
+
+
+def steering(notes: list[str]) -> tuple[list[int], list[str]]:
+    """What summaries of notes must keep: the numbers of the undated instruction
+    notes, carried one by one, and the names and domains of the dated ones.
+
+    A dated instruction note is a fact in its wording, but the sources it names
+    still steer future runs, so they must appear in some summary.
+    """
+    common = _common(notes)
+    carried, names = [], {}
+    for n, note in enumerate(notes, 1):
+        if not is_instruction(note):
+            continue
+        if _dated_phrase(note) is None:
+            carried.append(n)
+            continue
+        for token in _PROPER.findall(note):
+            # A dated note's month is its date, which summaries drop.
+            if _word(token) in _names(note, common) - _MONTHS:
+                names.setdefault(_word(token), token.removesuffix("'s").rstrip("'"))
+        for domain in _domains(note):
+            names.setdefault(domain, domain)
+    return carried, sorted(names.values(), key=str.lower)
+
+
 def check_summaries(
     summaries: list[Summary], notes: list[str], staying: list[str]
 ) -> list[str]:
     """Summary texts that may replace notes, or ConsolidationError.
 
-    Summaries name nothing (proper noun, number, domain) the notes do not, and every
-    instruction note (see is_instruction) is carried by a summary that lists its
-    number and keeps its names, domains and enough of its words. Facts and
+    Summaries name nothing (proper noun, number, domain) the notes do not. Every
+    undated instruction note (see steering) is carried by a summary that lists its
+    number and keeps its names, domains and enough of its words; the names and
+    domains of dated instruction notes appear in some summary. Facts and
     observations may be dropped.
     Summaries repeating a note that stays are dropped; what they carry, it keeps.
     """
@@ -204,7 +239,8 @@ def check_summaries(
     grounds = set().union(*map(_identifiers, notes))
     # "GPT-5" in a note grounds "GPT 5" in a summary.
     grounds |= {part for word in grounds for part in word.split("-") if part}
-    common = {_word(w) for note in notes for w in _WORD.findall(note) if w[0].islower()}
+    common = _common(notes)
+    must_carry, names = steering(notes)
     checked: list[str] = []
     carried: set[int] = set()
     gaps: dict[int, list[str]] = {}
@@ -241,15 +277,16 @@ def check_summaries(
         checked.append(text)
     if not checked:
         raise ConsolidationError("no summaries left")
-    lost = [
-        n
-        for n, note in enumerate(notes, 1)
-        if is_instruction(note) and n not in carried
-    ]
+    lost = [n for n in must_carry if n not in carried]
     if lost:
         why = "; ".join(f"note {n} needs {gaps[n]}" for n in lost if n in gaps)
         raise ConsolidationError(
             f"instruction notes not carried: {lost}" + (f" ({why})" if why else "")
+        )
+    written = set().union(*map(_identifiers, checked))
+    if missing := [name for name in names if not _grounded(name, written)]:
+        raise ConsolidationError(
+            f"names from dated notes missing from every summary: {missing}"
         )
     return checked
 
@@ -352,18 +389,27 @@ async def _list(mem0: AsyncMemoryClient, filters: dict) -> list[dict[str, Any]]:
     return response.get("results", [])
 
 
+def _fingerprint(memories: list[dict[str, Any]]) -> str:
+    """Identifies a set of notes, to tell whether a watch changed since a failure."""
+    ids = "\n".join(sorted(m["id"] for m in memories))
+    return hashlib.sha256(ids.encode()).hexdigest()[:16]
+
+
 async def plan_hygiene(
     mem0: AsyncMemoryClient,
     roster: list[dict[str, str]],
     previous_roster_size: int,
     user_ids: list[str],
     consolidator: Consolidator | None = None,
+    previous_failures: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """List mem0 and return the removals with their full records, plus counts.
 
     roster: the watches whose memories stay. user_ids: every prod user, so memories
     of other environments' users are never treated as gone. consolidator: given,
     over-cap watches are consolidated rather than capped where it succeeds.
+    previous_failures: last run's consolidate_failed; a watch that failed on the
+    same notes is not sent to the model again.
     """
     if not roster or len(roster) < previous_roster_size * MIN_ROSTER_SHARE:
         raise RosterError(
@@ -381,6 +427,11 @@ async def plan_hygiene(
     kept, listed = 0, 0
     consolidations: list[dict[str, Any]] = []
     failures: list[dict[str, str]] = []
+    failed_before = {
+        (f.get("app_id"), f.get("notes"))
+        for f in previous_failures or []
+        if f.get("notes")
+    }
     for watch in roster:
         filters = {"AND": [{"user_id": watch["user_id"]}, {"app_id": watch["task_id"]}]}
         memories = await _list(mem0, filters)
@@ -391,13 +442,17 @@ async def plan_hygiene(
             picked = over_cap(screened, MAX_SUMMARIES)
             notes = [m["memory"] for m in picked]
             staying = [m["memory"] for m in screened if m not in picked]
+            fingerprint = _fingerprint(picked)
+            failure = {"app_id": watch["task_id"], "notes": fingerprint}
             try:
+                if (watch["task_id"], fingerprint) in failed_before:
+                    raise ConsolidationError("unchanged since its last failure")
                 summaries = check_summaries(
                     await consolidator(notes, staying), notes, staying
                 )
             except Exception as e:  # Any failure leaves the watch as it is.
                 logger.warning("Consolidating %s failed: %s", watch["task_id"], e)
-                failures.append({"app_id": watch["task_id"], "reason": str(e)})
+                failures.append(failure | {"reason": str(e)})
             else:
                 for memory in picked:
                     plan.remove(memory, "consolidate")

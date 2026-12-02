@@ -47,8 +47,14 @@ async def run_memory_hygiene() -> None:
     if mode == "off":
         return
     roster = await build_roster()
-    previous = await db.fetch_val(
-        "SELECT roster_size FROM memory_hygiene_runs ORDER BY created_at DESC LIMIT 1"
+    last = await db.fetch_one(
+        "SELECT roster_size, consolidate_failed FROM memory_hygiene_runs "
+        "ORDER BY created_at DESC LIMIT 1"
+    )
+    previous = last["roster_size"] if last else None
+    # Watches that failed to consolidate on the same notes are not retried.
+    previous_failures = (
+        parse_jsonb(last["consolidate_failed"], "consolidate_failed", list, []) if last else []
     )
     # Every prod user, so the agent never treats another environment's memories as gone.
     user_ids = [row["id"] for row in await db.fetch_all("SELECT id::text AS id FROM users")]
@@ -59,6 +65,7 @@ async def run_memory_hygiene() -> None:
             "previous_roster_size": previous or 0,
             "user_ids": user_ids,
             "consolidate": settings.memory_consolidation != "off",
+            "previous_failures": previous_failures,
         }
     )
     run_id = await db.fetch_val(

@@ -21,6 +21,7 @@ from hygiene import (
     apply_hygiene,
     check_summaries,
     is_instruction,
+    steering,
     plan_hygiene,
     plan_watch,
 )
@@ -524,6 +525,82 @@ def test_a_dated_summary_is_refused_naming_the_dated_phrase():
         check_summaries(
             [Summary(text="Key sources for March 2026 incidents include Reco.")],
             ["Key sources for March 2026 incidents include Reco."],
+            [],
+        )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Flowise was exploited through CVE-2025-59528.",
+        "Pin the OpenClaw v2026.3 release notes.",
+        "DeepSeek V3.2 ships open weights.",
+    ],
+)
+def test_a_year_inside_an_identifier_is_not_a_date(text):
+    assert not hygiene._dated_phrase(text)
+
+
+DATED_SOURCES = [
+    "Key sources for March 2026 AI agent security incidents include Snyk, Kodem and "
+    "Kaspersky.",
+    "User wants alerts only for actively exploited flaws.",
+]
+
+
+def test_a_dated_instruction_needs_its_names_in_some_summary_but_not_its_words():
+    assert steering(DATED_SOURCES) == ([2], ["Kaspersky", "Kodem", "Snyk"])
+    alerts = Summary(text="Alert only for actively exploited flaws.", carries=[2])
+    sources = Summary(text="Snyk, Kodem and Kaspersky disclose agent flaws.")
+    assert check_summaries([alerts, sources], DATED_SOURCES, []) == [
+        alerts.text,
+        sources.text,
+    ]
+    with pytest.raises(
+        ConsolidationError, match=r"missing from every summary: \['Kaspersky'\]"
+    ):
+        check_summaries(
+            [alerts, Summary(text="Snyk and Kodem disclose agent flaws.")],
+            DATED_SOURCES,
+            [],
+        )
+
+
+@pytest.mark.asyncio
+async def test_a_watch_that_failed_on_the_same_notes_is_not_sent_again():
+    mem0 = fake_mem0(apps={}, watches={("u1", "w1"): over_cap_watch()})
+    consolidator = AsyncMock(side_effect=ConsolidationError("no summaries left"))
+
+    first = await plan_hygiene(
+        mem0, [{"task_id": "w1", "user_id": "u1"}], 1, ["u1"], consolidator
+    )
+    second = await plan_hygiene(
+        mem0,
+        [{"task_id": "w1", "user_id": "u1"}],
+        1,
+        ["u1"],
+        consolidator,
+        first["consolidate_failed"],
+    )
+
+    assert consolidator.await_count == 1
+    [failure] = second["consolidate_failed"]
+    assert failure["reason"] == "unchanged since its last failure"
+    assert failure["notes"] == first["consolidate_failed"][0]["notes"]
+    assert second["counts"] == {"cap": 2}
+
+
+def test_an_undated_timing_rule_keeps_its_month():
+    notes = ["Oracle typically reports Q3 earnings in the second week of March."]
+    with pytest.raises(ConsolidationError, match="march"):
+        check_summaries(
+            [
+                Summary(
+                    text="Oracle typically reports Q3 earnings in the second week.",
+                    carries=[1],
+                )
+            ],
+            notes,
             [],
         )
 
