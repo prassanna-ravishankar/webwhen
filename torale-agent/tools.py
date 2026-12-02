@@ -94,9 +94,10 @@ _SYSTEM_SCOPE = {"agent_id": SYSTEM_MEMORY_AGENT_ID}
 # patterns. A calendar phrase that recurs ("late June every year") is a timing
 # pattern and is kept.
 _MONTH = r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
-# A year inside an identifier ("CVE-2025-59528", "v2026.3") is not a date.
+# A year inside an identifier ("CVE-2025-59528", "v2026.3") is not a date; one in
+# "mid-2026", "2026-2027" or "2026-12-02" is.
 _POINT_IN_TIME = re.compile(
-    r"\b(?:19|20)\d\d-\d\d-\d\d\b|\b(?:19|20)\d\d[-\u2013](?:19|20)?\d\d\b|(?<![\w.-])(?:19|20)\d\d(?![\w]|[.-]\d)|\bas of\b",
+    r"(?<![\w.])(?<!(?-i:[A-Z]{2})-)(?:19|20)\d\d(?!\w|\.\d|-\d{3})|\bas of\b",
     re.IGNORECASE,
 )
 _CALENDAR_DATE = re.compile(

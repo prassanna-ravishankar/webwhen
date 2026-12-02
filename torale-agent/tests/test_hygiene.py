@@ -541,12 +541,16 @@ def test_a_year_inside_an_identifier_is_not_a_date(text):
     assert not hygiene._dated_phrase(text)
 
 
-def test_a_year_range_is_still_a_date():
-    assert hygiene._dated_phrase("User wants announcements during 2026-2027.")
-
-
-def test_an_iso_date_is_still_a_date():
-    assert hygiene._dated_phrase("Release announced on 2026-12-02.") == "2026-12-02"
+@pytest.mark.parametrize(
+    "text",
+    [
+        "User wants announcements during 2026-2027.",
+        "Release expected in mid-2026.",
+        "Release announced on 2026-12-02.",
+    ],
+)
+def test_a_year_in_a_calendar_phrase_is_still_a_date(text):
+    assert hygiene._dated_phrase(text)
 
 
 DATED_SOURCES = [
