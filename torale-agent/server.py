@@ -47,7 +47,13 @@ from agent import (
     create_monitoring_agent,
     create_research_agent,
 )
-from hygiene import RosterError, apply_hygiene, is_instruction, plan_hygiene
+from hygiene import (
+    ConsolidationError,
+    RosterError,
+    apply_hygiene,
+    plan_hygiene,
+    steering,
+)
 from models import (
     RESEARCH_MODEL,
     Clients,
@@ -84,12 +90,11 @@ async def consolidate_notes(notes: list[str], staying: list[str]) -> list[Summar
     Refused answers are retried with the reason (see create_consolidation_agent);
     if the cheap model still fails, RESEARCH_MODEL gets one run.
     """
-    prompt = consolidation_prompt(
-        notes, [n for n, note in enumerate(notes, 1) if is_instruction(note)]
-    )
-    deps = ConsolidationDeps(notes=notes, staying=staying)
+    prompt = consolidation_prompt(notes, *steering(notes))
     try:
-        result = await create_consolidation_agent().run(prompt, deps=deps)
+        result = await create_consolidation_agent().run(
+            prompt, deps=ConsolidationDeps(notes=notes, staying=staying)
+        )
     except UnexpectedModelBehavior as e:
         # One attempt on the stronger model for watches the cheap one cannot do.
         logfire.info(
@@ -97,7 +102,17 @@ async def consolidate_notes(notes: list[str], staying: list[str]) -> list[Summar
             model=RESEARCH_MODEL,
             error=str(e),
         )
-        result = await create_consolidation_agent(RESEARCH_MODEL).run(prompt, deps=deps)
+        deps = ConsolidationDeps(notes=notes, staying=staying)
+        try:
+            result = await create_consolidation_agent(RESEARCH_MODEL).run(
+                prompt, deps=deps
+            )
+        except UnexpectedModelBehavior as e:
+            # Refused on every attempt: remembered, so unchanged notes are not
+            # retried. Anything else (an empty answer) stays retryable.
+            if deps.refused:
+                raise ConsolidationError(deps.refusals[-1]) from e
+            raise
     return result.output.summaries
 
 
@@ -419,6 +434,7 @@ class ToraleAgentExecutor(AgentExecutor):
                         int(metadata.get("previous_roster_size") or 0),
                         list(metadata.get("user_ids") or []),
                         consolidate_notes if metadata.get("consolidate") else None,
+                        list(metadata.get("previous_failures") or []),
                     )
                     span.set_attributes(
                         {

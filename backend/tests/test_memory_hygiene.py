@@ -28,6 +28,9 @@ PLAN = {
 }
 
 
+PREVIOUS_FAILURES = [{"app_id": "w1", "notes": "abc", "reason": "no summaries left"}]
+
+
 class FakeDb:
     """Records calls in order; the stored export comes back on the apply read."""
 
@@ -49,9 +52,12 @@ class FakeDb:
             self.calls.append("export")
             self.stored, self.consolidations = args[4], args[5]
             return 7
-        return 3  # previous roster size
+        raise AssertionError(f"unexpected fetch_val: {query}")
 
     async def fetch_one(self, query, *args):
+        if "roster_size" in query:
+            # The previous run: its roster size and the watches it failed to consolidate.
+            return {"roster_size": 3, "consolidate_failed": json.dumps(PREVIOUS_FAILURES)}
         self.calls.append("read export")
         return {"removed": self.stored, "consolidations": self.consolidations}
 
@@ -111,6 +117,7 @@ async def test_dryrun_plans_and_exports_but_deletes_nothing():
         "previous_roster_size": 3,
         "user_ids": ["u1", "u2"],
         "consolidate": False,
+        "previous_failures": PREVIOUS_FAILURES,
     }
     assert json.loads(db.stored) == PLAN["removals"]
 

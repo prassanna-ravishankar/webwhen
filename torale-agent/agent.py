@@ -1,7 +1,7 @@
 """webwhen watch agent factory."""
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, cast
 
 from pydantic_ai import Agent, ModelRetry, NativeOutput, RunContext, ToolOutput
@@ -160,6 +160,14 @@ class ConsolidationDeps:
 
     notes: list[str]
     staying: list[str]
+    # Every reason the validator refused an answer in this run.
+    refusals: list[str] = field(default_factory=list)
+
+    @property
+    def refused(self) -> bool:
+        """Every attempt in the run reached the validator and was refused, so the
+        model could not meet the rules (rather than giving no usable answer)."""
+        return len(self.refusals) > CONSOLIDATION_RETRIES
 
 
 def create_consolidation_agent(
@@ -188,6 +196,7 @@ def create_consolidation_agent(
         try:
             check_summaries(output.summaries, ctx.deps.notes, ctx.deps.staying)
         except ConsolidationError as e:
+            ctx.deps.refusals.append(str(e))
             raise ModelRetry(f"{e}. Rewrite the summaries to fix this.") from e
         return output
 

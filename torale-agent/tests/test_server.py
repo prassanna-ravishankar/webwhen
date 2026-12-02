@@ -355,7 +355,7 @@ async def test_hygiene_plan_runs_without_a_model_and_returns_the_plan():
             queue,
         )
 
-    plan_hygiene.assert_awaited_once_with("mem0", roster, 1, ["u1"], None)
+    plan_hygiene.assert_awaited_once_with("mem0", roster, 1, ["u1"], None, [])
     monitoring.run.assert_not_awaited()
     artifact = next(e for e in queue.events if isinstance(e, TaskArtifactUpdateEvent))
     assert get_data_parts(artifact.artifact.parts) == [plan]
@@ -470,3 +470,31 @@ async def test_consolidation_falls_back_once_to_the_research_model():
 
     assert [c.args for c in factory.call_args_list] == [(), (server.RESEARCH_MODEL,)]
     strong.run.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_consolidation_refused_on_every_attempt_by_both_models_is_a_refusal():
+    async def refused(prompt, deps):
+        deps.refusals.extend(["dated summary"] * 3)
+        raise UnexpectedModelBehavior("Exceeded maximum output retries (2)")
+
+    failing = MagicMock()
+    failing.run = AsyncMock(side_effect=refused)
+
+    with (
+        patch.object(server, "create_consolidation_agent", return_value=failing),
+        pytest.raises(server.ConsolidationError, match="dated summary"),
+    ):
+        await server.consolidate_notes(["User wants daily checks."], [])
+
+
+@pytest.mark.asyncio
+async def test_an_empty_answer_from_the_fallback_stays_retryable():
+    failing = MagicMock()
+    failing.run = AsyncMock(side_effect=UnexpectedModelBehavior("empty response"))
+
+    with (
+        patch.object(server, "create_consolidation_agent", return_value=failing),
+        pytest.raises(UnexpectedModelBehavior),
+    ):
+        await server.consolidate_notes(["User wants daily checks."], [])
