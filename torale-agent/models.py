@@ -40,7 +40,7 @@ class ConsolidatedNotes(BaseModel):
     """One watch's over-cap notes, rewritten by the consolidation call."""
 
     summaries: list[Summary] = Field(
-        max_length=5, description="At most 5 summary notes."
+        max_length=8, description="At most 8 summary notes."
     )
 
 
