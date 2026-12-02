@@ -461,6 +461,13 @@ def test_a_carried_instruction_keeps_its_names():
     assert check_summaries([Summary(text=text, carries=[1, 2])], notes, []) == [text]
 
 
+def test_directive_openers_are_not_names_to_keep():
+    text = "Check sec.gov for weekly filings."
+    assert check_summaries(
+        [Summary(text=text, carries=[1])], ["Use sec.gov for weekly filings."], []
+    ) == [text]
+
+
 def test_a_carried_instruction_keeps_its_domains():
     notes = ["Check sec.gov and example.com for filings weekly."]
     with pytest.raises(ConsolidationError, match=r"not carried: \[1\]"):

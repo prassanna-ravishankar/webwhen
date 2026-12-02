@@ -152,7 +152,7 @@ def _ungrounded(summary: str, grounds: set[str]) -> list[str]:
 def _names(note: str, common: set[str]) -> set[str]:
     """Domains and capitalised names in note; words also written in lowercase in
     the notes ("Future", "Market") are ordinary words, not names."""
-    names = {_word(n) for n in _PROPER.findall(note)} - common - _NOT_SOURCES
+    names = {_word(n) for n in _PROPER.findall(note)} - common - _PLAIN_CAPITALS
     return _domains(note) | names
 
 
