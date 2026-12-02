@@ -1,9 +1,10 @@
 """webwhen watch agent factory."""
 
 import os
+from dataclasses import dataclass
 from typing import Literal, cast
 
-from pydantic_ai import Agent, NativeOutput, ToolOutput
+from pydantic_ai import Agent, ModelRetry, NativeOutput, RunContext, ToolOutput
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.models import Model
 from pydantic_ai.models.fallback import FallbackModel
@@ -14,6 +15,7 @@ from pydantic_ai.profiles.openai import openai_model_profile
 from pydantic_ai.providers.google import GoogleProvider
 from pydantic_ai.settings import ThinkingLevel
 
+from hygiene import ConsolidationError, check_summaries
 from models import (
     DEFAULT_MODEL,
     RESEARCH_MODEL,
@@ -28,6 +30,8 @@ OutputMode = Literal["tool", "native"]
 
 # Free-tier Gemini is out of capacity: rate limited or "high demand".
 CAPACITY_STATUS_CODES = frozenset({429, 503})
+# A consolidation answer refused by check_summaries is sent back this many times.
+CONSOLIDATION_RETRIES = 2
 
 
 def is_capacity_error(exc: Exception) -> bool:
@@ -150,16 +154,43 @@ def create_research_agent(
     return agent
 
 
+@dataclass
+class ConsolidationDeps:
+    """What a consolidation answer is checked against: see hygiene.check_summaries."""
+
+    sources: list[str]
+    staying: list[str]
+
+
 def create_consolidation_agent(
     model_id: str = DEFAULT_MODEL,
-) -> Agent[None, ConsolidatedNotes]:
-    """One tool-free call that rewrites a watch's over-cap notes into a few summaries."""
+) -> Agent[ConsolidationDeps, ConsolidatedNotes]:
+    """One tool-free call that rewrites a watch's over-cap notes into a few summaries.
+
+    An answer that fails check_summaries goes back to the model with the reason,
+    up to CONSOLIDATION_RETRIES times.
+    """
     model, model_settings, _ = _model_and_settings(model_id, None)
-    return Agent[None, ConsolidatedNotes](
+    agent = Agent[ConsolidationDeps, ConsolidatedNotes](
         model,
+        deps_type=ConsolidationDeps,
         output_type=ConsolidatedNotes,
         instructions=CONSOLIDATION_PROMPT,
-        retries=1,
+        retries=CONSOLIDATION_RETRIES,
         model_settings=model_settings,
         defer_model_check=True,
     )
+
+    @agent.output_validator
+    def checked(
+        ctx: RunContext[ConsolidationDeps], output: ConsolidatedNotes
+    ) -> ConsolidatedNotes:
+        try:
+            summaries = check_summaries(
+                output.summaries, ctx.deps.sources, ctx.deps.staying
+            )
+        except ConsolidationError as e:
+            raise ModelRetry(f"{e}. Rewrite the summaries to fix this.") from e
+        return ConsolidatedNotes(summaries=summaries)
+
+    return agent

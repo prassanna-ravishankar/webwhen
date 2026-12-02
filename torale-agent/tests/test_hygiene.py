@@ -5,8 +5,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 import hygiene
+from agent import ConsolidationDeps, create_consolidation_agent
 from hygiene import (
     DATED_GUARD_SINCE,
     MAX_SUMMARIES,
@@ -541,3 +544,29 @@ async def test_an_add_answered_at_once_is_counted_without_waiting_for_an_event()
 
     mem0.async_client.get.assert_not_awaited()
     assert result == {"deleted": 2, "consolidated": 1, "consolidate_failed": []}
+
+
+@pytest.mark.asyncio
+async def test_a_consolidation_answer_that_loses_a_source_is_sent_back_once():
+    answers = iter(
+        [["Search filings weekly."], ["Search Reuters and Bloomberg weekly."]]
+    )
+    calls = []
+
+    def model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        calls.append(messages)
+        tool = info.output_tools[0]
+        return ModelResponse(
+            parts=[ToolCallPart(tool.name, {"summaries": next(answers)})]
+        )
+
+    agent = create_consolidation_agent()
+    with agent.override(model=FunctionModel(model)):
+        result = await agent.run(
+            "notes",
+            deps=ConsolidationDeps(sources=["Bloomberg", "Reuters"], staying=[]),
+        )
+
+    assert result.output.summaries == ["Search Reuters and Bloomberg weekly."]
+    assert len(calls) == 2
+    assert "lose sources" in str(calls[1][-1])
