@@ -343,6 +343,14 @@ async def test_a_watch_under_the_cap_makes_no_model_call():
     assert result["consolidations"] == []
 
 
+def test_summaries_must_keep_named_sources_not_only_domains():
+    notes = ["Search Reuters and Bloomberg weekly for filings."]
+
+    with pytest.raises(ConsolidationError, match="bloomberg"):
+        check_summaries(["Search Reuters weekly for filings."], notes, [])
+    assert check_summaries(["Reuters and Bloomberg carry filings weekly."], notes, [])
+
+
 def test_summaries_that_repeat_a_staying_note_are_dropped():
     assert check_summaries(
         [KNOWN, "Check site1.example.com on Fridays."],

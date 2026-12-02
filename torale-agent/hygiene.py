@@ -58,6 +58,12 @@ DATED_GUARD_SINCE = datetime(2026, 11, 30, 11, 5, tzinfo=UTC)
 
 _DOMAIN = re.compile(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b", re.IGNORECASE)
 _PROPER = re.compile(r"\b[A-Z][A-Za-z0-9&'-]+")
+# Dates are what summaries drop, so month names never count as sources.
+_MONTHS = frozenset(
+    "january february march april may june july august september october november "
+    "december".split()
+)
+_SENTENCE_END = re.compile(r"(?<=[.!?;:])\s+")
 # Capitalised words that start memories without naming a source.
 _NOT_SOURCES = frozenset(
     "user agent the a an this these that for in on at as when after before major official "
@@ -87,13 +93,24 @@ def _domains(text: str) -> set[str]:
     return {d.lower().removeprefix("www.") for d in _DOMAIN.findall(text)}
 
 
+def _named(text: str) -> set[str]:
+    """Domains, and capitalised names that do not start a sentence: the sources."""
+    names = {
+        name.lower()
+        for sentence in _SENTENCE_END.split(text)
+        for name in _PROPER.findall(sentence.strip().partition(" ")[2])
+    }
+    return _domains(text) | (names - _NOT_SOURCES - _MONTHS)
+
+
 def check_summaries(
     summaries: list[str], notes: list[str], staying: list[str]
 ) -> list[str]:
     """Summaries that may replace notes, or ConsolidationError.
 
-    Summaries repeating a note that stays are dropped. Every domain in notes must
-    survive in a summary or a staying note.
+    Summaries repeating a note that stays are dropped. Every source named in notes
+    (domain, or capitalised name inside a sentence) must survive in a summary or a
+    staying note.
     """
     if len(summaries) > MAX_SUMMARIES:
         raise ConsolidationError(f"{len(summaries)} summaries, at most {MAX_SUMMARIES}")
@@ -111,9 +128,8 @@ def check_summaries(
         checked.append(summary)
     if not checked:
         raise ConsolidationError("no summaries left")
-    lost = set().union(*map(_domains, notes)) - set().union(
-        *map(_domains, checked + staying)
-    )
+    kept_text = " ".join(checked + staying).lower()
+    lost = {name for name in set().union(*map(_named, notes)) if name not in kept_text}
     if lost:
         raise ConsolidationError(f"summaries lose sources: {sorted(lost)}")
     return checked
