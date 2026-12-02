@@ -17,6 +17,7 @@ PLAN = {
         {"id": "m1", "rule": "dated", "app_id": "w1"},
         {"id": "m2", "rule": "gone", "app_id": "w2"},
         {"id": "m3", "rule": "gone", "app_id": "w9"},
+        {"id": "m4", "rule": "cap", "app_id": "w1"},
     ],
 }
 
@@ -98,7 +99,7 @@ async def test_dryrun_plans_and_exports_but_deletes_nothing():
 
 
 @pytest.mark.asyncio
-async def test_on_exports_before_deleting_the_stored_ids_of_watches_still_gone():
+async def test_on_exports_then_deletes_stored_ids_except_cap_and_watches_back_in_the_roster():
     db = FakeDb()
     agent = agent_calls(db)
 

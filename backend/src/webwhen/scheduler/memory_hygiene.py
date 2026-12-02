@@ -18,6 +18,9 @@ logger = logging.getLogger(__name__)
 # Completed watches keep their memories this long, in case the user restarts them.
 COMPLETED_KEEP_DAYS = 30
 EXPORT_KEEP_DAYS = 30
+# Rules whose removals mode "on" deletes. "cap" is planned and logged only, until
+# consolidating over-cap notes into summaries replaces deleting them.
+APPLIED_RULES = frozenset({"gone", "dated", "repeat"})
 
 
 async def build_roster() -> list[dict[str, str]]:
@@ -81,7 +84,8 @@ async def run_memory_hygiene() -> None:
 async def apply_run(run_id: int) -> None:
     """Delete the memories exported in a stored run, and nothing else.
 
-    Memories of watches that came back into the roster since planning are skipped.
+    Only APPLIED_RULES removals go. Memories of watches that came back into the
+    roster since planning are skipped.
     """
     removed = parse_jsonb(
         await db.fetch_val("SELECT removed FROM memory_hygiene_runs WHERE id = $1", run_id),
@@ -94,7 +98,9 @@ async def apply_run(run_id: int) -> None:
     memory_ids = [
         m["id"]
         for m in (removed if isinstance(removed, list) else [])
-        if isinstance(m, dict) and not (m.get("rule") == "gone" and m.get("app_id") in live)
+        if isinstance(m, dict)
+        and m.get("rule") in APPLIED_RULES
+        and not (m.get("rule") == "gone" and m.get("app_id") in live)
     ]
     if not memory_ids:
         return
