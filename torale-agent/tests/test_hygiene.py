@@ -296,7 +296,11 @@ async def test_an_over_cap_watch_is_consolidated_into_summaries():
     async def consolidator(notes, staying):
         seen["notes"], seen["staying"] = notes, staying
         sites = ", ".join(f"site{n}.example.com" for n in range(1, 6))
-        return [Summary(text=f"Source {sites}; quiet weeks are common.")]
+        return [
+            Summary(
+                text=f"Source {sites}; quiet weeks are common.", carries=[3, 4, 5, 6, 7]
+            )
+        ]
 
     result = await plan_hygiene(
         mem0, [{"task_id": "w1", "user_id": "u1"}], 1, ["u1"], consolidator
@@ -367,6 +371,9 @@ NOTES = [
         "Results go stale fast, so browse recent threads directly.",
         "Earnings dates are announced about a week ahead.",
         "Oracle typically reports earnings in the second week of March.",
+        "Search Reuters and Bloomberg for filings.",
+        "Filings land on example.com first.",
+        "Hypebeast drop section provides launch information.",
     ],
 )
 def test_user_wishes_cadence_sources_alerting_and_timing_are_instructions(note):
@@ -428,6 +435,19 @@ def test_summaries_may_name_nothing_the_notes_do_not(summary):
         check_summaries([Summary(text=summary, carries=[2])], NOTES[1:], [])
 
 
+def test_a_dropped_repeat_carries_only_what_the_staying_note_says():
+    notes = [KNOWN, "User wants notifications only for major launches."]
+    with pytest.raises(ConsolidationError, match=r"not carried: \[2\]"):
+        check_summaries(
+            [
+                Summary(text=KNOWN, carries=[1, 2]),
+                Summary(text="Watch major launches closely."),
+            ],
+            notes,
+            [REPEAT],
+        )
+
+
 def test_plain_sentence_openers_are_not_names():
     text = "Track Oracle earnings calls; expect them the same or next day."
     assert check_summaries([Summary(text=text, carries=[1])], NOTES[1:2], []) == [text]
@@ -438,7 +458,7 @@ def test_summaries_that_repeat_a_staying_note_are_dropped():
     assert check_summaries(
         [
             Summary(text=KNOWN, carries=[1]),
-            Summary(text="Check site1.example.com on Fridays."),
+            Summary(text="Check site1.example.com on Fridays.", carries=[2]),
         ],
         notes,
         [REPEAT],

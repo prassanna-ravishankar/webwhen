@@ -78,6 +78,13 @@ _STEERING = re.compile(
     r"prefer\w*|announc\w*|timing|time ?zone|typically|usually|quarterly|week of)\b",
     re.IGNORECASE,
 )
+# Where to look: a directive to search or check, or a note on what a source covers.
+_SOURCE_USE = re.compile(
+    r"^(?:search|check|use|monitor|track|follow|watch|browse|query|look)\b|"
+    r"\b(?:provides?|publish\w*|covers?|posts?|breaks?|lists?|carries|feeds?|"
+    r"aggregat\w*|site:)\b",
+    re.IGNORECASE,
+)
 # Capitalised words a summary may start a sentence with without naming anything.
 _PLAIN_CAPITALS = _NOT_SOURCES | frozenset(
     "monitor monitoring track search check use follow watch skip expect focus treat "
@@ -121,7 +128,12 @@ def _identifiers(text: str) -> set[str]:
 def is_instruction(note: str) -> bool:
     """A note that steers future runs: what the user wants, or cadence, sources,
     alerting or timing. Everything else is a fact or observation and may go."""
-    return bool(_INSTRUCTION.search(note) or _STEERING.search(note))
+    return bool(
+        _INSTRUCTION.search(note)
+        or _STEERING.search(note)
+        or _SOURCE_USE.search(note)
+        or _domains(note)
+    )
 
 
 def _ungrounded(summary: str, grounds: set[str]) -> list[str]:
@@ -170,7 +182,12 @@ def check_summaries(
             raise ConsolidationError(f"summary names what no note does: {added}")
         known = _repeated_memory(text, staying)
         if known and not _sources(text) - _sources(known):
-            carried |= set(summary.carries)
+            # Dropped: what it claims to carry counts only if the staying note says it.
+            carried |= {
+                n
+                for n in summary.carries
+                if 0 < n <= len(notes) and _carried(notes[n - 1], known)
+            }
             continue
         carried |= {
             n
