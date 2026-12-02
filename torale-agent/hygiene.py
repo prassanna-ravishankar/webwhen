@@ -63,7 +63,7 @@ _MONTHS = frozenset(
     "january february march april may june july august september october november "
     "december".split()
 )
-_SENTENCE_END = re.compile(r"(?<=[.!?;:])\s+")
+_WORD = re.compile(r"[A-Za-z0-9&'-]+")
 # Capitalised words that start memories without naming a source.
 _NOT_SOURCES = frozenset(
     "user agent the a an this these that for in on at as when after before major official "
@@ -94,13 +94,14 @@ def _domains(text: str) -> set[str]:
 
 
 def _named(text: str) -> set[str]:
-    """Domains, and capitalised names that do not start a sentence: the sources."""
-    names = {
-        name.lower()
-        for sentence in _SENTENCE_END.split(text)
-        for name in _PROPER.findall(sentence.strip().partition(" ")[2])
-    }
+    """The sources a note names: domains and capitalised names, months aside."""
+    names = {n.lower() for n in _PROPER.findall(text)}
     return _domains(text) | (names - _NOT_SOURCES - _MONTHS)
+
+
+def _identifiers(text: str) -> set[str]:
+    """Every domain and word in text, lowercased, to look sources up exactly."""
+    return _domains(text) | {w.lower() for w in _WORD.findall(text)}
 
 
 def check_summaries(
@@ -109,7 +110,7 @@ def check_summaries(
     """Summaries that may replace notes, or ConsolidationError.
 
     Summaries repeating a note that stays are dropped. Every source named in notes
-    (domain, or capitalised name inside a sentence) must survive in a summary or a
+    (domain or capitalised name) must survive, as a whole word, in a summary or a
     staying note.
     """
     if len(summaries) > MAX_SUMMARIES:
@@ -128,8 +129,9 @@ def check_summaries(
         checked.append(summary)
     if not checked:
         raise ConsolidationError("no summaries left")
-    kept_text = " ".join(checked + staying).lower()
-    lost = {name for name in set().union(*map(_named, notes)) if name not in kept_text}
+    lost = set().union(*map(_named, notes)) - set().union(
+        *map(_identifiers, checked + staying)
+    )
     if lost:
         raise ConsolidationError(f"summaries lose sources: {sorted(lost)}")
     return checked

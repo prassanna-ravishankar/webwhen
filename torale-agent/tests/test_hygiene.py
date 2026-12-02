@@ -351,6 +351,18 @@ def test_summaries_must_keep_named_sources_not_only_domains():
     assert check_summaries(["Reuters and Bloomberg carry filings weekly."], notes, [])
 
 
+@pytest.mark.parametrize(
+    ("note", "summary"),
+    [
+        ("Reuters publishes filings weekly.", "Check filings weekly."),
+        ("Filings land on example.com first.", "Filings land on notexample.com first."),
+    ],
+)
+def test_a_source_leading_a_note_or_hidden_in_a_longer_word_is_not_kept(note, summary):
+    with pytest.raises(ConsolidationError, match="lose sources"):
+        check_summaries([summary], [note], [])
+
+
 def test_summaries_that_repeat_a_staying_note_are_dropped():
     assert check_summaries(
         [KNOWN, "Check site1.example.com on Fridays."],
