@@ -104,7 +104,7 @@ _AFTER_SOURCE = re.compile(
     re.IGNORECASE,
 )
 _BEFORE_SOURCE = re.compile(
-    r"(?:^|[.;]\s*)((?:[^.;]|\.(?=\w))+?)\s+(?:(?:are|is)\s+(?:\w+\s+){0,2}(?:sources?|outlets?)|"
+    r"(?:^|[.;]\s*)((?:[^.;]|\.(?=\w))+?)\s+(?:(?:\w+\s+){1,3}(?:sources?|outlets?)|"
     r"(?:publish\w*|provides?|covers?|posts?|breaks?|lists?|carries|reports?)\b)",
     re.IGNORECASE,
 )

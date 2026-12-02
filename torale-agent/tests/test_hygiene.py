@@ -659,6 +659,7 @@ def test_dated_notes_require_their_sources_not_their_acronyms_or_ids():
             ["Kodem", "orchesis.ai", "Snyk"],
         ),
         ("As of March 2026, check Reuters for technology news.", ["Reuters"]),
+        ("As of March 2026, Reuters and BBC remain key sources.", ["BBC", "Reuters"]),
     ],
 )
 def test_dated_notes_require_publishing_subjects_and_uppercase_sources(note, names):
