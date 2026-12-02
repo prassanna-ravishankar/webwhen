@@ -6,6 +6,7 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 import logfire
 from a2a.helpers import (
     new_data_artifact_update_event,
@@ -27,6 +28,7 @@ from a2a.types import (
     TaskStatusUpdateEvent,
 )
 from dotenv import load_dotenv
+from mem0.exceptions import MemoryError as Mem0Error
 from pydantic_ai import Agent
 from pydantic_ai.exceptions import FallbackExceptionGroup, ModelHTTPError
 from pydantic_ai.mcp import MCPToolset
@@ -36,6 +38,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from agent import create_monitoring_agent, create_research_agent
+from hygiene import RosterError, apply_hygiene, plan_hygiene
 from models import Clients, MonitoringDeps, MonitoringResponse, create_clients
 from runtime import MONITORING_USAGE_LIMITS, RESEARCH_USAGE_LIMITS, record_run_usage
 from tools import extract_activity
@@ -53,6 +56,9 @@ logger = logging.getLogger(__name__)
 
 # A2A metadata mode for the nightly research run, which has no user or watch.
 RESEARCH_MODE = "research"
+# A2A metadata modes for weekly memory hygiene: plan removals, then delete stored ids.
+HYGIENE_PLAN_MODE = "hygiene_plan"
+HYGIENE_APPLY_MODE = "hygiene_apply"
 
 
 def _build_mcp_toolsets(
@@ -166,6 +172,9 @@ class ToraleAgentExecutor(AgentExecutor):
         metadata = context.metadata
         if metadata.get("mode") == RESEARCH_MODE and self.research_agent is not None:
             await self._run_research(user_input, event_queue, task_id, context_id)
+            return
+        if metadata.get("mode") in (HYGIENE_PLAN_MODE, HYGIENE_APPLY_MODE):
+            await self._run_hygiene(metadata, event_queue, task_id, context_id)
             return
 
         user_id = metadata.get("user_id", "")
@@ -342,6 +351,56 @@ class ToraleAgentExecutor(AgentExecutor):
                 context_id=context_id,
                 name="research-summary",
                 data={"summary": result.output},
+                media_type="application/json",
+                last_chunk=True,
+            )
+        )
+        await event_queue.enqueue_event(
+            TaskStatusUpdateEvent(
+                task_id=task_id,
+                context_id=context_id,
+                status=TaskStatus(state=TaskState.TASK_STATE_COMPLETED),
+            )
+        )
+
+    async def _run_hygiene(
+        self, metadata: dict, event_queue: EventQueue, task_id: str, context_id: str
+    ) -> None:
+        """Plan or apply watch-memory hygiene; no model calls."""
+        mode = metadata["mode"]
+        try:
+            if self.clients is None:
+                raise RuntimeError("Memory hygiene needs the mem0 client")
+            with logfire.span("memory hygiene {mode}", mode=mode) as span:
+                if mode == HYGIENE_PLAN_MODE:
+                    result = await plan_hygiene(
+                        self.clients.mem0,
+                        list(metadata.get("roster") or []),
+                        int(metadata.get("previous_roster_size") or 0),
+                    )
+                    span.set_attributes(
+                        {"counts": result["counts"], "kept": result["kept"]}
+                    )
+                else:
+                    result = await apply_hygiene(
+                        self.clients.mem0, list(metadata.get("memory_ids") or [])
+                    )
+                    span.set_attribute("deleted", result["deleted"])
+        except (RosterError, Mem0Error, httpx.HTTPError, RuntimeError) as e:
+            logger.exception("Memory hygiene %s failed", mode)
+            await self._emit_failure(
+                event_queue,
+                task_id,
+                context_id,
+                {"error_type": type(e).__name__, "message": str(e)},
+            )
+            return
+        await event_queue.enqueue_event(
+            new_data_artifact_update_event(
+                task_id=task_id,
+                context_id=context_id,
+                name="memory-hygiene",
+                data=result,
                 media_type="application/json",
                 last_chunk=True,
             )

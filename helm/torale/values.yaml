@@ -54,6 +54,10 @@ api:
   enabled: true
   replicaCount: 2
 
+  # Weekly watch-memory hygiene: off, dryrun (plan and export only) or on.
+  # Off by default: staging shares prod's mem0 project and must never run it.
+  memoryHygiene: "off"
+
   image:
     name: torale-api
 

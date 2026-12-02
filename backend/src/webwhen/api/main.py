@@ -37,6 +37,7 @@ from webwhen.core.views import flush_views_to_postgres
 from webwhen.lib.posthog import shutdown as shutdown_posthog
 from webwhen.scheduler import get_scheduler
 from webwhen.scheduler.leader import HEARTBEAT_SECONDS, SchedulerLeader, record_heartbeat
+from webwhen.scheduler.memory_hygiene import run_memory_hygiene
 from webwhen.scheduler.migrate import reap_stale_executions, sync_jobs_from_database
 from webwhen.scheduler.research import run_research
 
@@ -132,6 +133,17 @@ async def lifespan(app: FastAPI):
         minute=20,
         timezone="UTC",
         id="research-shared-memory",
+        replace_existing=True,
+    )
+    # Weekly watch-memory hygiene, after Sunday's research run (which ends by 04:35).
+    scheduler.add_job(
+        run_memory_hygiene,
+        trigger="cron",
+        day_of_week="sun",
+        hour=5,
+        minute=0,
+        timezone="UTC",
+        id="memory-hygiene",
         replace_existing=True,
     )
     scheduler.add_job(

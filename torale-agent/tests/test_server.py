@@ -321,3 +321,74 @@ async def test_research_failure_is_reported_as_failed_task():
         "error_type": "RuntimeError",
         "message": "usage limit",
     }
+
+
+@pytest.mark.asyncio
+async def test_hygiene_plan_runs_without_a_model_and_returns_the_plan():
+    queue = RecordingQueue()
+    monitoring = successful_agent()
+    executor = ToraleAgentExecutor(monitoring, research_agent())
+    executor.clients = cast(Any, SimpleNamespace(mem0="mem0"))
+    plan = {
+        "roster_size": 1,
+        "kept": 2,
+        "counts": {"gone": 1},
+        "removals": [{"id": "m1"}],
+    }
+    roster = [{"task_id": "w1", "user_id": "u1"}]
+
+    with patch.object(
+        server, "plan_hygiene", AsyncMock(return_value=plan)
+    ) as plan_hygiene:
+        await executor.execute(
+            make_context(
+                {"mode": "hygiene_plan", "roster": roster, "previous_roster_size": 1.0}
+            ),
+            queue,
+        )
+
+    plan_hygiene.assert_awaited_once_with("mem0", roster, 1)
+    monitoring.run.assert_not_awaited()
+    artifact = next(e for e in queue.events if isinstance(e, TaskArtifactUpdateEvent))
+    assert get_data_parts(artifact.artifact.parts) == [plan]
+    assert queue.events[-1].status.state == TaskState.TASK_STATE_COMPLETED
+
+
+@pytest.mark.asyncio
+async def test_hygiene_apply_deletes_the_given_ids():
+    queue = RecordingQueue()
+    executor = ToraleAgentExecutor(successful_agent(), research_agent())
+    executor.clients = cast(Any, SimpleNamespace(mem0="mem0"))
+
+    with patch.object(
+        server, "apply_hygiene", AsyncMock(return_value={"deleted": 2})
+    ) as apply_hygiene:
+        await executor.execute(
+            make_context({"mode": "hygiene_apply", "memory_ids": ["m1", "m2"]}), queue
+        )
+
+    apply_hygiene.assert_awaited_once_with("mem0", ["m1", "m2"])
+    assert queue.events[-1].status.state == TaskState.TASK_STATE_COMPLETED
+
+
+@pytest.mark.asyncio
+async def test_a_refused_hygiene_plan_is_reported_as_failed_task():
+    queue = RecordingQueue()
+    executor = ToraleAgentExecutor(successful_agent(), research_agent())
+    executor.clients = cast(Any, SimpleNamespace(mem0="mem0"))
+
+    with patch.object(
+        server,
+        "plan_hygiene",
+        AsyncMock(side_effect=server.RosterError("empty roster")),
+    ):
+        await executor.execute(
+            make_context({"mode": "hygiene_plan", "roster": []}), queue
+        )
+
+    final = queue.events[-1]
+    assert final.status.state == TaskState.TASK_STATE_FAILED
+    assert (
+        json.loads(get_message_text(final.status.message))["error_type"]
+        == "RosterError"
+    )

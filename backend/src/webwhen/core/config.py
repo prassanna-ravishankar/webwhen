@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -22,6 +23,8 @@ class Settings(BaseSettings):
     clerk_publishable_key: str = ""
 
     agent_url: str = "http://localhost:8001"
+    # Weekly watch-memory hygiene: off, dryrun (plan and export only) or on (also delete).
+    memory_hygiene: Literal["off", "dryrun", "on"] = "off"
 
     openai_api_key: str | None = None
     anthropic_api_key: str | None = None
