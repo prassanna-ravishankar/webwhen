@@ -79,8 +79,9 @@ class ConsolidationError(ValueError):
     """Summaries are missing, invalid or not stored; the watch's memories stay as they are."""
 
 
-# Rewrites over-cap notes (first list) into summaries, given the notes that stay.
-Consolidator = Callable[[list[str], list[str]], Awaitable[list[str]]]
+# Rewrites over-cap notes into summaries, given the notes that stay and the
+# sources the summaries must keep: (notes, staying, sources) -> summaries.
+Consolidator = Callable[[list[str], list[str], list[str]], Awaitable[list[str]]]
 
 
 def _sources(text: str) -> set[str]:
@@ -93,25 +94,42 @@ def _domains(text: str) -> set[str]:
     return {d.lower().removeprefix("www.") for d in _DOMAIN.findall(text)}
 
 
-def _named(text: str) -> set[str]:
-    """The sources a note names: domains and capitalised names, months aside."""
-    names = {n.lower() for n in _PROPER.findall(text)}
-    return _domains(text) | (names - _NOT_SOURCES - _MONTHS)
+def _word(token: str) -> str:
+    """A token lowercased, possessive dropped: "Bun's" and "bun" are one word."""
+    return token.lower().removesuffix("'s").rstrip("'")
 
 
 def _identifiers(text: str) -> set[str]:
-    """Every domain and word in text, lowercased, to look sources up exactly."""
-    return _domains(text) | {w.lower() for w in _WORD.findall(text)}
+    """Every domain and word in text, normalised, to look sources up exactly."""
+    return _domains(text) | {_word(w) for w in _WORD.findall(text)}
+
+
+def required_sources(notes: list[str], staying: list[str]) -> list[str]:
+    """Sources named in notes that the staying notes do not already name.
+
+    A source is a domain, or a capitalised word that is never written in lowercase
+    in this watch's notes: "Reuters" counts, a sentence that starts "Both" does not.
+    """
+    texts = notes + staying
+    common = {_word(w) for t in texts for w in _WORD.findall(t) if w[0].islower()}
+    forms: dict[str, str] = {}
+    for note in notes:
+        for domain in _domains(note):
+            forms.setdefault(domain, domain)
+        for name in _PROPER.findall(note):
+            forms.setdefault(_word(name), name.removesuffix("'s").rstrip("'"))
+    named = set(forms) - common - _NOT_SOURCES - _MONTHS
+    named -= set().union(*map(_identifiers, staying))
+    return sorted(forms[n] for n in named)
 
 
 def check_summaries(
-    summaries: list[str], notes: list[str], staying: list[str]
+    summaries: list[str], sources: list[str], staying: list[str]
 ) -> list[str]:
     """Summaries that may replace notes, or ConsolidationError.
 
-    Summaries repeating a note that stays are dropped. Every source named in notes
-    (domain or capitalised name) must survive, as a whole word, in a summary or a
-    staying note.
+    Summaries repeating a note that stays are dropped. Every one of sources (see
+    required_sources) must appear, as a whole word, in a summary.
     """
     if len(summaries) > MAX_SUMMARIES:
         raise ConsolidationError(f"{len(summaries)} summaries, at most {MAX_SUMMARIES}")
@@ -129,11 +147,10 @@ def check_summaries(
         checked.append(summary)
     if not checked:
         raise ConsolidationError("no summaries left")
-    lost = set().union(*map(_named, notes)) - set().union(
-        *map(_identifiers, checked + staying)
-    )
+    found = set().union(*map(_identifiers, checked))
+    lost = [source for source in sources if _word(source) not in found]
     if lost:
-        raise ConsolidationError(f"summaries lose sources: {sorted(lost)}")
+        raise ConsolidationError(f"summaries lose sources: {lost}")
     return checked
 
 
@@ -274,9 +291,10 @@ async def plan_hygiene(
             picked = over_cap(screened, MAX_SUMMARIES)
             notes = [m["memory"] for m in picked]
             staying = [m["memory"] for m in screened if m not in picked]
+            sources = required_sources(notes, staying)
             try:
                 summaries = check_summaries(
-                    await consolidator(notes, staying), notes, staying
+                    await consolidator(notes, staying, sources), sources, staying
                 )
             except Exception as e:  # Any failure leaves the watch as it is.
                 logger.warning("Consolidating %s failed: %s", watch["task_id"], e)

@@ -66,10 +66,12 @@ HYGIENE_PLAN_MODE = "hygiene_plan"
 HYGIENE_APPLY_MODE = "hygiene_apply"
 
 
-async def consolidate_notes(notes: list[str], staying: list[str]) -> list[str]:
+async def consolidate_notes(
+    notes: list[str], staying: list[str], sources: list[str]
+) -> list[str]:
     """One cheap model call rewriting a watch's over-cap notes into summaries."""
     result = await create_consolidation_agent().run(
-        consolidation_prompt(notes, staying)
+        consolidation_prompt(notes, staying, sources)
     )
     return result.output.summaries
 

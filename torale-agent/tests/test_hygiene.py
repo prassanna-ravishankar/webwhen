@@ -16,6 +16,7 @@ from hygiene import (
     RosterError,
     apply_hygiene,
     check_summaries,
+    required_sources,
     plan_hygiene,
     plan_watch,
 )
@@ -288,7 +289,7 @@ async def test_an_over_cap_watch_is_consolidated_into_summaries_that_keep_its_so
     mem0 = fake_mem0(apps={}, watches={("u1", "w1"): over_cap_watch()})
     seen = {}
 
-    async def consolidator(notes, staying):
+    async def consolidator(notes, staying, sources):
         seen["notes"], seen["staying"] = notes, staying
         sites = ", ".join(f"site{n}.example.com" for n in range(1, 6))
         return [f"Sources {sites} post weekly; weeks are quiet."]
@@ -316,7 +317,7 @@ async def test_an_over_cap_watch_is_consolidated_into_summaries_that_keep_its_so
 async def test_a_failed_or_invalid_consolidation_leaves_the_watch_to_the_cap_rule():
     mem0 = fake_mem0(apps={}, watches={("u1", "w1"): over_cap_watch()})
 
-    async def loses_sources(notes, staying):
+    async def loses_sources(notes, staying, sources):
         return ["Quiet weeks are common."]
 
     result = await plan_hygiene(
@@ -344,11 +345,12 @@ async def test_a_watch_under_the_cap_makes_no_model_call():
 
 
 def test_summaries_must_keep_named_sources_not_only_domains():
-    notes = ["Search Reuters and Bloomberg weekly for filings."]
+    sources = required_sources(["Search Reuters and Bloomberg weekly for filings."], [])
 
-    with pytest.raises(ConsolidationError, match="bloomberg"):
-        check_summaries(["Search Reuters weekly for filings."], notes, [])
-    assert check_summaries(["Reuters and Bloomberg carry filings weekly."], notes, [])
+    assert sources == ["Bloomberg", "Reuters"]
+    with pytest.raises(ConsolidationError, match="Bloomberg"):
+        check_summaries(["Search Reuters weekly for filings."], sources, [])
+    assert check_summaries(["Reuters and Bloomberg carry filings weekly."], sources, [])
 
 
 @pytest.mark.parametrize(
@@ -360,13 +362,25 @@ def test_summaries_must_keep_named_sources_not_only_domains():
 )
 def test_a_source_leading_a_note_or_hidden_in_a_longer_word_is_not_kept(note, summary):
     with pytest.raises(ConsolidationError, match="lose sources"):
-        check_summaries([summary], [note], [])
+        check_summaries([summary], required_sources([note], []), [])
+
+
+def test_required_sources_skip_common_words_months_and_names_the_watch_keeps():
+    notes = [
+        "Both Reuters and Bun's changelog report it. What matters is timing.",
+        "In June, check both feeds and what bun ships; Stargate' news lands on Fridays.",
+    ]
+    staying = ["Fridays are when Reuters posts."]
+
+    # "Both"/"What" appear in lowercase, "June" is a month, Reuters and Fridays
+    # are already in a staying note, and Bun's/bun are one word written lowercase.
+    assert required_sources(notes, staying) == ["Stargate"]
 
 
 def test_summaries_that_repeat_a_staying_note_are_dropped():
     assert check_summaries(
         [KNOWN, "Check site1.example.com on Fridays."],
-        ["site1.example.com posts"],
+        ["site1.example.com"],
         [REPEAT],
     ) == ["Check site1.example.com on Fridays."]
 
@@ -382,7 +396,7 @@ def test_summaries_that_repeat_a_staying_note_are_dropped():
 )
 def test_invalid_summaries_are_refused(summaries, match):
     with pytest.raises(ConsolidationError, match=match):
-        check_summaries(summaries, ["site1.example.com posts"], [])
+        check_summaries(summaries, ["site1.example.com"], [])
 
 
 def mem0_with_adds(stored: list[dict], statuses=("SUCCEEDED",)):
