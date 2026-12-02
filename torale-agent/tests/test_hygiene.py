@@ -437,18 +437,43 @@ async def test_a_failed_summary_add_removes_the_added_ones_and_keeps_the_origina
 
 
 @pytest.mark.asyncio
-async def test_a_repeated_apply_neither_adds_again_nor_undoes_the_first():
+async def test_a_repeated_apply_never_adds_again_and_finishes_deleting_originals():
     stored = [
+        {"id": "o2", "memory": "b"},
         {
             "id": "s1",
             "memory": "first summary",
             "metadata": {"consolidated_in_run": "7"},
-        }
+        },
+        {
+            "id": "s2",
+            "memory": "second summary",
+            "metadata": {"consolidated_in_run": "7"},
+        },
     ]
     mem0 = mem0_with_adds(stored)
 
     result = await apply_hygiene(mem0, [], [CONSOLIDATION], run_id=7)
 
     mem0.add.assert_not_awaited()
-    assert [m["id"] for m in stored] == ["s1"]
+    assert [m["id"] for m in stored] == ["s1", "s2"]
+    assert result == {"deleted": 1, "consolidated": 1, "consolidate_failed": []}
+
+
+@pytest.mark.asyncio
+async def test_a_repeated_apply_after_a_partial_add_changes_nothing():
+    stored = [
+        {"id": "o1", "memory": "a"},
+        {
+            "id": "s1",
+            "memory": "first summary",
+            "metadata": {"consolidated_in_run": "7"},
+        },
+    ]
+    mem0 = mem0_with_adds(stored)
+
+    result = await apply_hygiene(mem0, [], [CONSOLIDATION], run_id=7)
+
+    mem0.add.assert_not_awaited()
+    assert [m["id"] for m in stored] == ["o1", "s1"]
     assert result["consolidated"] == 0

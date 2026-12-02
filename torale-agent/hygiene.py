@@ -345,9 +345,17 @@ async def _consolidate_watch(
             if (m.get("metadata") or {}).get("consolidated_in_run") == str(run_id)
         ]
 
-    # A repeated apply must not add twice, nor undo a finished consolidation.
-    if await added():
-        raise ConsolidationError(f"run {run_id} already added summaries")
+    # A repeated apply never adds twice. Once every summary is stored, it finishes
+    # deleting whichever originals are still there; a partial add is left alone.
+    if existing := await added():
+        if len(existing) != len(summaries):
+            raise ConsolidationError(
+                f"run {run_id} stored {len(existing)} of {len(summaries)} summaries"
+            )
+        present = {m["id"] for m in await _list(mem0, filters)}
+        return await _delete(
+            mem0, [i for i in consolidation["original_ids"] if i in present]
+        )
     try:
         for summary in summaries:
             response = await mem0.add(
