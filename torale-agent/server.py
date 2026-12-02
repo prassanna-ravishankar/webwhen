@@ -38,6 +38,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from agent import (
+    ConsolidationDeps,
     create_consolidation_agent,
     create_monitoring_agent,
     create_research_agent,
@@ -69,9 +70,13 @@ HYGIENE_APPLY_MODE = "hygiene_apply"
 async def consolidate_notes(
     notes: list[str], staying: list[str], sources: list[str]
 ) -> list[str]:
-    """One cheap model call rewriting a watch's over-cap notes into summaries."""
+    """A cheap model call rewriting a watch's over-cap notes into summaries.
+
+    Refused answers are retried with the reason (see create_consolidation_agent).
+    """
     result = await create_consolidation_agent().run(
-        consolidation_prompt(notes, staying, sources)
+        consolidation_prompt(notes, staying, sources),
+        deps=ConsolidationDeps(sources=sources, staying=staying),
     )
     return result.output.summaries
 
