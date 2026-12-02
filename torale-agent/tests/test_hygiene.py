@@ -637,6 +637,47 @@ def test_an_undated_timing_rule_keeps_its_month():
         )
 
 
+def test_dated_notes_require_their_sources_not_their_acronyms_or_ids():
+    notes = [
+        "Key sources for March 2026 AI agent security incidents include OpenClawRadar, "
+        "Orchesis.ai, and specialized threat intelligence newsletters.",
+        "Flowise, an open-source AI agent platform, was actively exploited in April 2026 "
+        "for a CVSS 10.0 code injection vulnerability (CVE-2025-59528), leading to RCE "
+        "and the need to monitor all AI agent platforms.",
+        "Snyk and Kodem are primary sources for March 2026 disclosures.",
+    ]
+    assert steering(notes) == ([], ["Kodem", "OpenClawRadar", "orchesis.ai", "Snyk"])
+
+
+@pytest.mark.parametrize(
+    ("note", "names"),
+    [
+        ("Reuters publishes technology news as of March 2026.", ["Reuters"]),
+        ("Key sources for March 2026 include CNBC and BBC.", ["BBC", "CNBC"]),
+        (
+            "Key sources for March 2026 include Orchesis.ai, Snyk and Kodem.",
+            ["Kodem", "orchesis.ai", "Snyk"],
+        ),
+        ("As of March 2026, check Reuters for technology news.", ["Reuters"]),
+        ("As of March 2026, Reuters and BBC remain key sources.", ["BBC", "Reuters"]),
+    ],
+)
+def test_dated_notes_require_publishing_subjects_and_uppercase_sources(note, names):
+    assert steering([note]) == ([], names)
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "Monitoring insecure defaults via search tools like Shodan is essential.",
+        "Tracking release feeds daily catches drops.",
+        "Alerting on exploited flaws only keeps noise down.",
+    ],
+)
+def test_instruction_verbs_match_on_their_stem(note):
+    assert is_instruction(note)
+
+
 def test_plain_sentence_openers_are_not_names():
     text = "Track Oracle earnings calls; expect them the same or next day."
     assert check_summaries([Summary(text=text, carries=[1])], NOTES[1:2], []) == [text]
@@ -658,7 +699,7 @@ def test_summaries_that_repeat_a_staying_note_are_dropped():
     ("summaries", "match"),
     [
         (["one"] * (MAX_SUMMARIES + 1), "at most"),
-        (["x" * 801], "characters"),
+        (["x" * 801], "split it into two summaries"),
         (["As of December 2, 2026, the price is $5 on site1.example.com."], "dated"),
         (["", "  "], "no summaries"),
     ],

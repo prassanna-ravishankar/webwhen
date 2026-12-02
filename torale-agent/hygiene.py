@@ -87,10 +87,30 @@ _STEERING = re.compile(
 )
 # Where to look: a directive to search or check, or a note on what a source covers.
 _SOURCE_USE = re.compile(
-    r"^(?:search|check|use|monitor|track|follow|watch|browse|query|look)\b|"
+    r"^(?:search\w*|check\w*|use|monitor\w*|track\w*|follow\w*|watch\w*|alert\w*|"
+    r"browse|query|look)\b|"
     r"\b(?:provides?|publish\w*|covers?|posts?|breaks?|lists?|carries|feeds?|"
-    r"aggregat\w*|site:|sources?|outlets?|to (?:monitor|watch|check|follow))\b",
+    r"aggregat\w*|site:|sources?|outlets?|to (?:monitor|watch|check|follow))\b|"
+    # A directive anywhere that names what to look at: "check Reuters".
+    r"\b(?:check|search|use|monitor|track|follow|watch)\s+(?-i:[A-Z])",
     re.IGNORECASE,
+)
+# Where a dated note names its sources: the list after these words, or the list
+# before "are/is ... sources".
+_AFTER_SOURCE = re.compile(
+    r"\b(?:from|via|by|using|such as|like|include|includes|including|sources?:|"
+    r"check\w*|search\w*|use|monitor\w*|track\w*|follow\w*|watch\w*)\s+"
+    r"((?:[^.;:()]|\.(?=\w))+)",
+    re.IGNORECASE,
+)
+_BEFORE_SOURCE = re.compile(
+    r"(?:^|[.;]\s*)((?:[^.;]|\.(?=\w))+)\s+(?:(?:\w+\s+){1,3}(?:sources?|outlets?)|"
+    r"(?:publish\w*|provides?|covers?|posts?|breaks?|lists?|carries|reports?)\b)",
+    re.IGNORECASE,
+)
+# Acronyms that name a kind of flaw or technology, never a source.
+_TECHNICAL_ACRONYMS = frozenset(
+    "cvss cve rce api mcp ai llm llms sql xss csrf ssrf oauth sdk cli ide ui url".split()
 )
 # Capitalised words a summary may start a sentence with without naming anything.
 _PLAIN_CAPITALS = _NOT_SOURCES | frozenset(
@@ -198,12 +218,30 @@ def _common(notes: list[str]) -> set[str]:
     return {_word(w) for note in notes for w in _WORD.findall(note) if w[0].islower()}
 
 
+def _source_names(note: str) -> list[str]:
+    """Names note presents as sources: after from/via/by/using/such as/include, or
+    as the subject of "are sources" or of publishes/provides/covers/reports. Never
+    technical acronyms or ids (CVSS, RCE, CVE-2025-59528)."""
+    spans = _AFTER_SOURCE.findall(note) + _BEFORE_SOURCE.findall(note)
+    domains = _domains(note)
+    return [
+        name
+        for span in spans
+        for name in _PROPER.findall(span)
+        if name.lower() not in _TECHNICAL_ACRONYMS
+        and not any(c.isdigit() for c in name)
+        # "Orchesis" of "Orchesis.ai": the domain is required already.
+        and not any(d.startswith(f"{name.lower()}.") for d in domains)
+    ]
+
+
 def steering(notes: list[str]) -> tuple[list[int], list[str]]:
     """What summaries of notes must keep: the numbers of the undated instruction
     notes, carried one by one, and the names and domains of the dated ones.
 
     A dated instruction note is a fact in its wording, but the sources it names
-    still steer future runs, so they must appear in some summary.
+    (see _source_names) and its domains still steer future runs, so they must
+    appear in some summary.
     """
     common = _common(notes)
     carried, names = [], {}
@@ -213,8 +251,7 @@ def steering(notes: list[str]) -> tuple[list[int], list[str]]:
         if _dated_phrase(note) is None:
             carried.append(n)
             continue
-        for token in _PROPER.findall(note):
-            # A dated note's month is its date, which summaries drop.
+        for token in _source_names(note):
             if _word(token) in _names(note, common) - _MONTHS:
                 names.setdefault(_word(token), token.removesuffix("'s").rstrip("'"))
         for domain in _domains(note):
@@ -261,7 +298,10 @@ def check_summaries(
         if not text:
             continue
         if len(text) > SUMMARY_MAX_CHARS:
-            raise ConsolidationError(f"summary over {SUMMARY_MAX_CHARS} characters")
+            raise ConsolidationError(
+                f"summary over {SUMMARY_MAX_CHARS} characters: split it into two "
+                f"summaries ({text[:60]!r})"
+            )
         if phrase := _dated_phrase(text):
             raise ConsolidationError(
                 f"dated summary: remove {phrase!r} and the point-in-time detail around "
