@@ -90,18 +90,21 @@ _SOURCE_USE = re.compile(
     r"^(?:search\w*|check\w*|use|monitor\w*|track\w*|follow\w*|watch\w*|alert\w*|"
     r"browse|query|look)\b|"
     r"\b(?:provides?|publish\w*|covers?|posts?|breaks?|lists?|carries|feeds?|"
-    r"aggregat\w*|site:|sources?|outlets?|to (?:monitor|watch|check|follow))\b",
+    r"aggregat\w*|site:|sources?|outlets?|to (?:monitor|watch|check|follow))\b|"
+    # A directive anywhere that names what to look at: "check Reuters".
+    r"\b(?:check|search|use|monitor|track|follow|watch)\s+(?-i:[A-Z])",
     re.IGNORECASE,
 )
 # Where a dated note names its sources: the list after these words, or the list
 # before "are/is ... sources".
 _AFTER_SOURCE = re.compile(
-    r"\b(?:from|via|by|using|such as|like|include|includes|including|sources?:)\s+"
-    r"([^.;:()]+)",
+    r"\b(?:from|via|by|using|such as|like|include|includes|including|sources?:|"
+    r"check\w*|search\w*|use|monitor\w*|track\w*|follow\w*|watch\w*)\s+"
+    r"((?:[^.;:()]|\.(?=\w))+)",
     re.IGNORECASE,
 )
 _BEFORE_SOURCE = re.compile(
-    r"(?:^|[.;]\s*)([^.;]+?)\s+(?:(?:are|is)\s+(?:\w+\s+){0,2}(?:sources?|outlets?)|"
+    r"(?:^|[.;]\s*)((?:[^.;]|\.(?=\w))+?)\s+(?:(?:are|is)\s+(?:\w+\s+){0,2}(?:sources?|outlets?)|"
     r"(?:publish\w*|provides?|covers?|posts?|breaks?|lists?|carries|reports?)\b)",
     re.IGNORECASE,
 )

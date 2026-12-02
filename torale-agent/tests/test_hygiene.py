@@ -654,6 +654,11 @@ def test_dated_notes_require_their_sources_not_their_acronyms_or_ids():
     [
         ("Reuters publishes technology news as of March 2026.", ["Reuters"]),
         ("Key sources for March 2026 include CNBC and BBC.", ["BBC", "CNBC"]),
+        (
+            "Key sources for March 2026 include Orchesis.ai, Snyk and Kodem.",
+            ["Kodem", "orchesis.ai", "Snyk"],
+        ),
+        ("As of March 2026, check Reuters for technology news.", ["Reuters"]),
     ],
 )
 def test_dated_notes_require_publishing_subjects_and_uppercase_sources(note, names):
