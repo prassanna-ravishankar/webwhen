@@ -293,3 +293,69 @@ def test_undated_patterns_are_stored(text):
     run_tool_once("add_memory", clients, {"text": text})
 
     clients.mem0.add.assert_awaited_once()
+
+
+def run_tool_calls(calls: list[tuple[str, dict]], clients) -> list[ToolReturnPart]:
+    """Run the given tool calls in order in one watch run; return every tool result."""
+
+    def model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        step = sum(isinstance(m, ModelResponse) for m in messages)
+        if step < len(calls):
+            return ModelResponse(parts=[ToolCallPart(*calls[step])])
+        return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, FINAL)])
+
+    agent = Agent[MonitoringDeps, MonitoringResponse](
+        FunctionModel(model), deps_type=MonitoringDeps, output_type=MonitoringResponse
+    )
+    register_tools(agent)
+    result = agent.run_sync(
+        "watch",
+        deps=MonitoringDeps.model_construct(
+            user_id="u", task_id="t", scope="watch", recalled=[], clients=clients
+        ),
+    )
+    return [
+        part
+        for message in result.all_messages()
+        for part in message.parts
+        if isinstance(part, ToolReturnPart) and part.tool_name != "final_result"
+    ]
+
+
+KNOWN = "Hypebeast drop section provides structured schedules for upcoming streetwear collection releases."
+REPEAT = "Hypebeast drop section provides launch information for upcoming streetwear collections."
+
+
+def test_a_repeat_of_a_recalled_memory_is_refused_until_marked_new():
+    clients = mem0_clients(hits=[{"memory": KNOWN}])
+
+    *_, refused, stored = run_tool_calls(
+        [
+            ("search_memories", {"query": "streetwear drops"}),
+            ("add_memory", {"text": REPEAT}),
+            ("add_memory", {"text": REPEAT, "adds_new_detail": True}),
+        ],
+        clients,
+    )
+
+    assert "already in memory" in str(refused.content)
+    assert "Not stored" not in str(stored.content)
+    clients.mem0.add.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Highsnobiety drops page lists streetwear releases a week before Hypebeast does.",
+        "Palace Skateboards releases roll out in the UK first on Fridays.",
+    ],
+)
+def test_a_new_pattern_next_to_a_recalled_one_is_stored(text):
+    clients = mem0_clients(hits=[{"memory": KNOWN}])
+
+    run_tool_calls(
+        [("search_memories", {"query": "streetwear"}), ("add_memory", {"text": text})],
+        clients,
+    )
+
+    clients.mem0.add.assert_awaited_once()

@@ -112,7 +112,7 @@ document. Two short paragraphs is the maximum.
 
 ## Memory
 
-Memory tools store and retrieve meta-knowledge across runs. Call `search_memories` at the start of each run (except the first) to recall useful context. Call `add_memory` only for a new pattern you have not stored before.
+Memory tools store and retrieve meta-knowledge across runs. Call `search_memories` at the start of each run (except the first) to recall useful context. Call `add_memory` only for a new pattern you have not stored before: compare it with what `search_memories` returned, and skip it if a recalled memory already says it. A near-repeat is refused; resend with `adds_new_detail=True` only when it adds a source, tactic or timing the recalled one lacks.
 
 **What to store:**
 - Source knowledge: "MacRumors historically accurate for Apple product leaks"

@@ -111,6 +111,37 @@ def _is_dated_status(text: str) -> bool:
     )
 
 
+# A new memory repeats a recalled one when most of its content words are already
+# in it. Plain word overlap with a naive plural strip: cheap, deterministic, and
+# the agent can still store a real addition with adds_new_detail=True.
+REPEAT_OVERLAP = 0.6
+_FILLER_WORDS = frozenset(
+    "the and for with that this from are was were has have had its their they them "
+    "than then into about over via can will may more most which when where what how "
+    "not but all any each other these those also such user notes note reports report "
+    "observes states says agent learned provides provide often typically usually".split()
+)
+
+
+def _content_words(text: str) -> set[str]:
+    words = re.findall(r"[a-z0-9][a-z0-9.\-]*[a-z0-9]", text.lower())
+    return {w.removesuffix("s") for w in words if len(w) > 2 and w not in _FILLER_WORDS}
+
+
+def _repeated_memory(text: str, recalled: list[str]) -> str | None:
+    """The recalled memory that already says most of text, if any."""
+    new = _content_words(text)
+    if not new:
+        return None
+    best = max(recalled, key=lambda old: len(new & _content_words(old)), default=None)
+    if (
+        best is not None
+        and len(new & _content_words(best)) / len(new) >= REPEAT_OVERLAP
+    ):
+        return best
+    return None
+
+
 DATED_MEMORY_ERROR = ToolError(
     error="Not stored: memories are durable source, search or timing patterns, not dated "
     "status. Drop the date and the current state and store the pattern, or skip it; "
@@ -276,15 +307,30 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
             | ({"shared": True} if _is_shared(hit) else {})
             for hit in hits
         ]
+        ctx.deps.recalled.extend(
+            str(hit["memory"]) for hit in hits if hit.get("memory")
+        )
         return json.dumps(memories, default=str)
 
     @agent.tool
-    async def add_memory(ctx: RunContext[MonitoringDeps], text: str) -> str | ToolError:
-        """Store a durable pattern that will help future runs: a new source, search tactic or timing pattern. Never a status or check result; dated text is refused."""
+    async def add_memory(
+        ctx: RunContext[MonitoringDeps], text: str, adds_new_detail: bool = False
+    ) -> str | ToolError:
+        """Store a durable pattern that will help future runs: a new source, search tactic or timing pattern. Never a status or check result; dated text is refused.
+
+        Args:
+            text: The pattern to store.
+            adds_new_detail: Set only after a repeat refusal, when the text adds a source, tactic or timing the recalled memory lacks.
+        """
         if (clients := _get_clients(ctx)) is None:
             return _NO_CLIENTS
         if _is_dated_status(text):
             return DATED_MEMORY_ERROR
+        if not adds_new_detail and (known := _repeated_memory(text, ctx.deps.recalled)):
+            return ToolError(
+                error=f"Not stored: already in memory as {known!r}. Skip it, or call "
+                "again with adds_new_detail=True if it adds a source, tactic or timing."
+            )
         role, entity = _memory_add_scope(ctx.deps)
         try:
             result = await clients.mem0.add([{"role": role, "content": text}], **entity)

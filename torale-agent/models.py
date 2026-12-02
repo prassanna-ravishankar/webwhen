@@ -172,3 +172,5 @@ class MonitoringDeps(BaseModel):
     task_id: str = ""
     scope: Literal["watch", "system"] = "watch"
     clients: Clients | None = None
+    # Memory texts returned by this run's searches, so add_memory can spot repeats.
+    recalled: list[str] = Field(default_factory=list)
