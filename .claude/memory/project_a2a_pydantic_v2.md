@@ -11,7 +11,10 @@
   can deploy independently; `torale-agent/tests/test_backend_contract.py`
   compares their structural Pydantic schemas and makes drift a CI failure.
 - Paid-key fallback lives in the agent: a `FallbackModel` retries a single
-  failed request on the paid Gemini key (429/503). The backend calls one agent
+  failed request on the paid Gemini key (429/503). The free key gets one try
+  per request; the paid key (`PaidRetryModel`) retries a 429 twice and a 503
+  once with jittered backoff, then flash-lite on the paid key answers (for
+  models other than flash-lite). Runs log their 429 count as a warning. The backend calls one agent
   and classifies `ModelHTTPError` details from the failed status by message.
 - `MCPToolset` owns MCP connection entry/exit per agent run. Do not allocate a
   shared MCP `httpx.AsyncClient` or manually close MCP transports.
