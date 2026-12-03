@@ -9,6 +9,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 import agent as agent_module
 from agent import (
+    FreeKeyModel,
     PaidRetryModel,
     counting_quota_hits,
     create_monitoring_agent,
@@ -142,13 +143,13 @@ def pauses(monkeypatch):
 def run_chain(free: list[int], paid: list[int], cheap: list[int]):
     calls: list[str] = []
     model = with_fallback(
-        answering(calls, "free", free),
+        FreeKeyModel(answering(calls, "free", free)),
         PaidRetryModel(answering(calls, "paid", paid)),
         answering(calls, "cheap", cheap),
     )
-    with counting_quota_hits("test") as hits:
+    with counting_quota_hits("test") as capacity:
         output = Agent(model).run_sync("watch").output
-    return output, calls, hits[0]
+    return output, calls, capacity.quota_hits
 
 
 def test_paid_quota_error_is_retried_twice_with_backoff_then_the_cheap_model_answers(
@@ -192,3 +193,54 @@ def test_research_falls_back_to_the_paid_key_then_the_cheap_model(monkeypatch):
         "gemini-3.5-flash-lite",
     ]
     assert isinstance(agent.model.models[1], PaidRetryModel)
+
+
+def run_loop(free_status: int | None):
+    """Run a three-request tool loop whose free key fails the first request."""
+    calls: list[str] = []
+    failures = [] if free_status is None else [free_status]
+
+    def respond(name: str):
+        def model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            calls.append(name)
+            if name == "free" and failures:
+                raise ModelHTTPError(failures.pop(0), "gemini-free", "failed")
+            turn = len([m for m in messages if isinstance(m, ModelResponse)])
+            if turn < 2:
+                return ModelResponse(parts=[ToolCallPart("search", {"query": "q"})])
+            return ModelResponse(parts=[TextPart("done")])
+
+        return FunctionModel(model)
+
+    agent = Agent(
+        with_fallback(FreeKeyModel(respond("free")), PaidRetryModel(respond("paid")))
+    )
+
+    @agent.tool_plain
+    def search(query: str) -> str:
+        return "results"
+
+    with counting_quota_hits("test") as capacity:
+        agent.run_sync("watch")
+    return calls, capacity
+
+
+def test_a_free_key_quota_error_skips_the_free_key_for_the_rest_of_the_run():
+    calls, capacity = run_loop(429)
+
+    assert calls == ["free", "paid", "paid", "paid"]
+    assert capacity.free_exhausted and capacity.quota_hits == 1
+
+
+def test_a_free_key_high_demand_error_tries_the_free_key_again_next_request():
+    calls, capacity = run_loop(503)
+
+    assert calls == ["free", "paid", "free", "free"]
+    assert not capacity.free_exhausted
+
+
+def test_the_next_run_asks_the_free_key_again():
+    run_loop(429)
+    calls, _ = run_loop(None)
+
+    assert calls == ["free", "free", "free"]

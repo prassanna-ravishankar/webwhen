@@ -46,23 +46,39 @@ CONSOLIDATION_RETRIES = 2
 # first one: an exceeded quota backs off longer than a brief "high demand".
 PAID_RETRIES = {429: (2, 4.0), 503: (1, 1.0)}
 
-# 429 answers seen in the current run, on either key; see counting_quota_hits.
-_quota_hits: ContextVar[list[int] | None] = ContextVar("quota_hits", default=None)
+
+@dataclass
+class RunCapacity:
+    """What one run has learned about Gemini capacity; see counting_quota_hits."""
+
+    # 429 answers seen, on either key.
+    quota_hits: int = 0
+    # The free key answered 429: the rest of the run goes straight to paid.
+    free_exhausted: bool = False
+
+
+_capacity: ContextVar[RunCapacity | None] = ContextVar("capacity", default=None)
 
 
 @contextmanager
-def counting_quota_hits(run: str) -> Iterator[list[int]]:
-    """Count the run's 429 answers and log the count if there were any."""
-    hits = [0]
-    token = _quota_hits.set(hits)
+def counting_quota_hits(run: str) -> Iterator[RunCapacity]:
+    """Track the run's capacity and log its 429 count if there were any."""
+    capacity = RunCapacity()
+    token = _capacity.set(capacity)
     try:
-        yield hits
+        yield capacity
     finally:
-        _quota_hits.reset(token)
-        if hits[0]:
+        _capacity.reset(token)
+        if capacity.quota_hits:
             logfire.warn(
-                "{run} run hit quota {quota_hits} times", run=run, quota_hits=hits[0]
+                "{run} run hit quota {quota_hits} times",
+                run=run,
+                quota_hits=capacity.quota_hits,
             )
+
+
+class FreeKeyExhausted(Exception):
+    """The free key already answered 429 in this run, so it is not asked again."""
 
 
 def _status(exc: Exception) -> int | None:
@@ -70,13 +86,35 @@ def _status(exc: Exception) -> int | None:
 
 
 def _note_quota_hit(exc: Exception) -> None:
-    if _status(exc) == 429 and (hits := _quota_hits.get()) is not None:
-        hits[0] += 1
+    if _status(exc) == 429 and (capacity := _capacity.get()) is not None:
+        capacity.quota_hits += 1
 
 
 def is_capacity_error(exc: Exception) -> bool:
     _note_quota_hit(exc)
-    return _status(exc) in CAPACITY_STATUS_CODES
+    return isinstance(exc, FreeKeyExhausted) or _status(exc) in CAPACITY_STATUS_CODES
+
+
+class FreeKeyModel(WrapperModel):
+    """The free key, skipped for the rest of a run once it answers 429."""
+
+    async def request(
+        self,
+        messages: list[ModelMessage],
+        model_settings: ModelSettings | None,
+        model_request_parameters: ModelRequestParameters,
+    ) -> ModelResponse:
+        capacity = _capacity.get()
+        if capacity is not None and capacity.free_exhausted:
+            raise FreeKeyExhausted("free key out of quota for this run")
+        try:
+            return await self.wrapped.request(
+                messages, model_settings, model_request_parameters
+            )
+        except ModelHTTPError as e:
+            if e.status_code == 429 and capacity is not None:
+                capacity.free_exhausted = True
+            raise
 
 
 class PaidRetryModel(WrapperModel):
@@ -156,7 +194,7 @@ def _model_and_settings(
         cheap_name = DEFAULT_MODEL.partition(":")[2]
         if model_name != cheap_name:
             fallbacks.append(GoogleModel(cheap_name, provider=paid))
-        model = with_fallback(model_id, *fallbacks)
+        model = with_fallback(FreeKeyModel(model_id), *fallbacks)
     return model, model_settings, model_profile
 
 
