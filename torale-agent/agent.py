@@ -11,6 +11,7 @@ from typing import Literal, cast
 
 import logfire
 from pydantic_ai import Agent, ModelRetry, NativeOutput, RunContext, ToolOutput
+from pydantic_ai.capabilities import ProcessHistory
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import ModelMessage, ModelResponse
 from pydantic_ai.models import Model, ModelRequestParameters
@@ -32,12 +33,15 @@ from models import (
     MonitoringResponse,
 )
 from prompts import CONSOLIDATION_PROMPT, instructions, research_instructions
-from tools import register_tools
+from tools import register_tools, shorten_old_search_results
 
 OutputMode = Literal["tool", "native"]
 
 # Free-tier Gemini is out of capacity: rate limited or "high demand".
 CAPACITY_STATUS_CODES = frozenset({429, 503})
+# Perplexity results per search in a research run: it searches many topics in
+# one long run, so each result set is resent many times.
+RESEARCH_SEARCH_RESULTS = 5
 # A consolidation answer refused by check_summaries is sent back this many times.
 CONSOLIDATION_RETRIES = 2
 
@@ -259,8 +263,9 @@ def create_research_agent(
         retries=3,
         model_settings=model_settings,
         defer_model_check=True,
+        capabilities=[ProcessHistory(shorten_old_search_results)],
     )
-    register_tools(agent)
+    register_tools(agent, search_results=RESEARCH_SEARCH_RESULTS)
     return agent
 
 

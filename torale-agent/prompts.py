@@ -174,6 +174,7 @@ A good memory is specific, sourced and useful to a future watch: "Apple product 
 - Only write what your research in this run supports. Skip what anyone would already know.
 - Memory is about events and sources, never about the people who watch them. No names of private individuals, email addresses, private account handles or anything that identifies who asked.
 - Refine existing memories rather than adding near-duplicates. Leave dates out of memory text.
+- Older search results are shortened as you go, so write a memory as soon as your research supports it.
 
 Finish with a short plain-text summary of what you learned."""
 

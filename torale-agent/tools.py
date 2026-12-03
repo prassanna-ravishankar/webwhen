@@ -5,6 +5,7 @@ import json
 import re
 import socket
 from ipaddress import ip_address
+from dataclasses import replace
 from typing import Any
 from urllib.parse import urlparse
 
@@ -14,7 +15,14 @@ import parallel
 import perplexity
 from mem0.exceptions import MemoryError as Mem0Error
 from pydantic_ai import Agent, RunContext
-from pydantic_ai.messages import ModelResponse, ToolCallPart
+from pydantic import BaseModel
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    ToolCallPart,
+    ToolReturnPart,
+)
 
 from models import (
     SYSTEM_MEMORY_AGENT_ID,
@@ -295,8 +303,64 @@ async def _fetch_and_extract(url: str) -> FetchResult:
     )
 
 
-def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
-    """Attach monitoring tools (search_memories, add_memory, perplexity_search, parallel_search, fetch_url) to an agent."""
+# Perplexity's own default number of results per search.
+PERPLEXITY_MAX_RESULTS = 10
+
+# Tools whose results a long run shortens once newer search results arrive: the
+# whole history is resent on every model request, so old results grow its cost.
+SEARCH_TOOLS = frozenset(
+    {"perplexity_search", "parallel_search", "twitter_search", "fetch_url"}
+)
+# The newest search results stay whole; older text fields keep this many chars.
+FULL_SEARCH_RESULTS = 2
+SHORTENED_TEXT_CHARS = 300
+
+
+def _shorten(value: Any) -> Any:
+    if isinstance(value, BaseModel):
+        value = value.model_dump()
+    if isinstance(value, str) and len(value) > SHORTENED_TEXT_CHARS:
+        return value[:SHORTENED_TEXT_CHARS] + "..."
+    if isinstance(value, list | tuple):
+        return [_shorten(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _shorten(v) for k, v in value.items()}
+    return value
+
+
+def shorten_old_search_results(messages: list[ModelMessage]) -> list[ModelMessage]:
+    """Keep the newest FULL_SEARCH_RESULTS search results whole; shorten the rest."""
+    found = [
+        (i, j)
+        for i, message in enumerate(messages)
+        if isinstance(message, ModelRequest)
+        for j, part in enumerate(message.parts)
+        if isinstance(part, ToolReturnPart) and part.tool_name in SEARCH_TOOLS
+    ]
+    old = set(found[:-FULL_SEARCH_RESULTS])
+    return [
+        replace(
+            message,
+            parts=[
+                replace(part, content=_shorten(part.content))
+                if (i, j) in old and isinstance(part, ToolReturnPart)
+                else part
+                for j, part in enumerate(message.parts)
+            ],
+        )
+        if isinstance(message, ModelRequest) and any(k[0] == i for k in old)
+        else message
+        for i, message in enumerate(messages)
+    ]
+
+
+def register_tools(
+    agent: Agent[MonitoringDeps, Any], search_results: int = PERPLEXITY_MAX_RESULTS
+) -> None:
+    """Attach monitoring tools (search_memories, add_memory, perplexity_search, parallel_search, fetch_url) to an agent.
+
+    search_results caps how many results a Perplexity search returns.
+    """
 
     @agent.tool
     async def search_memories(
@@ -357,7 +421,9 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
         if (clients := _get_clients(ctx)) is None:
             return _NO_CLIENTS_ERROR
         try:
-            response = await clients.perplexity.search.create(query=query)
+            response = await clients.perplexity.search.create(
+                query=query, max_results=search_results
+            )
         except perplexity.APIError as e:
             return _provider_error("Perplexity search", e)
         return [

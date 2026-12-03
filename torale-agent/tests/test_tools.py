@@ -2,6 +2,7 @@
 
 import json
 from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import AsyncMock
 
 import httpx
@@ -12,7 +13,9 @@ from mem0.exceptions import RateLimitError as Mem0RateLimitError
 from pydantic_ai import Agent
 from pydantic_ai.messages import (
     ModelMessage,
+    ModelRequest,
     ModelResponse,
+    TextPart,
     ToolCallPart,
     ToolReturnPart,
 )
@@ -24,9 +27,10 @@ from models import (
     SYSTEM_MEMORY_APP_ID,
     MonitoringDeps,
     MonitoringResponse,
+    PerplexitySearchResult,
 )
 from prompts import SHARED_MEMORY_LINE, instructions
-from tools import register_tools
+from tools import register_tools, shorten_old_search_results
 
 FINAL = {
     "evidence": "Searched with the remaining tools.",
@@ -359,3 +363,87 @@ def test_a_new_pattern_next_to_a_recalled_one_is_stored(text):
     )
 
     clients.mem0.add.assert_awaited_once()
+
+
+def search_return(n: int, text: str = "x" * 1000) -> ModelRequest:
+    return ModelRequest(
+        parts=[
+            ToolReturnPart(
+                "perplexity_search",
+                [
+                    PerplexitySearchResult(
+                        title=f"t{n}", url=f"https://s{n}.test", snippet=text
+                    )
+                ],
+                tool_call_id=f"c{n}",
+            )
+        ]
+    )
+
+
+def first_results(messages: list[ModelMessage]) -> list[dict[str, Any]]:
+    """The first result of each Perplexity return, as a dict."""
+    results = []
+    for m in messages:
+        if isinstance(m, ModelRequest):
+            for part in m.parts:
+                if (
+                    isinstance(part, ToolReturnPart)
+                    and part.tool_name == "perplexity_search"
+                ):
+                    content = cast(list[Any], part.content)
+                    first = content[0]
+                    results.append(
+                        first if isinstance(first, dict) else first.model_dump()
+                    )
+    return results
+
+
+def snippets(messages: list[ModelMessage]) -> list[int]:
+    return [len(r["snippet"]) for r in first_results(messages)]
+
+
+def test_older_search_results_are_shortened_and_the_newest_two_stay_whole():
+    memory = ModelRequest(
+        parts=[ToolReturnPart("search_memories", "m" * 1000, tool_call_id="m")]
+    )
+    history = [
+        search_return(1),
+        memory,
+        search_return(2),
+        search_return(3),
+        search_return(4),
+    ]
+
+    shortened = shorten_old_search_results(history)
+
+    assert snippets(shortened) == [303, 303, 1000, 1000]
+    assert first_results(shortened)[0]["url"] == "https://s1.test"
+    # The run's own history is not changed in place.
+    assert snippets(history) == [1000, 1000, 1000, 1000]
+
+
+def test_research_searches_ask_perplexity_for_five_results(monkeypatch):
+    create = AsyncMock(return_value=SimpleNamespace(results=[]))
+    clients = SimpleNamespace(
+        perplexity=SimpleNamespace(search=SimpleNamespace(create=create))
+    )
+    calls = 0
+
+    def model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return ModelResponse(
+                parts=[ToolCallPart("perplexity_search", {"query": "q"})]
+            )
+        return ModelResponse(parts=[TextPart("done")])
+
+    monkeypatch.delenv("GEMINI_FALLBACK_API_KEY", raising=False)
+    create_research_agent().run_sync(
+        "r",
+        model=FunctionModel(model),
+        deps=MonitoringDeps.model_construct(scope="system", clients=clients),
+    )
+
+    create.assert_awaited_once_with(query="q", max_results=5)
