@@ -498,3 +498,26 @@ async def test_an_empty_answer_from_the_fallback_stays_retryable():
         pytest.raises(UnexpectedModelBehavior),
     ):
         await server.consolidate_notes(["User wants daily checks."], [])
+
+
+@pytest.mark.asyncio
+async def test_a_quota_error_on_the_fallback_after_refusals_stays_retryable():
+    async def refused(prompt, deps):
+        deps.refusals.extend(["dated summary"] * 3)
+        raise UnexpectedModelBehavior("Exceeded maximum output retries (2)")
+
+    cheap, strong = MagicMock(), MagicMock()
+    cheap.run = AsyncMock(side_effect=refused)
+    strong.run = AsyncMock(
+        side_effect=ModelHTTPError(429, "gemini-3.5-flash", "exceeded your quota")
+    )
+
+    with (
+        patch.object(
+            server,
+            "create_consolidation_agent",
+            side_effect=lambda *a: strong if a else cheap,
+        ),
+        pytest.raises(ModelHTTPError),
+    ):
+        await server.consolidate_notes(["User wants daily checks."], [])

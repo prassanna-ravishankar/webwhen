@@ -43,6 +43,7 @@ from starlette.routing import Route
 
 from agent import (
     ConsolidationDeps,
+    counting_quota_hits,
     create_consolidation_agent,
     create_monitoring_agent,
     create_research_agent,
@@ -90,30 +91,31 @@ async def consolidate_notes(notes: list[str], staying: list[str]) -> list[Summar
     Refused answers are retried with the reason (see create_consolidation_agent);
     if the cheap model still fails, RESEARCH_MODEL gets one run.
     """
-    prompt = consolidation_prompt(notes, *steering(notes))
-    try:
-        result = await create_consolidation_agent().run(
-            prompt, deps=ConsolidationDeps(notes=notes, staying=staying)
-        )
-    except UnexpectedModelBehavior as e:
-        # One attempt on the stronger model for watches the cheap one cannot do.
-        logfire.info(
-            "consolidation falls back to {model}: {error}",
-            model=RESEARCH_MODEL,
-            error=str(e),
-        )
-        deps = ConsolidationDeps(notes=notes, staying=staying)
+    with counting_quota_hits("consolidation"):
+        prompt = consolidation_prompt(notes, *steering(notes))
         try:
-            result = await create_consolidation_agent(RESEARCH_MODEL).run(
-                prompt, deps=deps
+            result = await create_consolidation_agent().run(
+                prompt, deps=ConsolidationDeps(notes=notes, staying=staying)
             )
         except UnexpectedModelBehavior as e:
-            # Refused on every attempt: remembered, so unchanged notes are not
-            # retried. Anything else (an empty answer) stays retryable.
-            if deps.refused:
-                raise ConsolidationError(deps.refusals[-1]) from e
-            raise
-    return result.output.summaries
+            # One attempt on the stronger model for watches the cheap one cannot do.
+            logfire.info(
+                "consolidation falls back to {model}: {error}",
+                model=RESEARCH_MODEL,
+                error=str(e),
+            )
+            deps = ConsolidationDeps(notes=notes, staying=staying)
+            try:
+                result = await create_consolidation_agent(RESEARCH_MODEL).run(
+                    prompt, deps=deps
+                )
+            except UnexpectedModelBehavior as e:
+                # Refused on every attempt: remembered, so unchanged notes are not
+                # retried. Anything else (an empty answer) stays retryable.
+                if deps.refused:
+                    raise ConsolidationError(deps.refusals[-1]) from e
+                raise
+        return result.output.summaries
 
 
 def _build_mcp_toolsets(
@@ -279,12 +281,13 @@ class ToraleAgentExecutor(AgentExecutor):
 
         try:
             try:
-                result = await self.agent.run(
-                    user_input,
-                    deps=deps,
-                    toolsets=mcp_toolsets or None,
-                    usage_limits=MONITORING_USAGE_LIMITS,
-                )
+                with counting_quota_hits("watch"):
+                    result = await self.agent.run(
+                        user_input,
+                        deps=deps,
+                        toolsets=mcp_toolsets or None,
+                        usage_limits=MONITORING_USAGE_LIMITS,
+                    )
             except FallbackExceptionGroup as group:
                 # Both Gemini keys were out of capacity: report the paid key's
                 # error, as the backend's whole-run fallback expects.
@@ -385,9 +388,10 @@ class ToraleAgentExecutor(AgentExecutor):
         deps = MonitoringDeps(scope="system", clients=self.clients)
         try:
             try:
-                result = await self.research_agent.run(
-                    user_input, deps=deps, usage_limits=RESEARCH_USAGE_LIMITS
-                )
+                with counting_quota_hits("research"):
+                    result = await self.research_agent.run(
+                        user_input, deps=deps, usage_limits=RESEARCH_USAGE_LIMITS
+                    )
             except FallbackExceptionGroup as group:
                 raise group.exceptions[-1] from group
         except (ModelHTTPError, ValueError, RuntimeError) as e:

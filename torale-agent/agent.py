@@ -1,19 +1,27 @@
 """webwhen watch agent factory."""
 
+import asyncio
 import os
+import random
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Literal, cast
 
+import logfire
 from pydantic_ai import Agent, ModelRetry, NativeOutput, RunContext, ToolOutput
 from pydantic_ai.exceptions import ModelHTTPError
-from pydantic_ai.models import Model
+from pydantic_ai.messages import ModelMessage, ModelResponse
+from pydantic_ai.models import Model, ModelRequestParameters
 from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.google import GoogleModel, GoogleModelSettings
 from pydantic_ai.profiles import ModelProfile
 from pydantic_ai.profiles.google import google_model_profile
 from pydantic_ai.profiles.openai import openai_model_profile
 from pydantic_ai.providers.google import GoogleProvider
-from pydantic_ai.settings import ThinkingLevel
+from pydantic_ai.models.wrapper import WrapperModel
+from pydantic_ai.settings import ModelSettings, ThinkingLevel
 
 from hygiene import ConsolidationError, check_summaries
 from models import (
@@ -34,13 +42,74 @@ CAPACITY_STATUS_CODES = frozenset({429, 503})
 CONSOLIDATION_RETRIES = 2
 
 
+# The paid key's retries per capacity status, and the base pause before the
+# first one: an exceeded quota backs off longer than a brief "high demand".
+PAID_RETRIES = {429: (2, 4.0), 503: (1, 1.0)}
+
+# 429 answers seen in the current run, on either key; see counting_quota_hits.
+_quota_hits: ContextVar[list[int] | None] = ContextVar("quota_hits", default=None)
+
+
+@contextmanager
+def counting_quota_hits(run: str) -> Iterator[list[int]]:
+    """Count the run's 429 answers and log the count if there were any."""
+    hits = [0]
+    token = _quota_hits.set(hits)
+    try:
+        yield hits
+    finally:
+        _quota_hits.reset(token)
+        if hits[0]:
+            logfire.warn(
+                "{run} run hit quota {quota_hits} times", run=run, quota_hits=hits[0]
+            )
+
+
+def _status(exc: Exception) -> int | None:
+    return exc.status_code if isinstance(exc, ModelHTTPError) else None
+
+
+def _note_quota_hit(exc: Exception) -> None:
+    if _status(exc) == 429 and (hits := _quota_hits.get()) is not None:
+        hits[0] += 1
+
+
 def is_capacity_error(exc: Exception) -> bool:
-    return isinstance(exc, ModelHTTPError) and exc.status_code in CAPACITY_STATUS_CODES
+    _note_quota_hit(exc)
+    return _status(exc) in CAPACITY_STATUS_CODES
 
 
-def with_fallback(primary: Model | str, fallback: Model) -> FallbackModel:
-    """Retry only the failed request on `fallback`, so the run keeps its progress."""
-    return FallbackModel(primary, fallback, fallback_on=is_capacity_error)
+class PaidRetryModel(WrapperModel):
+    """Retry a request the paid key has no capacity for, with jittered backoff.
+
+    The free key gets one try per request (FallbackModel moves on at once); the
+    paid key is the last full-strength answer, so it waits and tries again.
+    """
+
+    async def request(
+        self,
+        messages: list[ModelMessage],
+        model_settings: ModelSettings | None,
+        model_request_parameters: ModelRequestParameters,
+    ) -> ModelResponse:
+        retry = 0
+        while True:
+            try:
+                return await self.wrapped.request(
+                    messages, model_settings, model_request_parameters
+                )
+            except ModelHTTPError as e:
+                retries, delay = PAID_RETRIES.get(e.status_code, (0, 0.0))
+                if retry >= retries:
+                    raise
+                _note_quota_hit(e)
+                retry += 1
+                await asyncio.sleep(delay * 2 ** (retry - 1) * random.uniform(0.5, 1.5))
+
+
+def with_fallback(primary: Model | str, *fallbacks: Model) -> FallbackModel:
+    """Retry only the failed request on each fallback, so the run keeps its progress."""
+    return FallbackModel(primary, *fallbacks, fallback_on=is_capacity_error)
 
 
 def _model_and_settings(
@@ -77,14 +146,17 @@ def _model_and_settings(
         model_profile = openai_model_profile(model_name)
 
     model: Model | str = model_id
-    # The paid Gemini key answers any request the free key has no capacity for.
+    # The paid Gemini key answers any request the free key has no capacity for,
+    # retrying with backoff; if it still has none, the cheap model answers.
     fallback_api_key = os.getenv("GEMINI_FALLBACK_API_KEY")
     if fallback_api_key and model_lower.startswith("google:"):
-        fallback_model = GoogleModel(
-            model_id.partition(":")[2],
-            provider=GoogleProvider(api_key=fallback_api_key),
-        )
-        model = with_fallback(model_id, fallback_model)
+        paid = GoogleProvider(api_key=fallback_api_key)
+        same = model_id.partition(":")[2]
+        fallbacks: list[Model] = [PaidRetryModel(GoogleModel(same, provider=paid))]
+        cheap_name = DEFAULT_MODEL.partition(":")[2]
+        if model_name != cheap_name:
+            fallbacks.append(GoogleModel(cheap_name, provider=paid))
+        model = with_fallback(model_id, *fallbacks)
     return model, model_settings, model_profile
 
 
