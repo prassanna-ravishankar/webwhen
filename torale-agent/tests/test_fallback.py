@@ -7,7 +7,14 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCall
 from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from agent import create_monitoring_agent, with_fallback
+import agent as agent_module
+from agent import (
+    PaidRetryModel,
+    counting_quota_hits,
+    create_monitoring_agent,
+    create_research_agent,
+    with_fallback,
+)
 
 
 def run_with_free_failure(status_code: int, *, fail_on_call: int = 2):
@@ -107,3 +114,81 @@ def test_fallback_key_wraps_gemini_in_a_fallback_model(monkeypatch):
         "gemini-3.5-flash-lite",
         "gemini-3.5-flash-lite",
     ]
+
+
+def answering(calls: list[str], name: str, failures: list[int]) -> FunctionModel:
+    """A model that fails with each status in `failures`, then answers."""
+
+    def model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        calls.append(name)
+        if failures:
+            raise ModelHTTPError(failures.pop(0), name, "failed")
+        return ModelResponse(parts=[TextPart(name)])
+
+    return FunctionModel(model)
+
+
+@pytest.fixture
+def pauses(monkeypatch):
+    slept: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    monkeypatch.setattr(agent_module.asyncio, "sleep", sleep)
+    return slept
+
+
+def run_chain(free: list[int], paid: list[int], cheap: list[int]):
+    calls: list[str] = []
+    model = with_fallback(
+        answering(calls, "free", free),
+        PaidRetryModel(answering(calls, "paid", paid)),
+        answering(calls, "cheap", cheap),
+    )
+    with counting_quota_hits("test") as hits:
+        output = Agent(model).run_sync("watch").output
+    return output, calls, hits[0]
+
+
+def test_paid_quota_error_is_retried_twice_with_backoff_then_the_cheap_model_answers(
+    pauses,
+):
+    output, calls, hits = run_chain([429], [429, 429, 429], [])
+
+    assert output == "cheap"
+    assert calls == ["free", "paid", "paid", "paid", "cheap"]
+    assert len(pauses) == 2 and 2.0 <= pauses[0] <= 6.0 and 4.0 <= pauses[1] <= 12.0
+    assert hits == 4
+
+
+def test_paid_high_demand_is_retried_once_after_a_short_pause(pauses):
+    output, calls, hits = run_chain([503], [503], [])
+
+    assert output == "paid"
+    assert calls == ["free", "paid", "paid"]
+    assert len(pauses) == 1 and pauses[0] <= 1.5
+    assert hits == 0
+
+
+def test_paid_billing_error_is_not_retried(pauses):
+    with pytest.raises(ModelHTTPError) as exc_info:
+        run_chain([429], [402], [])
+
+    assert exc_info.value.status_code == 402
+    assert pauses == []
+
+
+def test_research_falls_back_to_the_paid_key_then_the_cheap_model(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "free-key")
+    monkeypatch.setenv("GEMINI_FALLBACK_API_KEY", "paid-key")
+
+    agent = create_research_agent()
+
+    assert isinstance(agent.model, FallbackModel)
+    assert [m.model_name for m in agent.model.models] == [
+        "gemini-3.5-flash",
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+    ]
+    assert isinstance(agent.model.models[1], PaidRetryModel)
