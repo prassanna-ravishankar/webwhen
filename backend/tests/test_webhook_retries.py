@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from webwhen.notifications import webhook_delivery
 from webwhen.notifications.webhook import WebhookDeliveryService, WebhookPayload, WebhookSignature
@@ -290,3 +291,22 @@ async def test_sweep_stops_after_unexpected_failure(monkeypatch):
     await webhook_retries.retry_webhook_deliveries()
     owner.repository.claim.assert_awaited_once()
     owner.send_claim.assert_awaited_once()
+
+
+async def test_job_reconciliation_does_not_postpone_existing_run():
+    scheduler = AsyncIOScheduler()
+    scheduler.start(paused=True)
+    try:
+        webhook_retries.ensure_webhook_retry_job(scheduler)
+        first = scheduler.get_job(webhook_retries.JOB_ID)
+        expected = first.next_run_time
+
+        webhook_retries.ensure_webhook_retry_job(scheduler)
+        assert scheduler.get_job(webhook_retries.JOB_ID).next_run_time == expected
+
+        scheduler.remove_job(webhook_retries.JOB_ID)
+        webhook_retries.ensure_webhook_retry_job(scheduler)
+        assert scheduler.get_job(webhook_retries.JOB_ID) is not None
+    finally:
+        scheduler.shutdown(wait=False)
+        await asyncio.sleep(0)

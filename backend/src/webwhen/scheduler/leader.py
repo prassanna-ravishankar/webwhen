@@ -9,6 +9,7 @@ retry until the holder exits or its connection drops.
 import asyncio
 import logging
 import time
+from collections.abc import Callable
 
 import asyncpg
 from apscheduler.schedulers.base import BaseScheduler
@@ -49,10 +50,12 @@ class SchedulerLeader:
         scheduler: BaseScheduler,
         dsn: str | None = None,
         interval_seconds: float = 5.0,
+        ensure_jobs: Callable[[BaseScheduler], None] | None = None,
     ):
         self.scheduler = scheduler
         self.dsn = dsn or settings.database_url
         self.interval_seconds = interval_seconds
+        self.ensure_jobs = ensure_jobs
         self._conn: asyncpg.Connection | None = None
         self._task: asyncio.Task | None = None
         self._leading_since = 0.0
@@ -97,6 +100,8 @@ class SchedulerLeader:
             await self._try_acquire()
         else:
             await self._conn.fetchval("SELECT 1")
+            if self.ensure_jobs is not None:
+                self.ensure_jobs(self.scheduler)
             # Re-scan the job store so jobs added by other pods run on time;
             # APScheduler only wakes itself for jobs added in this process.
             self.scheduler.wakeup()
@@ -105,6 +110,10 @@ class SchedulerLeader:
         conn = await asyncpg.connect(self.dsn, server_settings=_LOCK_SESSION_SETTINGS)
         try:
             acquired = await conn.fetchval("SELECT pg_try_advisory_lock($1)", SCHEDULER_LOCK_KEY)
+            # A prior-version leader can delete jobs whose new callable it
+            # cannot import. Register only while holding the lock, before resume.
+            if acquired and self.ensure_jobs is not None:
+                self.ensure_jobs(self.scheduler)
         except BaseException:
             await conn.close()
             raise
