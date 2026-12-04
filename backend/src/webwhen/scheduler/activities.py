@@ -11,11 +11,11 @@ from uuid import UUID
 from webwhen.core.database import db
 from webwhen.notifications import (
     EmailVerificationService,
-    WebhookDeliveryService,
     build_webhook_payload,
     novu_service,
 )
 from webwhen.notifications.novu_service import NotificationPayload
+from webwhen.notifications.webhook_delivery import WebhookDeliveryOwner
 from webwhen.scheduler.history import ExecutionRecord
 from webwhen.scheduler.models import (
     AgentExecutionResult,
@@ -108,7 +108,8 @@ async def fetch_notification_context(
         SELECT t.*, u.email as clerk_email,
                u.verified_notification_emails,
                u.webhook_url as user_webhook_url,
-               u.webhook_secret as user_webhook_secret
+               u.webhook_secret as user_webhook_secret,
+               u.webhook_enabled as user_webhook_enabled
         FROM tasks t
         JOIN users u ON t.user_id = u.id
         WHERE t.id = $1
@@ -261,73 +262,13 @@ async def send_email_notification(
 async def send_webhook_notification(
     notification_context: NotificationContext, result: EnrichedExecutionResult
 ) -> None:
-    """Send webhook notification."""
-    task = notification_context.task
-    execution = notification_context.execution
-    task_id = str(task["id"])
-    execution_id = result.execution_id
-
-    webhook_url = notification_context.webhook_url
-    webhook_secret = notification_context.webhook_secret
-
-    if not webhook_url or not webhook_secret:
-        raise RuntimeError("Webhook URL or secret not configured")
-
-    payload = build_webhook_payload(execution_id, task, execution, result)
-
-    service = WebhookDeliveryService()
-    signature: str | None = None
-    try:
-        success, http_status, error, signature = await service.deliver(
-            webhook_url,
-            payload,
-            webhook_secret,
-            attempt=1,
-            custom_headers=notification_context.webhook_headers,
-        )
-    finally:
-        await service.close()
-
-    if success:
-        await db.execute(
-            """
-            INSERT INTO webhook_deliveries (
-                task_id, execution_id, webhook_url, payload, signature,
-                http_status, attempt_number, delivered_at
-            )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
-            """,
-            UUID(task_id),
-            UUID(execution_id),
-            webhook_url,
-            payload.model_dump_json(),
-            signature,
-            http_status,
-            1,
-        )
-        logger.info(f"Webhook delivered for task {task_id}")
-    else:
-        next_retry = WebhookDeliveryService.get_next_retry_time(1)
-        await db.execute(
-            """
-            INSERT INTO webhook_deliveries (
-                task_id, execution_id, webhook_url, payload, signature,
-                http_status, error_message, attempt_number, next_retry_at
-            )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-            """,
-            UUID(task_id),
-            UUID(execution_id),
-            webhook_url,
-            payload.model_dump_json(),
-            signature,
-            http_status,
-            error,
-            1,
-            next_retry,
-        )
-        logger.error(f"Webhook delivery failed: {error}")
-        raise RuntimeError(f"Webhook delivery failed: {error}")
+    """Persist the event before its first immediate, durably claimed attempt."""
+    payload = build_webhook_payload(
+        result.execution_id, notification_context.task, notification_context.execution, result
+    )
+    await WebhookDeliveryOwner(db).enqueue_and_send(
+        notification_context.task, result.execution_id, payload
+    )
 
 
 async def fetch_recent_executions(task_id: str, limit: int = 5) -> list[ExecutionRecord]:

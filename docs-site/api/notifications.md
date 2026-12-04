@@ -110,6 +110,36 @@ See [Executions API — Per-watch trigger feed](/api/executions#per-watch-trigge
 | Response type | Send records with delivery status | Execution objects with results |
 | Use case | Audit notification delivery | View what triggered |
 
+## Webhook delivery and retries
+
+Webhook delivery history is available separately at `GET /api/v1/webhooks/deliveries`
+(with optional `task_id` and `limit`). Each row represents one event's
+latest delivery outcome, including `attempt_number`, `http_status`, `delivered_at`,
+`failed_at` and `error_message`.
+
+New webhook events are saved before their first immediate delivery attempt. Failed
+HTTP responses (including non-2xx responses) and transport failures retry after
+approximately 1, 5 and 15 minutes, with a maximum of four claimed attempts including
+the initial attempt. Scheduler polling or downtime can delay those attempts. A
+process crash after claiming can consume an attempt without sending a request.
+Historical delivery records are retained and are not automatically replayed.
+
+The payload's `id` and the existing `X-Webwhen-Delivery` header stay the same across
+attempts; the signature and signing timestamp are generated for each request.
+Receivers should deduplicate using the event ID: a timeout or process crash can
+leave delivery outcome unknown and cause a duplicate. Delivery is not guaranteed.
+
+Queued events are never redirected to a new webhook configuration. Before each
+attempt, a removed webhook channel or a current effective URL, secret or custom
+headers that no longer match the queued configuration stops pending delivery.
+Disabling an inherited user webhook also stops it. A change
+cannot recall a request already in flight. Pausing future watch checks does not
+cancel delivery of an event that has already occurred.
+
+Retries update the delivery record; they do not rerun the watch or resend email.
+An execution's initial `notification_failed` flag remains historical even if a
+later webhook attempt succeeds. Use webhook delivery history for the final outcome.
+
 ## Next steps
 
 - See the [Executions API](/api/executions) for full execution history
