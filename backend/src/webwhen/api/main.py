@@ -40,6 +40,7 @@ from webwhen.scheduler.leader import HEARTBEAT_SECONDS, SchedulerLeader, record_
 from webwhen.scheduler.memory_hygiene import run_memory_hygiene
 from webwhen.scheduler.migrate import reap_stale_executions, sync_jobs_from_database
 from webwhen.scheduler.research import run_research
+from webwhen.scheduler.webhook_retries import retry_webhook_deliveries
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +110,14 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"Failed to sync scheduler jobs from database: {e}", exc_info=True)
 
+    # One recurring sweep; durable DB claims protect leadership transitions.
+    scheduler.add_job(
+        retry_webhook_deliveries,
+        trigger="interval",
+        seconds=30,
+        id="retry-webhook-deliveries",
+        replace_existing=True,
+    )
     # Register stale execution reaper (runs every 15 minutes)
     scheduler.add_job(
         reap_stale_executions,

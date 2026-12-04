@@ -1,5 +1,7 @@
 # Memory Index
 
+- [project_webhook_retries.md](project_webhook_retries.md) - Durable webhook retry ownership, legacy exclusion, idempotency and rollback gates (#407)
+
 - [feedback_landing_copy.md](feedback_landing_copy.md) - Landing copy: plain words, no "watch" noun, fresh and current examples (no PS5), only verified claims
 - [project_infra_gotchas.md](project_infra_gotchas.md) - GKE Autopilot spot preemptions, cloud-sql-proxy auth delays, agent cold-start probe failures
 - [project_gemini_503s.md](project_gemini_503s.md) - Gemini 503s classified as "unknown" not "rate_limit" in errors.py; 19% failure rate, open issue

@@ -1,156 +1,134 @@
-import json
-from uuid import UUID
+"""Durable webhook deliveries, using the actual webhook_deliveries schema."""
 
-from pypika_tortoise import Order, Parameter, PostgreSQLQuery
-from pypika_tortoise.functions import Now
+from datetime import datetime
+from uuid import UUID, uuid4
 
 from webwhen.core.database import Database
-from webwhen.repositories.base import BaseRepository
-from webwhen.repositories.tables import tables
+
+MAX_ATTEMPTS = 4
+LEASE_SECONDS = 60
 
 
-class WebhookRepository(BaseRepository):
-    """Repository for webhook delivery operations."""
-
+class WebhookRepository:
     def __init__(self, db: Database):
-        super().__init__(db)
-        self.deliveries = tables.webhook_deliveries
+        self.db = db
 
-    async def create_delivery(
-        self,
-        task_id: UUID,
-        webhook_url: str,
-        payload: dict,
-        status: str = "pending",
+    async def enqueue(
+        self, task_id: UUID, execution_id: UUID, webhook_url: str, payload: str, config_hash: str
     ) -> dict:
-        """Create a new webhook delivery record.
+        """Persist before POST; repeat notification calls retain the original event."""
+        return await self.db.fetch_one(
+            """
+            INSERT INTO webhook_deliveries
+                (task_id, execution_id, webhook_url, payload, config_hash,
+                 attempt_number, next_retry_at)
+            VALUES ($1, $2, $3, $4, $5, 0, NOW())
+            ON CONFLICT (execution_id) WHERE config_hash IS NOT NULL
+            DO UPDATE SET execution_id = EXCLUDED.execution_id
+            RETURNING *
+            """,
+            task_id,
+            execution_id,
+            webhook_url,
+            payload,
+            config_hash,
+        )
 
-        Args:
-            task_id: Task UUID
-            webhook_url: Destination webhook URL
-            payload: JSON payload to send
-            status: Delivery status (pending/success/failed)
+    async def claim(self, delivery_id: UUID | None = None) -> dict | None:
+        """Commit one bounded attempt before HTTP, across pods/leader changes.
 
-        Returns:
-            Created delivery record
+        Claim immediately before each send, not a batch that could expire while
+        waiting. next_retry_at is a crash fallback; normal failure reschedules
+        from completion. A dead final attempt is handled by expire_exhausted.
         """
+        return await self.db.fetch_one(
+            """
+            WITH candidate AS (
+                SELECT id FROM webhook_deliveries
+                WHERE config_hash IS NOT NULL
+                  AND delivered_at IS NULL AND failed_at IS NULL
+                  AND next_retry_at <= NOW()
+                  AND (leased_until IS NULL OR leased_until <= NOW())
+                  AND attempt_number < $1
+                  AND ($2::uuid IS NULL OR id = $2)
+                ORDER BY next_retry_at, id
+                FOR UPDATE SKIP LOCKED
+                LIMIT 1
+            )
+            UPDATE webhook_deliveries d
+            SET attempt_number = d.attempt_number + 1,
+                lease_token = $3,
+                leased_until = NOW() + make_interval(secs => $4),
+                next_retry_at = CASE d.attempt_number
+                    WHEN 0 THEN NOW() + INTERVAL '60 seconds'
+                    WHEN 1 THEN NOW() + INTERVAL '300 seconds'
+                    WHEN 2 THEN NOW() + INTERVAL '900 seconds'
+                    ELSE NULL END,
+                http_status = NULL, error_message = NULL, signature = NULL
+            FROM candidate WHERE d.id = candidate.id
+            RETURNING d.*
+            """,
+            MAX_ATTEMPTS,
+            delivery_id,
+            uuid4(),
+            LEASE_SECONDS,
+        )
 
-        data = {
-            "task_id": task_id,
-            "webhook_url": webhook_url,
-            "payload": json.dumps(payload),
-            "status": status,
-        }
-
-        sql, params = self._build_insert_query(self.deliveries, data)
-        return await self.db.fetch_one(sql, *params)
-
-    async def update_delivery(
+    async def finish(
         self,
-        delivery_id: UUID,
-        status: str | None = None,
-        response_code: int | None = None,
-        response_body: str | None = None,
-        error_message: str | None = None,
-        delivered_at: str | None = None,
-        retry_count: int | None = None,
-        next_retry_at: str | None = None,
-    ) -> dict:
-        """Update webhook delivery record.
+        delivery: dict,
+        *,
+        success: bool,
+        http_status: int | None = None,
+        error: str | None = None,
+        signature: str | None = None,
+        next_retry_at: datetime | None = None,
+    ) -> bool:
+        """Only the current claim can complete; None explicitly clears due time."""
+        row = await self.db.fetch_one(
+            """
+            UPDATE webhook_deliveries
+            SET http_status = $3, error_message = $4, signature = $5,
+                delivered_at = CASE WHEN $6 THEN NOW() ELSE NULL END,
+                failed_at = CASE WHEN NOT $6 AND $7::timestamptz IS NULL
+                                 THEN NOW() ELSE NULL END,
+                next_retry_at = $7, lease_token = NULL, leased_until = NULL
+            WHERE id = $1 AND lease_token = $2
+              AND delivered_at IS NULL AND failed_at IS NULL
+            RETURNING id
+            """,
+            delivery["id"],
+            delivery["lease_token"],
+            http_status,
+            None if success else error,
+            signature,
+            success,
+            None if success else next_retry_at,
+        )
+        return row is not None
 
-        Args:
-            delivery_id: Delivery UUID
-            status: New status
-            response_code: HTTP response code
-            response_body: HTTP response body
-            error_message: Error message if failed
-            delivered_at: Delivery timestamp (use "NOW()" for current time)
-            retry_count: Number of retry attempts
-            next_retry_at: Next retry timestamp
-
-        Returns:
-            Updated delivery record
-        """
-        data = {}
-
-        if status is not None:
-            data["status"] = status
-        if response_code is not None:
-            data["response_code"] = response_code
-        if response_body is not None:
-            data["response_body"] = response_body
-        if error_message is not None:
-            data["error_message"] = error_message
-        if retry_count is not None:
-            data["retry_count"] = retry_count
-        if next_retry_at is not None:
-            data["next_retry_at"] = next_retry_at
-
-        if not data and delivered_at is None:
-            return await self.find_by_id(self.deliveries, delivery_id)
-
-        # Handle delivered_at - use PyPika's Now() function for "NOW()"
-        if delivered_at == "NOW()":
-            # Build PyPika UPDATE query with Now() function
-            query = PostgreSQLQuery.update(self.deliveries)
-
-            # Add all data fields to SET clause
-            param_index = 1
-            params = []
-            for col, val in data.items():
-                query = query.set(getattr(self.deliveries, col), Parameter(f"${param_index}"))
-                params.append(val)
-                param_index += 1
-
-            # Add delivered_at with Now()
-            query = query.set(self.deliveries.delivered_at, Now())
-
-            # WHERE clause
-            query = query.where(self.deliveries.id == Parameter(f"${param_index}"))
-            params.append(delivery_id)
-
-            # RETURNING clause
-            query = query.returning("*")
-
-            return await self.db.fetch_one(str(query), *params)
-        elif delivered_at is not None:
-            data["delivered_at"] = delivered_at
-
-        sql, params = self._build_update_query(self.deliveries, delivery_id, data)
-        return await self.db.fetch_one(sql, *params)
-
-    async def find_pending_retries(self, limit: int = 100) -> list[dict]:
-        """Find deliveries pending retry.
-
-        Args:
-            limit: Maximum results
-
-        Returns:
-            List of delivery records ready for retry
-        """
-        query = PostgreSQLQuery.from_(self.deliveries).select("*")
-        query = query.where(self.deliveries.status == Parameter("$1"))
-        query = query.where(self.deliveries.next_retry_at.isnotnull())
-        query = query.where(self.deliveries.next_retry_at <= Now())
-        query = query.orderby(self.deliveries.next_retry_at, order=Order.asc)
-        query = query.limit(Parameter("$2"))
-
-        return await self.db.fetch_all(str(query), "failed", limit)
+    async def expire_exhausted(self) -> None:
+        """A crashed fourth claim must not leave a delivery pending forever."""
+        await self.db.execute(
+            """
+            UPDATE webhook_deliveries
+            SET failed_at = NOW(), next_retry_at = NULL,
+                lease_token = NULL, leased_until = NULL,
+                error_message = 'Final delivery attempt expired; outcome unknown'
+            WHERE config_hash IS NOT NULL
+              AND delivered_at IS NULL AND failed_at IS NULL
+              AND attempt_number >= $1 AND leased_until <= NOW()
+            """,
+            MAX_ATTEMPTS,
+        )
 
     async def find_by_task(self, task_id: UUID, limit: int = 50, offset: int = 0) -> list[dict]:
-        """Find webhook deliveries for a task.
-
-        Args:
-            task_id: Task UUID
-            limit: Maximum results
-            offset: Pagination offset
-
-        Returns:
-            List of delivery records
-        """
-        query = PostgreSQLQuery.from_(self.deliveries).select("*")
-        query = query.where(self.deliveries.task_id == Parameter("$1"))
-        query = query.orderby(self.deliveries.created_at, order=Order.desc)
-        query = query.limit(limit).offset(offset)
-
-        return await self.db.fetch_all(str(query), task_id)
+        return await self.db.fetch_all(
+            """
+            SELECT * FROM webhook_deliveries WHERE task_id = $1
+            ORDER BY created_at DESC LIMIT $2 OFFSET $3
+            """,
+            task_id,
+            limit,
+            offset,
+        )
