@@ -1,6 +1,7 @@
 """Tests for the advisory-lock scheduler leader (webwhen.scheduler.leader)."""
 
-from unittest.mock import AsyncMock, create_autospec, patch
+import asyncio
+from unittest.mock import AsyncMock, Mock, create_autospec, patch
 
 import pytest
 from apscheduler.schedulers.base import BaseScheduler
@@ -101,3 +102,87 @@ async def test_stalled_only_when_leading_without_heartbeats(scheduler, monkeypat
 
     record_heartbeat()
     assert not leader.stalled
+
+
+async def test_jobs_are_ensured_under_lock_before_resuming(scheduler):
+    order = []
+    ensure = Mock(side_effect=lambda _: order.append("ensure"))
+    scheduler.resume.side_effect = lambda: order.append("resume")
+    leader = SchedulerLeader(scheduler, dsn="postgresql://test", ensure_jobs=ensure)
+
+    await tick_with(leader, make_conn(lock_granted=False))
+    ensure.assert_not_called()
+
+    await tick_with(leader, make_conn(lock_granted=True))
+    assert order == ["ensure", "resume"]
+    ensure.assert_called_once_with(scheduler)
+
+
+async def test_current_leader_reconciles_jobs_after_connection_check(scheduler):
+    ensure = Mock()
+    conn = make_conn(lock_granted=True)
+    leader = SchedulerLeader(scheduler, dsn="postgresql://test", ensure_jobs=ensure)
+    await tick_with(leader, conn)
+    ensure.reset_mock()
+
+    await leader._tick()
+    ensure.assert_called_once_with(scheduler)
+
+    ensure.reset_mock()
+    conn.fetchval.side_effect = ConnectionError("proxy gone")
+    with pytest.raises(ConnectionError):
+        await leader._tick()
+    ensure.assert_not_called()
+
+
+async def test_registration_failure_releases_lock_without_resuming(scheduler):
+    ensure = Mock(side_effect=RuntimeError("jobstore unavailable"))
+    conn = make_conn(lock_granted=True)
+    leader = SchedulerLeader(scheduler, dsn="postgresql://test", ensure_jobs=ensure)
+
+    with pytest.raises(RuntimeError, match="jobstore unavailable"):
+        await tick_with(leader, conn)
+
+    conn.close.assert_awaited_once()
+    scheduler.resume.assert_not_called()
+    assert not leader.is_leader
+
+
+async def test_active_reconciliation_failure_pauses_releases_and_can_recover(scheduler):
+    order = []
+    ensure = Mock(side_effect=[None, RuntimeError("jobstore unavailable")])
+    conn = make_conn(lock_granted=True)
+    scheduler.pause.side_effect = lambda: order.append("pause")
+    conn.close.side_effect = lambda: order.append("release")
+    leader = SchedulerLeader(scheduler, dsn="postgresql://test", ensure_jobs=ensure)
+    with (
+        patch("webwhen.scheduler.leader.asyncpg.connect", AsyncMock(return_value=conn)),
+        patch(
+            "webwhen.scheduler.leader.asyncio.sleep",
+            AsyncMock(side_effect=[None, asyncio.CancelledError()]),
+        ),
+        pytest.raises(asyncio.CancelledError),
+    ):
+        await leader._run()
+
+    assert order == ["pause", "release"]
+    assert not leader.is_leader
+    scheduler.resume.assert_called_once()
+
+    ensure.side_effect = None
+    await tick_with(leader, make_conn(lock_granted=True))
+    assert leader.is_leader
+    assert scheduler.resume.call_count == 2
+    await leader.stop()
+
+
+async def test_cancelled_initial_registration_releases_lock(scheduler):
+    conn = make_conn(lock_granted=True)
+    leader = SchedulerLeader(
+        scheduler, dsn="postgresql://test", ensure_jobs=Mock(side_effect=asyncio.CancelledError)
+    )
+    with pytest.raises(asyncio.CancelledError):
+        await tick_with(leader, conn)
+    conn.close.assert_awaited_once()
+    scheduler.resume.assert_not_called()
+    assert not leader.is_leader

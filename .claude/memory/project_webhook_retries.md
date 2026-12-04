@@ -2,6 +2,12 @@
 
 - `notifications/webhook_delivery.py` owns the initial send and retries; enqueue
   before POST. `scheduler/webhook_retries.py` uses the existing scheduler leader.
+- Register/reconcile its persisted job only under scheduler leadership, before
+  resume and on leader ticks. An old pod (even paused, via get_jobs) can delete a
+  persisted job referencing a new callable it cannot import. This happened during
+  #436 rollout: health stayed green but the retry job disappeared. Reconciliation
+  must restore only missing jobs, preserving an existing next_run_time. Verify
+  repeated persisted-job advancement after all old pods have been replaced.
 - `webhook_deliveries` has no `status`, `retry_count` or `response_code`; use
   `delivered_at`/`failed_at`, `attempt_number` and `http_status`.
 - Only rows with `config_hash IS NOT NULL` are managed. Never backfill hashes or
