@@ -15,6 +15,7 @@ from a2a.types import TaskArtifactUpdateEvent, TaskState
 from pydantic_ai import Agent, ToolOutput
 from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.usage import UsageLimits
 
 import server
@@ -38,7 +39,7 @@ CALLS = [
 ]
 
 
-def fake_clients() -> Clients:
+def fake_clients(snippet: str = "Version 2 is planned.") -> Clients:
     parallel = MagicMock()
     parallel.beta.search = AsyncMock(
         return_value=SimpleNamespace(
@@ -63,7 +64,7 @@ def fake_clients() -> Clients:
                 SimpleNamespace(
                     title="Report",
                     url=DATED,
-                    snippet="Version 2 is planned.",
+                    snippet=snippet,
                     date="2025-06-01",
                     last_updated="2025-06-02",
                 )
@@ -265,3 +266,58 @@ def test_scheme_and_host_case_do_not_matter():
 )
 def test_only_scheme_and_host_are_normalized(url, canonical):
     assert _canonical(url) == canonical
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.org\\Release",
+        "https://example.org/a\\b",
+        "https://example.org/café",
+        "https://example.org/a<b>",
+    ],
+)
+def test_urls_parsers_may_read_differently_are_rejected(url):
+    assert _canonical(url) is None
+
+
+def test_backslash_url_cannot_cite_a_differently_cased_result():
+    response = MonitoringResponse.model_validate(met(["https://example.org\\release"]))
+    assert check_salvaged(response, {"https://example.org\\Release"})[1] == "uncited"
+
+
+@pytest.mark.parametrize(
+    ("notification", "outcome"),
+    [
+        (f"Version 2 ships on 1 March. Source: {FOUND}.", "met"),
+        (f"Version 2 ships on 1 March ([notes]({FOUND})).", "met"),
+        ("Version 2 ships. Source: https://uncited.example/claim", "uncited"),
+        ("Version 2 ships. See https://example.org\\Launch-Notes", "uncited"),
+    ],
+)
+def test_links_in_the_notification_must_be_citable(notification, outcome):
+    response = MonitoringResponse.model_validate(
+        met([FOUND]) | {"notification": notification}
+    )
+    assert check_salvaged(response, {FOUND})[1] == outcome
+
+
+def test_a_result_is_citable_only_when_it_fits_whole():
+    long_title = Evidence(
+        tool="perplexity_search", url="https://a.example/1", text="t" * 390
+    )
+    short = Evidence(tool="parallel_search", url="https://b.example/2", text="body")
+    digest, citable = evidence_digest([long_title, short], max_chars=300)
+
+    assert citable == {"https://b.example/2"}
+    assert "a.example" not in digest
+
+
+@pytest.mark.asyncio
+async def test_a_result_with_a_blank_body_is_not_evidence():
+    deps = MonitoringDeps(clients=fake_clients(snippet="   "))
+    with pytest.raises(UsageLimitExceeded):
+        await searching_agent().run(
+            "x", deps=deps, usage_limits=UsageLimits(request_limit=3)
+        )
+    assert [e.tool for e in deps.evidence] == []  # memory, failed fetch, blank snippet

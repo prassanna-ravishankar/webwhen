@@ -300,18 +300,23 @@ async def _fetch_and_extract(url: str) -> FetchResult:
 
 
 def _record(
-    ctx: RunContext[MonitoringDeps], tool: str, url: str, *lines: str | None
+    ctx: RunContext[MonitoringDeps],
+    tool: str,
+    url: str,
+    heading: str | None,
+    body: str | None,
+    *metadata: str,
 ) -> None:
     """Keep a web result the tool returned, for the budget salvage.
 
-    The first line is a heading (title, author); a result with no content after
-    it is not evidence of anything and is not kept.
+    A result with no body is not evidence of anything and is not kept; metadata
+    such as dates is attached only to a result that has a body.
     """
-    heading, *body = lines
-    content = [line.strip() for line in body if line and line.strip()]
-    if url and content:
-        text = "\n".join([heading or "", *content]).strip()
-        ctx.deps.evidence.append(Evidence(tool=tool, url=url, text=text))
+    if not url or not body or not body.strip():
+        return
+    lines = [heading or "", *metadata, body.strip()]
+    text = "\n".join(line for line in lines if line).strip()
+    ctx.deps.evidence.append(Evidence(tool=tool, url=url, text=text))
 
 
 def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
@@ -399,8 +404,8 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
                 r.url,
                 r.title,
                 r.snippet,
-                f"Published: {r.date}" if r.date and r.snippet else None,
-                f"Updated: {r.last_updated}" if r.last_updated and r.snippet else None,
+                *([f"Published: {r.date}"] if r.date else []),
+                *([f"Updated: {r.last_updated}"] if r.last_updated else []),
             )
         return results
 
@@ -432,7 +437,7 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
             for r in (result.results or [])
         ]
         for r in results:
-            _record(ctx, "parallel_search", r.url, r.title, *r.excerpts)
+            _record(ctx, "parallel_search", r.url, r.title, "\n".join(r.excerpts))
         return results
 
     @agent.tool(include_return_schema=True)

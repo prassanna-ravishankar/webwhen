@@ -26,24 +26,27 @@ SALVAGE_MARKER = "agent_salvage"
 SALVAGE_EVIDENCE_CHARS = 60_000
 """Cap on the evidence sent to the salvage request."""
 
-SALVAGE_RESULT_MIN_CHARS = 200
-"""A result is sent, and citable, only if this much of its text fits."""
-
 SALVAGE_USAGE_LIMITS = UsageLimits(request_limit=4, total_tokens_limit=120_000)
 
 Outcome = Literal["met", "not_met", "uncited"]
 
-# scheme://authority then the rest; no whitespace, control characters or "@".
+# scheme://authority, then an optional path, query or fragment, in RFC 3986
+# characters only. Anything parsers might read differently (backslashes,
+# whitespace, control or non-ASCII characters) makes the URL invalid.
 _WEB_URL = re.compile(
-    r"(https?)://([^/?#@\s\x00-\x1f\x7f]+)([^\s\x00-\x1f\x7f]*)", re.I
+    r"(https?)://([A-Za-z0-9\-._~%:\[\]]+)([/?#][A-Za-z0-9\-._~%:/?#\[\]@!$&'()*+,;=]*)?",
+    re.I,
 )
+# Links written into the notification text, ended by whitespace or brackets.
+_LINK = re.compile(r"https?://[^\s<>()\[\]{}\"'`]+", re.I)
+_LINK_TRAILING = ".,;:!?*_"
 
 
 def _canonical(url: str) -> str | None:
     """The URL with only scheme and host lowercased, or None if it is not a plain web URL.
 
-    Everything after the host is kept byte for byte. URLs with whitespace or
-    control characters, credentials, an invalid port or no host are rejected.
+    Everything after the host is kept byte for byte. URLs with characters
+    outside RFC 3986, credentials, an invalid port or no host are rejected.
     """
     match = _WEB_URL.fullmatch(url)
     if match is None:
@@ -54,9 +57,9 @@ def _canonical(url: str) -> str | None:
         parts.port  # noqa: B018  (raises ValueError on an invalid port)
     except ValueError:
         return None
-    if not parts.hostname or "@" in parts.netloc or parts.netloc != authority:
+    if not parts.hostname or parts.netloc != authority:
         return None
-    return f"{scheme.lower()}://{authority.lower()}{rest}"
+    return f"{scheme.lower()}://{authority.lower()}{rest or ''}"
 
 
 def evidence_digest(
@@ -64,36 +67,46 @@ def evidence_digest(
 ) -> tuple[str, set[str]]:
     """The evidence as text, oldest first up to the cap, and the URLs it contains.
 
-    Only results whose URL and some of whose text made it into the digest are
-    citable.
+    A result is sent whole or not at all, so a citable URL always comes with its
+    full text and dates. Results that do not fit are skipped.
     """
     blocks: list[str] = []
     citable: set[str] = set()
     used = 0
     for item in evidence:
         url = _canonical(item.url)
-        if url is None:
+        if url is None or not item.text.strip():
             continue
-        header = f"[{item.tool}] {url}\n"
-        room = max_chars - used - len(header)
-        if room < min(SALVAGE_RESULT_MIN_CHARS, len(item.text)):
-            break
-        block = header + item.text[:room]
+        block = f"[{item.tool}] {url}\n{item.text}"
+        if used + len(block) > max_chars:
+            continue
         blocks.append(block)
         citable.add(url)
         used += len(block)
     return "\n\n".join(blocks), citable
 
 
+def _links(text: str) -> list[str]:
+    return [link.rstrip(_LINK_TRAILING) for link in _LINK.findall(text)]
+
+
 def check_salvaged(
     response: MonitoringResponse, citable: set[str]
 ) -> tuple[MonitoringResponse, Outcome]:
-    """Keep only citable sources; accept "met" only when every cited source was citable."""
+    """Keep only citable sources; accept "met" only when every cited source was citable.
+
+    Links written into the notification count as citations too.
+    """
     cited = [_canonical(s) for s in response.sources]
     kept = [s for s in cited if s is not None and s in citable]
     if response.notification is None:
         return response.model_copy(update={"sources": kept}), "not_met"
-    if cited and len(kept) == len(cited):
+    linked = [_canonical(link) for link in _links(response.notification)]
+    if (
+        cited
+        and len(kept) == len(cited)
+        and all(link is not None and link in citable for link in linked)
+    ):
         return response.model_copy(update={"sources": kept}), "met"
     return (
         MonitoringResponse(
