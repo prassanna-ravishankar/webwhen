@@ -142,7 +142,8 @@ class ProductionAuthProvider(AuthProvider):
         Raises:
             HTTPException: If token is invalid, expired, or user not found
         """
-        if not settings.clerk_secret_key:
+        # A shadow never contacts Clerk, so it cannot verify Clerk sessions (API keys still work).
+        if not settings.clerk_secret_key or settings.webwhen_shadow:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Clerk authentication not configured",

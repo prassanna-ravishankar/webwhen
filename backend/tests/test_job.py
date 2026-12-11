@@ -121,14 +121,20 @@ class TestExecute:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        "email_outcome, flagged",
-        [(False, False), (RuntimeError("Novu 500"), True)],
-        ids=["skipped_is_not_a_failure", "raised_is_a_failure"],
+        "shadow, email_outcome, flagged",
+        [
+            (False, False, True),
+            (False, RuntimeError("Novu 500"), True),
+            (True, False, False),
+            (True, RuntimeError("Novu 500"), True),
+        ],
+        ids=["unset_skipped", "unset_raised", "shadow_skipped", "shadow_raised"],
     )
-    async def test_notification_failed_flag_only_on_real_failure(
-        self, job_mocks, email_outcome, flagged
+    async def test_notification_failed_flag(
+        self, job_mocks, monkeypatch, shadow, email_outcome, flagged
     ):
-        """A skipped email (no Novu key, shadow mode) is recorded, not flagged as failed."""
+        """Unchanged with the flag unset; a shadow's deliberate skip is not a failure."""
+        monkeypatch.setattr(f"{MODULE}.settings.webwhen_shadow", shadow)
         job_mocks.db.fetch_one = AsyncMock(return_value=_make_task_row())
         job_mocks.agent.return_value = _make_agent_response(notification="Condition met")
         job_mocks.fetch_ctx.return_value = _make_notification_context()

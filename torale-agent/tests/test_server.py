@@ -1,6 +1,9 @@
 """Unit and protocol integration tests for the A2A 1.x agent server."""
 
 import json
+import os
+import subprocess
+import sys
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -185,6 +188,30 @@ def test_mcp_entries_are_validated_and_configured(monkeypatch):
         id="gmail",
     )
     assert result == [toolset.return_value]
+
+
+def test_shadow_builds_no_mcp_toolsets_with_a_key(monkeypatch):
+    monkeypatch.setenv("COMPOSIO_API_KEY", "secret")
+    monkeypatch.setenv("WEBWHEN_SHADOW", "true")
+    with patch("server.MCPToolset") as toolset:
+        result = _build_mcp_toolsets(
+            [{"toolkit": "gmail", "url": "https://mcp.example/gmail"}]
+        )
+
+    assert result == []
+    toolset.assert_not_called()
+
+
+@pytest.mark.parametrize("telemetry, starts", [("false", True), ("true", False)])
+def test_shadow_agent_starts_only_with_mem0_telemetry_off(telemetry, starts):
+    env = {**os.environ, "WEBWHEN_SHADOW": "true", "MEM0_TELEMETRY": telemetry}
+    result = subprocess.run(
+        [sys.executable, "-c", "import server"], env=env, capture_output=True, text=True
+    )
+
+    assert (result.returncode == 0) is starts, result.stderr[-500:]
+    if not starts:
+        assert "MEM0_TELEMETRY=false" in result.stderr
 
 
 class TrackingToolset(AbstractToolset[Any]):

@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from apscheduler.jobstores.base import JobLookupError
 from apscheduler.triggers.date import DateTrigger
 
+from webwhen.core.config import settings
 from webwhen.core.database import db
 from webwhen.lib.posthog import capture as posthog_capture
 from webwhen.scheduler import JOB_FUNC_REF
@@ -308,11 +309,12 @@ async def _execute(
                 )
 
                 if "email" in channels:
-                    # A failed send raises; a skipped one (no Novu key, or shadow
-                    # mode) is recorded as skipped and is not a notification failure.
-                    await send_email_notification(
+                    email_delivered = await send_email_notification(
                         user_id, task_name, notification_context, enriched_result
                     )
+                    # A shadow skips every email on purpose; that is not a failure.
+                    if not email_delivered and not settings.webwhen_shadow:
+                        notification_failed = True
 
                 if "webhook" in channels:
                     await send_webhook_notification(notification_context, enriched_result)

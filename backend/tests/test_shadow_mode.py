@@ -170,6 +170,14 @@ class TestFlagSetWinsOverKeys:
 
         sdk.assert_not_called()
 
+    async def test_clerk_session_tokens_are_never_verified(self):
+        with patch("webwhen.access.auth_provider.verify_token") as verify:
+            with pytest.raises(HTTPException) as raised:
+                await ProductionAuthProvider()._verify_clerk_token("eyJ.session.jwt", MagicMock())
+
+        assert raised.value.status_code == 503
+        verify.assert_not_called()
+
     def test_clerk_has_no_client_with_a_key(self):
         assert ProductionAuthProvider().clerk_client is None
 
