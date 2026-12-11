@@ -8,6 +8,15 @@ import asyncpg.exceptions as asyncpg_ex
 logger = logging.getLogger(__name__)
 
 
+class AgentBudgetExceeded(RuntimeError):
+    """The agent run reached its own token or request budget (UsageLimitExceeded).
+
+    Raised from the agent's structured error type, so a provider message that
+    merely mentions a limit is not mistaken for it. A retry starts from scratch,
+    so it gets one.
+    """
+
+
 class ErrorCategory(StrEnum):
     """Categories of execution errors for different handling strategies."""
 
@@ -32,9 +41,6 @@ _BILLING_PATTERNS = (
     "credits are depleted",
     "status_code: 402",
 )
-# The agent's own run budget (Pydantic AI UsageLimitExceeded). Checked before
-# rate limits. A retry starts from scratch, so it gets one.
-_LIMIT_PATTERNS = ("usagelimitexceeded", "total_tokens_limit")
 _RATE_LIMIT_PATTERNS = ("429", "rate limit", "quota")
 _TIMEOUT_PATTERNS = ("timeout", "timed out")
 _NETWORK_PATTERNS = (
@@ -50,6 +56,9 @@ _USER_PATTERNS = ("invalid", "malformed")
 
 def classify_error(error: Exception) -> ErrorCategory:
     """Classify an exception into a category for retry strategy."""
+    if isinstance(error, AgentBudgetExceeded):
+        return ErrorCategory.LIMIT
+
     error_type = type(error).__name__.lower()
     error_str = str(error).lower()
 
@@ -57,8 +66,6 @@ def classify_error(error: Exception) -> ErrorCategory:
     # nested in generic exceptions, like billing and rate limits.
     if any(p in error_str for p in _BILLING_PATTERNS):
         return ErrorCategory.BILLING
-    if any(p in error_str for p in _LIMIT_PATTERNS):
-        return ErrorCategory.LIMIT
     if any(p in error_str for p in _RATE_LIMIT_PATTERNS):
         return ErrorCategory.RATE_LIMIT
 

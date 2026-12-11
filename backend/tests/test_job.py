@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import pytest
 
+from webwhen.scheduler.errors import AgentBudgetExceeded
 from webwhen.scheduler.history import ExecutionRecord
 from webwhen.scheduler.job import _execute, _schedule_next_run, execute_task_job
 from webwhen.scheduler.models import MonitoringResponse, NotificationContext
@@ -346,7 +347,7 @@ class TestExecute:
     async def test_token_budget_failure_retries_once(self, job_mocks, retry_count, status):
         """A run that reached the agent's token budget gets one retry, then fails."""
         job_mocks.db.fetch_one = AsyncMock(return_value=_make_task_row())
-        job_mocks.agent.side_effect = RuntimeError(
+        job_mocks.agent.side_effect = AgentBudgetExceeded(
             "Agent task a1b2 UsageLimitExceeded: Exceeded the total_tokens_limit of 400000 "
             "(total_tokens=412345)"
         )

@@ -1,44 +1,78 @@
-"""A watch run that reaches its budget answers from what it gathered, safely."""
+"""A watch run that reaches its budget answers from what it gathered, safely.
+
+The watch agent here runs the real tools against fake clients, so what counts
+as gathered evidence is decided by the production tool code.
+"""
 
 import json
 import logging
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from a2a.helpers import get_data_parts, get_message_text
 from a2a.types import TaskArtifactUpdateEvent, TaskState
-from pydantic_ai import Agent, ToolOutput, capture_run_messages
-from pydantic_ai.exceptions import UsageLimitExceeded
+from pydantic_ai import Agent, ToolOutput
 from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.usage import UsageLimits
 
 import server
-from models import MonitoringDeps, MonitoringResponse
+import tools
+from models import Clients, Evidence, FetchResult, MonitoringDeps, MonitoringResponse
 from salvage import SALVAGE_MARKER, check_salvaged, evidence_digest
 from server import ToraleAgentExecutor
 from tests.test_server import RecordingQueue, make_context
+from tools import register_tools
 
-GATHERED = "https://example.org/launch-notes"
+FOUND = "https://example.org/Launch-Notes"
+REMEMBERED = "https://memory.example/older-post"
+BLOCKED = "https://blocked.example/page"
+
+CALLS = [
+    ("search_memories", {"query": "launch"}),
+    ("fetch_url", {"url": BLOCKED}),
+]
+
+
+def fake_clients() -> Clients:
+    parallel = MagicMock()
+    parallel.beta.search = AsyncMock(
+        return_value=SimpleNamespace(
+            results=[
+                SimpleNamespace(
+                    title="Launch notes",
+                    url=FOUND,
+                    excerpts=["Version 2 ships on 1 March."],
+                )
+            ]
+        )
+    )
+    mem0 = MagicMock()
+    mem0.search = AsyncMock(
+        return_value={"results": [{"memory": f"Announcements appear on {REMEMBERED}"}]}
+    )
+    return Clients(
+        parallel=parallel, perplexity=MagicMock(), mem0=mem0, twitter=MagicMock()
+    )
 
 
 def searching_agent() -> Agent[MonitoringDeps, MonitoringResponse]:
-    """A watch agent that keeps searching until the run budget stops it."""
+    """A watch agent that recalls memory, tries a fetch, then searches until stopped."""
 
-    def keep_searching(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        return ModelResponse(
-            parts=[ToolCallPart(tool_name="web_search", args={"query": "launch"})]
+    def next_call(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        turn = sum(isinstance(m, ModelResponse) for m in messages)
+        name, args = (
+            CALLS[turn] if turn < len(CALLS) else ("parallel_search", {"query": "x"})
         )
+        return ModelResponse(parts=[ToolCallPart(tool_name=name, args=args)])
 
     agent = Agent[MonitoringDeps, MonitoringResponse](
-        FunctionModel(keep_searching),
+        FunctionModel(next_call),
         deps_type=MonitoringDeps,
         output_type=ToolOutput(MonitoringResponse),
     )
-
-    @agent.tool_plain
-    def web_search(query: str) -> list[dict[str, str]]:
-        return [{"url": GATHERED, "excerpt": "Version 2 ships on 1 March."}]
-
+    register_tools(agent)
     return agent
 
 
@@ -69,12 +103,18 @@ def met(sources: list[str]) -> dict:
 
 @pytest.fixture(autouse=True)
 def tight_budget(monkeypatch):
-    monkeypatch.setattr(server, "MONITORING_USAGE_LIMITS", UsageLimits(request_limit=3))
+    monkeypatch.setattr(server, "MONITORING_USAGE_LIMITS", UsageLimits(request_limit=5))
+
+    async def blocked(url: str) -> FetchResult:
+        return FetchResult(url=url, error="URL blocked: private or internal address")
+
+    monkeypatch.setattr(tools, "_fetch_and_extract", blocked)
 
 
 async def run_watch(salvager) -> RecordingQueue:
     queue = RecordingQueue()
     executor = ToraleAgentExecutor(searching_agent(), salvage_agent=salvager)
+    executor.clients = fake_clients()
     await executor.execute(make_context(), queue)
     return queue
 
@@ -88,21 +128,29 @@ def output(queue: RecordingQueue) -> dict:
 async def test_salvage_citing_gathered_results_notifies(caplog):
     prompts: list[str] = []
     with caplog.at_level(logging.WARNING):
-        queue = await run_watch(salvage_agent(met([GATHERED]), prompts))
+        queue = await run_watch(salvage_agent(met([FOUND]), prompts))
 
     assert queue.events[-1].status.state == TaskState.TASK_STATE_COMPLETED
     result = output(queue)
     assert result["notification"] == "Version 2 ships on 1 March."
-    assert result["sources"] == [GATHERED]
+    assert result["sources"] == [FOUND]
     assert result["activity"]  # the original run's tool calls are kept
-    assert GATHERED in prompts[0]  # the salvage request saw the gathered evidence
+    assert FOUND in prompts[0]
+    assert REMEMBERED not in prompts[0] and BLOCKED not in prompts[0]
     assert f"{SALVAGE_MARKER} outcome=met" in caplog.text
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "sources",
-    [[], ["https://elsewhere.example/rumour"], [GATHERED, "https://x.example/"]],
+    [
+        pytest.param([], id="none"),
+        pytest.param([REMEMBERED], id="only-in-memory"),
+        pytest.param([BLOCKED], id="failed-fetch"),
+        pytest.param([FOUND.lower()], id="different-path-case"),
+        pytest.param([FOUND + "/"], id="different-path"),
+        pytest.param([FOUND, "https://elsewhere.example/rumour"], id="mixed"),
+    ],
 )
 async def test_salvage_without_gathered_citations_is_inconclusive(caplog, sources):
     with caplog.at_level(logging.WARNING):
@@ -114,18 +162,22 @@ async def test_salvage_without_gathered_citations_is_inconclusive(caplog, source
     assert result["next_run"] is None  # the backend reschedules a fallback run
     assert result["confidence"] == 0
     assert result["evidence"].startswith("Inconclusive")
-    assert all(s == GATHERED for s in result["sources"])
+    assert all(s == FOUND for s in result["sources"])
     assert f"{SALVAGE_MARKER} outcome=uncited" in caplog.text
 
 
 @pytest.mark.asyncio
-async def test_salvage_not_met_passes_through(caplog):
-    answer = met([]) | {"notification": None, "evidence": "No date yet."}
+async def test_salvage_not_met_keeps_only_citable_sources(caplog):
+    answer = met([FOUND, "https://[", REMEMBERED]) | {
+        "notification": None,
+        "evidence": "No date yet.",
+    }
     with caplog.at_level(logging.WARNING):
         result = output(await run_watch(salvage_agent(answer)))
 
     assert result["notification"] is None
     assert result["evidence"] == "No date yet."
+    assert result["sources"] == [FOUND]
     assert f"{SALVAGE_MARKER} outcome=not_met" in caplog.text
 
 
@@ -154,15 +206,21 @@ async def test_without_a_salvage_agent_the_budget_error_is_reported():
     assert details["error_type"] == "UsageLimitExceeded"
 
 
-def test_citations_compare_normalized_urls():
+def test_only_results_sent_to_the_salvage_request_are_citable():
+    evidence = [
+        Evidence(tool="parallel_search", url="https://a.example/1", text="x" * 300),
+        Evidence(tool="parallel_search", url="https://b.example/2", text="y" * 300),
+    ]
+    digest, citable = evidence_digest(evidence, max_chars=400)
+
+    assert citable == {"https://a.example/1"}
+    assert "b.example" not in digest
+    response = MonitoringResponse.model_validate(met(["https://b.example/2"]))
+    assert check_salvaged(response, citable)[1] == "uncited"
+
+
+def test_scheme_and_host_case_do_not_matter():
     response = MonitoringResponse.model_validate(
-        met(["HTTPS://Example.org/launch-notes/"])
+        met(["HTTPS://EXAMPLE.org/Launch-Notes"])
     )
-    _, outcome = check_salvaged(response, {GATHERED})
-    assert outcome == "met"
-
-
-def test_digest_is_capped():
-    with capture_run_messages() as messages, pytest.raises(UsageLimitExceeded):
-        searching_agent().run_sync("x", usage_limits=UsageLimits(request_limit=3))
-    assert len(evidence_digest(messages, max_chars=50)) == 50
+    assert check_salvaged(response, {"https://example.org/Launch-Notes"})[1] == "met"

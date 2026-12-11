@@ -37,7 +37,6 @@ from pydantic_ai.exceptions import (
     UnexpectedModelBehavior,
     UsageLimitExceeded,
 )
-from pydantic_ai.messages import ModelMessage
 from pydantic_ai.mcp import MCPToolset
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -191,7 +190,7 @@ class ToraleAgentExecutor(AgentExecutor):
         self,
         limit: UsageLimitExceeded,
         user_input: str,
-        messages: list[ModelMessage],
+        deps: MonitoringDeps,
         monitoring_task_id: str,
     ) -> MonitoringResponse:
         """Answer from what the run gathered; re-raise the limit if that fails."""
@@ -202,7 +201,7 @@ class ToraleAgentExecutor(AgentExecutor):
                 return await salvage(
                     self.salvage_agent,
                     user_input,
-                    messages,
+                    deps.evidence,
                     task_id=monitoring_task_id,
                 )
         except Exception as e:
@@ -339,7 +338,7 @@ class ToraleAgentExecutor(AgentExecutor):
                 raise group.exceptions[-1] from group
             except UsageLimitExceeded as limit:
                 response = await self._salvage(
-                    limit, user_input, run_messages, monitoring_task_id
+                    limit, user_input, deps, monitoring_task_id
                 )
                 messages = run_messages
             else:

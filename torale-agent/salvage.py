@@ -1,21 +1,21 @@
 """Salvage a watch run that reached its token budget.
 
-The run's tool results are condensed into one request to a model with no tools,
-which must decide from that evidence alone. A "met" verdict is accepted only
-when every cited source was actually returned by a tool in the run; anything
-else is recorded as inconclusive and not notified.
+The web results the run's search and fetch tools returned (kept in
+`MonitoringDeps.evidence`) are condensed into one request to a model with no
+tools, which must decide from that evidence alone. A "met" verdict is accepted
+only when every source it cites is the URL of a result that was in that
+request; anything else is recorded as inconclusive and not notified.
 """
 
 import logging
-import re
 from collections.abc import Sequence
 from typing import Literal
+from urllib.parse import urlsplit, urlunsplit
 
 from pydantic_ai import Agent
-from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
 from pydantic_ai.usage import UsageLimits
 
-from models import MonitoringResponse
+from models import Evidence, MonitoringResponse
 
 logger = logging.getLogger(__name__)
 
@@ -23,70 +23,65 @@ SALVAGE_MARKER = "agent_salvage"
 """Log marker for every salvaged run, so they can be counted."""
 
 SALVAGE_EVIDENCE_CHARS = 60_000
-"""Cap on the condensed tool results sent to the salvage request."""
+"""Cap on the evidence sent to the salvage request."""
+
+SALVAGE_RESULT_MIN_CHARS = 200
+"""A result is sent, and citable, only if this much of its text fits."""
 
 SALVAGE_USAGE_LIMITS = UsageLimits(request_limit=4, total_tokens_limit=120_000)
-
-_URL = re.compile(r"https?://[^\s\"'<>)\]},]+")
 
 Outcome = Literal["met", "not_met", "uncited"]
 
 
-def _normalize(url: str) -> str:
-    return url.rstrip(".,;:/").lower()
-
-
-def _tool_returns(messages: Sequence[ModelMessage]) -> list[ToolReturnPart]:
-    return [
-        part
-        for message in messages
-        if isinstance(message, ModelRequest)
-        for part in message.parts
-        if isinstance(part, ToolReturnPart)
-    ]
-
-
-def gathered_urls(messages: Sequence[ModelMessage]) -> set[str]:
-    """Every URL a tool returned during the run, normalized."""
-    return {
-        _normalize(url)
-        for part in _tool_returns(messages)
-        for url in _URL.findall(part.model_response_str())
-    }
-
-
-def evidence_digest(
-    messages: Sequence[ModelMessage], max_chars: int = SALVAGE_EVIDENCE_CHARS
-) -> str:
-    """The run's tool results as text, oldest first, cut off at the cap."""
-    blocks: list[str] = []
-    used = 0
-    for part in _tool_returns(messages):
-        block = f"[{part.tool_name}]\n{part.model_response_str()}"
-        room = max_chars - used
-        if room <= 0:
-            break
-        blocks.append(block[:room])
-        used += len(block[:room])
-    return "\n\n".join(blocks)
-
-
-def salvage_prompt(user_input: str, messages: Sequence[ModelMessage]) -> str:
-    return (
-        f"{user_input}\n\n<gathered-evidence>\n"
-        f"{evidence_digest(messages)}\n</gathered-evidence>"
+def _canonical(url: str) -> str | None:
+    """The URL with only scheme and host lowercased; None if it is not a web URL."""
+    try:
+        parts = urlsplit(url.strip())
+        if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+            return None
+    except ValueError:
+        return None
+    return urlunsplit(
+        parts._replace(scheme=parts.scheme.lower(), netloc=parts.netloc.lower())
     )
 
 
+def evidence_digest(
+    evidence: Sequence[Evidence], max_chars: int = SALVAGE_EVIDENCE_CHARS
+) -> tuple[str, set[str]]:
+    """The evidence as text, oldest first up to the cap, and the URLs it contains.
+
+    Only results whose URL and some of whose text made it into the digest are
+    citable.
+    """
+    blocks: list[str] = []
+    citable: set[str] = set()
+    used = 0
+    for item in evidence:
+        url = _canonical(item.url)
+        if url is None:
+            continue
+        header = f"[{item.tool}] {url}\n"
+        room = max_chars - used - len(header)
+        if room < min(SALVAGE_RESULT_MIN_CHARS, len(item.text)):
+            break
+        block = header + item.text[:room]
+        blocks.append(block)
+        citable.add(url)
+        used += len(block)
+    return "\n\n".join(blocks), citable
+
+
 def check_salvaged(
-    response: MonitoringResponse, gathered: set[str]
+    response: MonitoringResponse, citable: set[str]
 ) -> tuple[MonitoringResponse, Outcome]:
-    """Accept a "met" verdict only when it cites results the run gathered."""
+    """Keep only citable sources; accept "met" only when every cited source was citable."""
+    cited = [_canonical(s) for s in response.sources]
+    kept = [s for s in cited if s is not None and s in citable]
     if response.notification is None:
-        return response, "not_met"
-    cited = [_normalize(s) for s in response.sources]
-    if cited and all(s in gathered for s in cited):
-        return response, "met"
+        return response.model_copy(update={"sources": kept}), "not_met"
+    if cited and len(kept) == len(cited):
+        return response.model_copy(update={"sources": kept}), "met"
     return (
         MonitoringResponse(
             evidence=(
@@ -94,7 +89,7 @@ def check_salvaged(
                 "answer did not cite evidence gathered in the run. "
                 f"Salvaged reasoning: {response.evidence}"
             ),
-            sources=[s for s in response.sources if _normalize(s) in gathered],
+            sources=kept,
             confidence=0,
             next_run=None,
             notification=None,
@@ -107,21 +102,24 @@ def check_salvaged(
 async def salvage(
     agent: Agent[None, MonitoringResponse],
     user_input: str,
-    messages: Sequence[ModelMessage],
+    evidence: Sequence[Evidence],
     *,
     task_id: str,
 ) -> MonitoringResponse:
     """Run the no-tool salvage request and apply the citation check."""
+    digest, citable = evidence_digest(evidence)
     result = await agent.run(
-        salvage_prompt(user_input, messages), usage_limits=SALVAGE_USAGE_LIMITS
+        f"{user_input}\n\n<gathered-evidence>\n{digest}\n</gathered-evidence>",
+        usage_limits=SALVAGE_USAGE_LIMITS,
     )
-    response, outcome = check_salvaged(result.output, gathered_urls(messages))
+    response, outcome = check_salvaged(result.output, citable)
     logger.warning(
-        "%s outcome=%s task_id=%s tool_results=%d",
+        "%s outcome=%s task_id=%s results=%d citable=%d",
         SALVAGE_MARKER,
         outcome,
         task_id,
-        len(_tool_returns(messages)),
+        len(evidence),
+        len(citable),
         extra={"salvage_outcome": outcome, "monitoring_task_id": task_id},
     )
     return response
