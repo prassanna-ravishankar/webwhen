@@ -16,8 +16,8 @@ class RedisClient:
 
     async def connect(self):
         """Create Redis connection. No-op if Redis is not configured."""
-        if not settings.redis_host:
-            logger.info("Redis not configured, view counting disabled")
+        if not settings.redis_host or settings.webwhen_shadow:
+            logger.info("Redis not configured or shadow mode, view counting disabled")
             return
         if self.client is not None:
             return

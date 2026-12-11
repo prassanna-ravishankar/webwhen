@@ -2,11 +2,12 @@
 
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr
 
 from webwhen.access import CurrentUser
 from webwhen.api.rate_limiter import get_user_or_ip, limiter
+from webwhen.core.config import settings
 from webwhen.core.database import Database, get_db
 from webwhen.notifications import EmailVerificationService
 from webwhen.notifications.novu_service import novu_service
@@ -37,6 +38,11 @@ async def send_verification_email(
 
     Required before using custom email for notifications.
     """
+    if settings.webwhen_shadow:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Email verification is disabled in shadow mode",
+        )
     async with db.acquire() as conn:
         # Check if already verified
         if await EmailVerificationService.is_email_verified(conn, str(user.id), body.email):

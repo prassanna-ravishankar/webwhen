@@ -9,13 +9,17 @@ import asyncio
 import os
 import unittest
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, patch
 from urllib.parse import urlparse
 from uuid import uuid4
 
 import asyncpg
 
+from webwhen.core.config import settings
 from webwhen.core.database import Database
+from webwhen.notifications.webhook import SHADOW_NOT_SENT, WebhookDeliveryService
 from webwhen.repositories.webhook import WebhookRepository
+from webwhen.scheduler import webhook_retries
 
 SANDBOX_DSN = os.environ.get("WEBWHEN_WEBHOOK_SANDBOX_DSN")
 
@@ -169,6 +173,24 @@ class WebhookPostgresTests(unittest.IsolatedAsyncioTestCase):
         assert saved["delivered_at"] is not None and saved["failed_at"] is None
         assert saved["next_retry_at"] is None and saved["error_message"] is None
         assert saved["http_status"] == 204 and saved["signature"] == "new"
+        assert await self.repository.claim() is None
+
+    async def test_shadow_sweep_closes_due_rows_without_posting(self):
+        row = await self.enqueue()
+        deliver = AsyncMock()
+        with (
+            patch.object(settings, "webwhen_shadow", True),
+            patch.object(webhook_retries, "db", self.db),
+            patch.object(WebhookDeliveryService, "deliver", deliver),
+        ):
+            await webhook_retries.retry_webhook_deliveries()
+            await webhook_retries.retry_webhook_deliveries()
+
+        deliver.assert_not_awaited()
+        saved = await self.db.fetch_one("SELECT * FROM webhook_deliveries WHERE id=$1", row["id"])
+        assert saved["failed_at"] is not None and saved["delivered_at"] is None
+        assert saved["next_retry_at"] is None and saved["lease_token"] is None
+        assert saved["error_message"] == SHADOW_NOT_SENT and saved["attempt_number"] == 1
         assert await self.repository.claim() is None
 
     async def test_failed_completion_is_terminal_without_next_retry(self):

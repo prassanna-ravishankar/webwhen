@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from apscheduler.jobstores.base import JobLookupError
 from apscheduler.triggers.date import DateTrigger
 
+from webwhen.core.config import settings
 from webwhen.core.database import db
 from webwhen.lib.posthog import capture as posthog_capture
 from webwhen.scheduler import JOB_FUNC_REF
@@ -311,7 +312,8 @@ async def _execute(
                     email_delivered = await send_email_notification(
                         user_id, task_name, notification_context, enriched_result
                     )
-                    if not email_delivered:
+                    # A shadow skips every email on purpose; that is not a failure.
+                    if not email_delivered and not settings.webwhen_shadow:
                         notification_failed = True
 
                 if "webhook" in channels:

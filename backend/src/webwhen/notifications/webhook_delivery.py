@@ -8,8 +8,9 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
+from webwhen.core.config import settings
 from webwhen.core.database import Database
-from webwhen.notifications.webhook import WebhookDeliveryService, WebhookPayload
+from webwhen.notifications.webhook import SHADOW_NOT_SENT, WebhookDeliveryService, WebhookPayload
 from webwhen.repositories.webhook import WebhookRepository
 
 SEND_DEADLINE_SECONDS = 15  # Well below the repository's 60s claim lease.
@@ -74,12 +75,20 @@ class WebhookDeliveryOwner:
             config.fingerprint,
         )
         claim = await self.repository.claim(row["id"])
+        if claim is not None and settings.webwhen_shadow:
+            # The enqueued row is the shadow's outbox; close it without a POST.
+            await self.send_claim(claim)
+            return
         if claim is not None and not await self.send_claim(claim):
             # Preserve the monitoring execution's initial notification-failure flag.
             raise RuntimeError("Webhook delivery failed; see delivery history")
 
     async def send_claim(self, delivery: dict) -> bool:
         """Use the immutable stored event, current matching settings and fresh HMAC."""
+        if settings.webwhen_shadow:
+            # Terminal, with no retry: a shadow never contacts a receiver.
+            await self.repository.finish(delivery, success=False, error=SHADOW_NOT_SENT)
+            return False
         try:
             raw_payload = delivery["payload"]
             if isinstance(raw_payload, str):

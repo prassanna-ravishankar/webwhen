@@ -1,6 +1,9 @@
 """Unit and protocol integration tests for the A2A 1.x agent server."""
 
 import json
+import os
+import subprocess
+import sys
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -185,6 +188,30 @@ def test_mcp_entries_are_validated_and_configured(monkeypatch):
         id="gmail",
     )
     assert result == [toolset.return_value]
+
+
+def test_shadow_builds_no_mcp_toolsets_with_a_key(monkeypatch):
+    monkeypatch.setenv("COMPOSIO_API_KEY", "secret")
+    monkeypatch.setenv("WEBWHEN_SHADOW", "true")
+    with patch("server.MCPToolset") as toolset:
+        result = _build_mcp_toolsets(
+            [{"toolkit": "gmail", "url": "https://mcp.example/gmail"}]
+        )
+
+    assert result == []
+    toolset.assert_not_called()
+
+
+@pytest.mark.parametrize("telemetry, starts", [("false", True), ("true", False)])
+def test_shadow_agent_starts_only_with_mem0_telemetry_off(telemetry, starts):
+    env = {**os.environ, "WEBWHEN_SHADOW": "true", "MEM0_TELEMETRY": telemetry}
+    result = subprocess.run(
+        [sys.executable, "-c", "import server"], env=env, capture_output=True, text=True
+    )
+
+    assert (result.returncode == 0) is starts, result.stderr[-500:]
+    if not starts:
+        assert "MEM0_TELEMETRY=false" in result.stderr
 
 
 class TrackingToolset(AbstractToolset[Any]):
@@ -377,6 +404,27 @@ async def test_hygiene_apply_deletes_the_given_ids():
 
     apply_hygiene.assert_awaited_once_with("mem0", ["m1", "m2"], [], None)
     assert queue.events[-1].status.state == TaskState.TASK_STATE_COMPLETED
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["hygiene_plan", "hygiene_apply"])
+async def test_shadow_refuses_hygiene_without_touching_memory(monkeypatch, mode):
+    monkeypatch.setenv("WEBWHEN_SHADOW", "true")
+    queue = RecordingQueue()
+    executor = ToraleAgentExecutor(successful_agent(), research_agent())
+    executor.clients = cast(Any, SimpleNamespace(mem0="mem0"))
+
+    with (
+        patch.object(server, "plan_hygiene", AsyncMock()) as plan_hygiene,
+        patch.object(server, "apply_hygiene", AsyncMock()) as apply_hygiene,
+    ):
+        await executor.execute(
+            make_context({"mode": mode, "memory_ids": ["m1"]}), queue
+        )
+
+    plan_hygiene.assert_not_awaited()
+    apply_hygiene.assert_not_awaited()
+    assert queue.events[-1].status.state == TaskState.TASK_STATE_FAILED
 
 
 @pytest.mark.asyncio

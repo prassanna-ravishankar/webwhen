@@ -102,7 +102,8 @@ class ProductionAuthProvider(AuthProvider):
     def __init__(self):
         """Initialize the Clerk client."""
         self.clerk_client = None
-        if settings.clerk_secret_key:
+        # A shadow never reads or writes Clerk users, even with a key configured.
+        if settings.clerk_secret_key and not settings.webwhen_shadow:
             self.clerk_client = Clerk(bearer_auth=settings.clerk_secret_key)
 
     async def get_current_user(
@@ -141,7 +142,8 @@ class ProductionAuthProvider(AuthProvider):
         Raises:
             HTTPException: If token is invalid, expired, or user not found
         """
-        if not settings.clerk_secret_key:
+        # A shadow never contacts Clerk, so it cannot verify Clerk sessions (API keys still work).
+        if not settings.clerk_secret_key or settings.webwhen_shadow:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Clerk authentication not configured",

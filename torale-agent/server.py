@@ -29,6 +29,7 @@ from a2a.types import (
 )
 from dotenv import load_dotenv
 from mem0.exceptions import MemoryError as Mem0Error
+from mem0.memory import telemetry as mem0_telemetry
 from pydantic_ai import Agent
 from pydantic_ai.exceptions import (
     FallbackExceptionGroup,
@@ -62,6 +63,7 @@ from models import (
     MonitoringResponse,
     Summary,
     create_clients,
+    shadow_mode,
 )
 from prompts import consolidation_prompt
 from runtime import MONITORING_USAGE_LIMITS, RESEARCH_USAGE_LIMITS, record_run_usage
@@ -69,7 +71,12 @@ from tools import extract_activity
 
 load_dotenv()
 
-logfire.configure(send_to_logfire="if-token-present")
+# Reading the flag here also fails startup on an invalid value, as the backend does.
+# A shadow exports no telemetry, so it never mixes into production's Logfire project.
+logfire.configure(send_to_logfire=False if shadow_mode() else "if-token-present")
+if shadow_mode() and mem0_telemetry.MEM0_TELEMETRY:
+    # mem0 reads MEM0_TELEMETRY once at import, so the deployment must set it.
+    raise RuntimeError("Shadow mode needs MEM0_TELEMETRY=false")
 logfire.instrument_pydantic_ai()
 
 logging.basicConfig(
@@ -129,6 +136,11 @@ def _build_mcp_toolsets(
     endpoint redirects, so no shared HTTP client or manual cleanup is required.
     """
     if not mcp_servers:
+        return []
+    if shadow_mode():
+        logger.info(
+            "Shadow mode: ignoring %d MCP server(s) from metadata", len(mcp_servers)
+        )
         return []
     api_key = os.environ.get("COMPOSIO_API_KEY")
     if not api_key:
@@ -428,6 +440,8 @@ class ToraleAgentExecutor(AgentExecutor):
         """Plan or apply watch-memory hygiene. Only consolidation calls a model."""
         mode = metadata["mode"]
         try:
+            if shadow_mode():
+                raise RuntimeError("Memory hygiene is disabled in shadow mode")
             if self.clients is None:
                 raise RuntimeError("Memory hygiene needs the mem0 client")
             with logfire.span("memory hygiene {mode}", mode=mode) as span:

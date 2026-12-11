@@ -14,8 +14,8 @@ class Database:
         if self.pool is None:
             self.pool = await asyncpg.create_pool(
                 settings.database_url,
-                min_size=2,
-                max_size=10,
+                min_size=min(2, settings.db_pool_max),
+                max_size=settings.db_pool_max,
                 command_timeout=60,
             )
 

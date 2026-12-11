@@ -87,6 +87,8 @@ class ComposioClientError(RuntimeError):
 
 
 def _sdk() -> Composio:
+    if settings.webwhen_shadow:
+        raise ComposioClientError("Composio is disabled in shadow mode")
     """Build a fresh Composio client. Cheap; safe to call per-request."""
     if not settings.composio_api_key:
         raise ComposioClientError("COMPOSIO_API_KEY is not configured")
