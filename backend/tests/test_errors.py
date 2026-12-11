@@ -114,3 +114,19 @@ class TestBillingErrors:
     def test_billing_message_does_not_blame_the_user(self):
         message = get_user_friendly_message(RuntimeError("x"), ErrorCategory.BILLING)
         assert "next scheduled run" in message
+
+
+class TestAgentRunBudget:
+    """The agent's own token budget, as the agent reports it to the backend."""
+
+    MESSAGE = (
+        "Agent task a1b2 UsageLimitExceeded: Exceeded the total_tokens_limit of 400000 "
+        "(total_tokens=412345)"
+    )
+
+    def test_classified_as_limit(self):
+        assert classify_error(RuntimeError(self.MESSAGE)) == ErrorCategory.LIMIT
+
+    def test_retried_at_most_once(self):
+        assert should_retry(ErrorCategory.LIMIT, 0) is True
+        assert should_retry(ErrorCategory.LIMIT, 1) is False

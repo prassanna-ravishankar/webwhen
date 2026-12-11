@@ -13,6 +13,7 @@ class ErrorCategory(StrEnum):
 
     RATE_LIMIT = "rate_limit"
     BILLING = "billing"  # Provider credits exhausted; retrying cannot help
+    LIMIT = "limit"  # The agent run reached its token budget
     TIMEOUT = "timeout"
     NETWORK = "network"
     AGENT_ERROR = "agent_error"
@@ -31,6 +32,9 @@ _BILLING_PATTERNS = (
     "credits are depleted",
     "status_code: 402",
 )
+# The agent's own run budget (Pydantic AI UsageLimitExceeded). Checked before
+# rate limits. A retry starts from scratch, so it gets one.
+_LIMIT_PATTERNS = ("usagelimitexceeded", "total_tokens_limit")
 _RATE_LIMIT_PATTERNS = ("429", "rate limit", "quota")
 _TIMEOUT_PATTERNS = ("timeout", "timed out")
 _NETWORK_PATTERNS = (
@@ -53,6 +57,8 @@ def classify_error(error: Exception) -> ErrorCategory:
     # nested in generic exceptions, like billing and rate limits.
     if any(p in error_str for p in _BILLING_PATTERNS):
         return ErrorCategory.BILLING
+    if any(p in error_str for p in _LIMIT_PATTERNS):
+        return ErrorCategory.LIMIT
     if any(p in error_str for p in _RATE_LIMIT_PATTERNS):
         return ErrorCategory.RATE_LIMIT
 
@@ -125,6 +131,7 @@ def classify_error(error: Exception) -> ErrorCategory:
 _USER_MESSAGES: dict[ErrorCategory, str] = {
     ErrorCategory.RATE_LIMIT: "Temporarily unable to process due to high demand. We'll retry automatically.",
     ErrorCategory.BILLING: "Temporarily unable to run this check. We'll try again at the next scheduled run.",
+    ErrorCategory.LIMIT: "This check needed more searching than one run allows. We'll try again.",
     ErrorCategory.TIMEOUT: "The search took longer than expected. We'll try again shortly.",
     ErrorCategory.NETWORK: "Temporary connection issue. Retrying automatically.",
     ErrorCategory.AGENT_ERROR: "Unable to complete the search. We'll try again.",
@@ -162,6 +169,7 @@ _DEFAULT_RETRY_DELAY = (300, 3, 3600)  # 5min, 15min, 45min
 _MAX_RETRIES: dict[ErrorCategory, int] = {
     ErrorCategory.RATE_LIMIT: 5,
     ErrorCategory.BILLING: 0,
+    ErrorCategory.LIMIT: 1,
     ErrorCategory.TIMEOUT: 3,
     ErrorCategory.NETWORK: 3,
     ErrorCategory.AGENT_ERROR: 2,

@@ -342,6 +342,32 @@ class TestExecute:
         assert args[4] == EXECUTION_ID  # execution_id IS forwarded on retries
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(("retry_count", "status"), [(0, "retrying"), (1, "failed")])
+    async def test_token_budget_failure_retries_once(self, job_mocks, retry_count, status):
+        """A run that reached the agent's token budget gets one retry, then fails."""
+        job_mocks.db.fetch_one = AsyncMock(return_value=_make_task_row())
+        job_mocks.agent.side_effect = RuntimeError(
+            "Agent task a1b2 UsageLimitExceeded: Exceeded the total_tokens_limit of 400000 "
+            "(total_tokens=412345)"
+        )
+        mock_sched = MagicMock()
+        job_mocks.scheduler.return_value = mock_sched
+
+        await _execute(TASK_ID, EXECUTION_ID, USER_ID, TASK_NAME, retry_count=retry_count)
+
+        failure_update = next(
+            c
+            for c in job_mocks.db.execute.call_args_list
+            if "error_category" in c.args[0] and "limit" in c.args
+        )
+        assert status in failure_update.args
+        args = mock_sched.add_job.call_args.kwargs["args"]
+        if status == "retrying":
+            assert args[3:] == [1, EXECUTION_ID]
+        else:
+            assert args[3:] == [0, None]
+
+    @pytest.mark.asyncio
     async def test_successful_scheduled_run_does_not_forward_execution_id(self, job_mocks):
         """Successful scheduled runs must not reuse execution_id for the next run.
 
