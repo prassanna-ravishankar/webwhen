@@ -150,6 +150,24 @@ class TestExecute:
         assert ({"notification_failed": True} in merged) is flagged
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("failing", ["email", "webhook"])
+    async def test_one_failed_channel_does_not_skip_the_other(self, job_mocks, failing):
+        """Email and webhook together: whichever fails, the other still runs."""
+        job_mocks.db.fetch_one = AsyncMock(return_value=_make_task_row())
+        job_mocks.agent.return_value = _make_agent_response(notification="Condition met")
+        job_mocks.fetch_ctx.return_value = _make_notification_context(["email", "webhook"])
+        job_mocks.email.return_value = True
+        failure = RuntimeError(f"{failing} down")
+        (job_mocks.email if failing == "email" else job_mocks.webhook).side_effect = failure
+
+        with patch(f"{MODULE}._merge_execution_result", new_callable=AsyncMock) as merge:
+            await _execute(TASK_ID, EXECUTION_ID, USER_ID, TASK_NAME)
+
+        job_mocks.email.assert_awaited_once()
+        job_mocks.webhook.assert_awaited_once()
+        assert {"notification_failed": True} in [c.args[1] for c in merge.await_args_list]
+
+    @pytest.mark.asyncio
     async def test_next_run_none_reschedules_even_if_notification_fails(self, job_mocks):
         """A notification failure does not turn next_run=null into completion."""
         job_mocks.db.fetch_one = AsyncMock(return_value=_make_task_row())
