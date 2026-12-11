@@ -8,9 +8,10 @@ request; anything else is recorded as inconclusive and not notified.
 """
 
 import logging
+import re
 from collections.abc import Sequence
 from typing import Literal
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 from pydantic_ai import Agent
 from pydantic_ai.usage import UsageLimits
@@ -32,18 +33,30 @@ SALVAGE_USAGE_LIMITS = UsageLimits(request_limit=4, total_tokens_limit=120_000)
 
 Outcome = Literal["met", "not_met", "uncited"]
 
+# scheme://authority then the rest; no whitespace, control characters or "@".
+_WEB_URL = re.compile(
+    r"(https?)://([^/?#@\s\x00-\x1f\x7f]+)([^\s\x00-\x1f\x7f]*)", re.I
+)
+
 
 def _canonical(url: str) -> str | None:
-    """The URL with only scheme and host lowercased; None if it is not a web URL."""
+    """The URL with only scheme and host lowercased, or None if it is not a plain web URL.
+
+    Everything after the host is kept byte for byte. URLs with whitespace or
+    control characters, credentials, an invalid port or no host are rejected.
+    """
+    match = _WEB_URL.fullmatch(url)
+    if match is None:
+        return None
+    scheme, authority, rest = match.groups()
     try:
-        parts = urlsplit(url.strip())
-        if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
-            return None
+        parts = urlsplit(url)
+        parts.port  # noqa: B018  (raises ValueError on an invalid port)
     except ValueError:
         return None
-    return urlunsplit(
-        parts._replace(scheme=parts.scheme.lower(), netloc=parts.netloc.lower())
-    )
+    if not parts.hostname or "@" in parts.netloc or parts.netloc != authority:
+        return None
+    return f"{scheme.lower()}://{authority.lower()}{rest}"
 
 
 def evidence_digest(

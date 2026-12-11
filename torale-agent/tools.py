@@ -299,9 +299,18 @@ async def _fetch_and_extract(url: str) -> FetchResult:
     )
 
 
-def _record(ctx: RunContext[MonitoringDeps], tool: str, url: str, text: str) -> None:
-    """Keep a web result the tool returned, for the budget salvage."""
-    if url:
+def _record(
+    ctx: RunContext[MonitoringDeps], tool: str, url: str, *lines: str | None
+) -> None:
+    """Keep a web result the tool returned, for the budget salvage.
+
+    The first line is a heading (title, author); a result with no content after
+    it is not evidence of anything and is not kept.
+    """
+    heading, *body = lines
+    content = [line.strip() for line in body if line and line.strip()]
+    if url and content:
+        text = "\n".join([heading or "", *content]).strip()
         ctx.deps.evidence.append(Evidence(tool=tool, url=url, text=text))
 
 
@@ -384,7 +393,15 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
             for r in response.results
         ]
         for r in results:
-            _record(ctx, "perplexity_search", r.url, f"{r.title}\n{r.snippet}")
+            _record(
+                ctx,
+                "perplexity_search",
+                r.url,
+                r.title,
+                r.snippet,
+                f"Published: {r.date}" if r.date and r.snippet else None,
+                f"Updated: {r.last_updated}" if r.last_updated and r.snippet else None,
+            )
         return results
 
     @agent.tool(include_return_schema=True)
@@ -415,7 +432,7 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
             for r in (result.results or [])
         ]
         for r in results:
-            _record(ctx, "parallel_search", r.url, "\n".join([r.title, *r.excerpts]))
+            _record(ctx, "parallel_search", r.url, r.title, *r.excerpts)
         return results
 
     @agent.tool(include_return_schema=True)
@@ -448,9 +465,7 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
             for t in tweets[:TWITTER_SEARCH_MAX_RESULTS]
         ]
         for r in results:
-            _record(
-                ctx, "twitter_search", r.url, f"@{r.author} {r.created_at}\n{r.text}"
-            )
+            _record(ctx, "twitter_search", r.url, f"@{r.author} {r.created_at}", r.text)
         return results
 
     @agent.tool(include_return_schema=True)
@@ -461,7 +476,7 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
         except Exception as e:
             return FetchResult(url=url, error=str(e))
         if result.content and not result.error:
-            _record(ctx, "fetch_url", result.url, result.content)
+            _record(ctx, "fetch_url", result.url, None, result.content)
         return result
 
 

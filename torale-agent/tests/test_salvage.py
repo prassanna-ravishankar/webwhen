@@ -20,18 +20,21 @@ from pydantic_ai.usage import UsageLimits
 import server
 import tools
 from models import Clients, Evidence, FetchResult, MonitoringDeps, MonitoringResponse
-from salvage import SALVAGE_MARKER, check_salvaged, evidence_digest
+from salvage import SALVAGE_MARKER, _canonical, check_salvaged, evidence_digest
 from server import ToraleAgentExecutor
 from tests.test_server import RecordingQueue, make_context
 from tools import register_tools
 
 FOUND = "https://example.org/Launch-Notes"
 REMEMBERED = "https://memory.example/older-post"
+URL_ONLY = "https://bare.example/no-content"
+DATED = "https://news.example/report"
 BLOCKED = "https://blocked.example/page"
 
 CALLS = [
     ("search_memories", {"query": "launch"}),
     ("fetch_url", {"url": BLOCKED}),
+    ("perplexity_search", {"query": "launch"}),
 ]
 
 
@@ -44,7 +47,8 @@ def fake_clients() -> Clients:
                     title="Launch notes",
                     url=FOUND,
                     excerpts=["Version 2 ships on 1 March."],
-                )
+                ),
+                SimpleNamespace(title=None, url=URL_ONLY, excerpts=[]),
             ]
         )
     )
@@ -52,8 +56,22 @@ def fake_clients() -> Clients:
     mem0.search = AsyncMock(
         return_value={"results": [{"memory": f"Announcements appear on {REMEMBERED}"}]}
     )
+    perplexity = MagicMock()
+    perplexity.search.create = AsyncMock(
+        return_value=SimpleNamespace(
+            results=[
+                SimpleNamespace(
+                    title="Report",
+                    url=DATED,
+                    snippet="Version 2 is planned.",
+                    date="2025-06-01",
+                    last_updated="2025-06-02",
+                )
+            ]
+        )
+    )
     return Clients(
-        parallel=parallel, perplexity=MagicMock(), mem0=mem0, twitter=MagicMock()
+        parallel=parallel, perplexity=perplexity, mem0=mem0, twitter=MagicMock()
     )
 
 
@@ -137,6 +155,9 @@ async def test_salvage_citing_gathered_results_notifies(caplog):
     assert result["activity"]  # the original run's tool calls are kept
     assert FOUND in prompts[0]
     assert REMEMBERED not in prompts[0] and BLOCKED not in prompts[0]
+    assert URL_ONLY not in prompts[0]
+    assert "Published: 2025-06-01" in prompts[0]
+    assert "Updated: 2025-06-02" in prompts[0]
     assert f"{SALVAGE_MARKER} outcome=met" in caplog.text
 
 
@@ -147,6 +168,7 @@ async def test_salvage_citing_gathered_results_notifies(caplog):
         pytest.param([], id="none"),
         pytest.param([REMEMBERED], id="only-in-memory"),
         pytest.param([BLOCKED], id="failed-fetch"),
+        pytest.param([URL_ONLY], id="url-without-content"),
         pytest.param([FOUND.lower()], id="different-path-case"),
         pytest.param([FOUND + "/"], id="different-path"),
         pytest.param([FOUND, "https://elsewhere.example/rumour"], id="mixed"),
@@ -224,3 +246,22 @@ def test_scheme_and_host_case_do_not_matter():
         met(["HTTPS://EXAMPLE.org/Launch-Notes"])
     )
     assert check_salvaged(response, {"https://example.org/Launch-Notes"})[1] == "met"
+
+
+@pytest.mark.parametrize(
+    ("url", "canonical"),
+    [
+        ("HTTPS://Example.ORG/A?", "https://example.org/A?"),
+        ("https://x.org/A#Frag", "https://x.org/A#Frag"),
+        ("https://x.org:8443/p", "https://x.org:8443/p"),
+        ("https://user:Pw@x.org/a", None),
+        ("https://x.org/a\nb", None),
+        ("https://x.org/a b", None),
+        (" https://x.org/a", None),
+        ("https://x.org:port/", None),
+        ("ftp://x.org/a", None),
+        ("https://[", None),
+    ],
+)
+def test_only_scheme_and_host_are_normalized(url, canonical):
+    assert _canonical(url) == canonical
