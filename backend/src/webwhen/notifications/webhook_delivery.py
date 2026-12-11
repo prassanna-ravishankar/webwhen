@@ -10,11 +10,10 @@ from pydantic import ValidationError
 
 from webwhen.core.config import settings
 from webwhen.core.database import Database
-from webwhen.notifications.webhook import WebhookDeliveryService, WebhookPayload
+from webwhen.notifications.webhook import SHADOW_NOT_SENT, WebhookDeliveryService, WebhookPayload
 from webwhen.repositories.webhook import WebhookRepository
 
 SEND_DEADLINE_SECONDS = 15  # Well below the repository's 60s claim lease.
-SHADOW_NOT_SENT = "Shadow mode: recorded, not sent"
 
 
 @dataclass(frozen=True)

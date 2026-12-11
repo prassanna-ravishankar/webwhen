@@ -9,6 +9,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
+from webwhen.core.config import settings
 from webwhen.core.database import db
 from webwhen.scheduler.agent import call_research_agent
 from webwhen.scheduler.prompt_sanitizer import PromptSanitizer
@@ -78,6 +79,9 @@ async def run_research() -> None:
 
     Called by the nightly cron and the admin trigger.
     """
+    if settings.webwhen_shadow:
+        logger.info("Research run skipped: shadow mode")
+        return
     since = datetime.now(UTC) - RESEARCH_WINDOW
     prompt = await build_research_input(since)
     if prompt is None:

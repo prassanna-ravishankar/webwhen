@@ -308,11 +308,11 @@ async def _execute(
                 )
 
                 if "email" in channels:
-                    email_delivered = await send_email_notification(
+                    # A failed send raises; a skipped one (no Novu key, or shadow
+                    # mode) is recorded as skipped and is not a notification failure.
+                    await send_email_notification(
                         user_id, task_name, notification_context, enriched_result
                     )
-                    if not email_delivered:
-                        notification_failed = True
 
                 if "webhook" in channels:
                     await send_webhook_notification(notification_context, enriched_result)

@@ -26,9 +26,22 @@ def shared_memory_recall() -> bool:
     return os.getenv("SHARED_MEMORY_RECALL", "").lower() == "true"
 
 
+# The backend reads WEBWHEN_SHADOW as a pydantic bool; the agent accepts exactly
+# the same strings, so the two services can never disagree about the mode.
+_SHADOW_TRUE = frozenset({"1", "on", "t", "true", "y", "yes"})
+_SHADOW_FALSE = frozenset({"0", "off", "f", "false", "n", "no"})
+
+
 def shadow_mode() -> bool:
     """A shadow deployment reads shared memory but never writes or deletes it."""
-    return os.getenv("WEBWHEN_SHADOW", "").lower() == "true"
+    raw = os.getenv("WEBWHEN_SHADOW")
+    if raw is None:
+        return False
+    if raw.lower() in _SHADOW_TRUE:
+        return True
+    if raw.lower() in _SHADOW_FALSE:
+        return False
+    raise ValueError(f"WEBWHEN_SHADOW must be a boolean, got {raw!r}")
 
 
 class Summary(BaseModel):

@@ -380,17 +380,22 @@ async def test_hygiene_apply_deletes_the_given_ids():
 
 
 @pytest.mark.asyncio
-async def test_shadow_refuses_hygiene_without_touching_memory(monkeypatch):
+@pytest.mark.parametrize("mode", ["hygiene_plan", "hygiene_apply"])
+async def test_shadow_refuses_hygiene_without_touching_memory(monkeypatch, mode):
     monkeypatch.setenv("WEBWHEN_SHADOW", "true")
     queue = RecordingQueue()
     executor = ToraleAgentExecutor(successful_agent(), research_agent())
     executor.clients = cast(Any, SimpleNamespace(mem0="mem0"))
 
-    with patch.object(server, "apply_hygiene", AsyncMock()) as apply_hygiene:
+    with (
+        patch.object(server, "plan_hygiene", AsyncMock()) as plan_hygiene,
+        patch.object(server, "apply_hygiene", AsyncMock()) as apply_hygiene,
+    ):
         await executor.execute(
-            make_context({"mode": "hygiene_apply", "memory_ids": ["m1"]}), queue
+            make_context({"mode": mode, "memory_ids": ["m1"]}), queue
         )
 
+    plan_hygiene.assert_not_awaited()
     apply_hygiene.assert_not_awaited()
     assert queue.events[-1].status.state == TaskState.TASK_STATE_FAILED
 

@@ -102,7 +102,8 @@ class ProductionAuthProvider(AuthProvider):
     def __init__(self):
         """Initialize the Clerk client."""
         self.clerk_client = None
-        if settings.clerk_secret_key:
+        # A shadow never reads or writes Clerk users, even with a key configured.
+        if settings.clerk_secret_key and not settings.webwhen_shadow:
             self.clerk_client = Clerk(bearer_auth=settings.clerk_secret_key)
 
     async def get_current_user(

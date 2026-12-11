@@ -9,6 +9,7 @@ import parallel
 import perplexity
 import pytest
 from mem0.exceptions import RateLimitError as Mem0RateLimitError
+from pydantic import TypeAdapter, ValidationError
 from pydantic_ai import Agent
 from pydantic_ai.messages import (
     ModelMessage,
@@ -24,6 +25,7 @@ from models import (
     SYSTEM_MEMORY_APP_ID,
     MonitoringDeps,
     MonitoringResponse,
+    shadow_mode,
 )
 from prompts import SHARED_MEMORY_LINE, instructions
 from tools import register_tools
@@ -246,7 +248,41 @@ def test_watch_writes_stay_in_watch_scope():
     )
 
 
-@pytest.mark.parametrize("flag", [None, "", "false"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "1",
+        "0",
+        "true",
+        "True",
+        "YES",
+        "on",
+        "t",
+        "y",
+        "no",
+        "off",
+        "f",
+        "n",
+        "false",
+        "",
+        " true",
+        "maybe",
+    ],
+)
+def test_shadow_flag_parses_exactly_like_the_backend(monkeypatch, value):
+    """The backend reads WEBWHEN_SHADOW as a pydantic bool; any disagreement could leave
+    one service sending while the other believes it is a shadow."""
+    monkeypatch.setenv("WEBWHEN_SHADOW", value)
+    try:
+        backend = TypeAdapter(bool).validate_python(value)
+    except ValidationError:
+        with pytest.raises(ValueError):
+            shadow_mode()
+    else:
+        assert shadow_mode() is backend
+
+
+@pytest.mark.parametrize("flag", [None, "false", "0", "no"])
 def test_memory_writes_when_shadow_is_not_on(monkeypatch, flag):
     if flag is None:
         monkeypatch.delenv("WEBWHEN_SHADOW", raising=False)

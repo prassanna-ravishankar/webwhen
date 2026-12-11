@@ -263,6 +263,11 @@ cloudsql:
       cpu: 100m
       memory: 64Mi
 
+# Shadow mode: run a copy that never contacts users or shared state (emails,
+# webhooks, analytics, Composio, Clerk, Redis, memory writes). Rendered into both
+# the API and the agent so they can never disagree. Always false for real deployments.
+shadowMode: false
+
 # Platform capacity limit for beta
 capacity:
   maxUsers: 100

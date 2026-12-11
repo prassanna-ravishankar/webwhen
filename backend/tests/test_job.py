@@ -120,6 +120,30 @@ class TestExecute:
         mock_sched.add_job.assert_called_once()
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "email_outcome, flagged",
+        [(False, False), (RuntimeError("Novu 500"), True)],
+        ids=["skipped_is_not_a_failure", "raised_is_a_failure"],
+    )
+    async def test_notification_failed_flag_only_on_real_failure(
+        self, job_mocks, email_outcome, flagged
+    ):
+        """A skipped email (no Novu key, shadow mode) is recorded, not flagged as failed."""
+        job_mocks.db.fetch_one = AsyncMock(return_value=_make_task_row())
+        job_mocks.agent.return_value = _make_agent_response(notification="Condition met")
+        job_mocks.fetch_ctx.return_value = _make_notification_context()
+        if isinstance(email_outcome, Exception):
+            job_mocks.email.side_effect = email_outcome
+        else:
+            job_mocks.email.return_value = email_outcome
+
+        with patch(f"{MODULE}._merge_execution_result", new_callable=AsyncMock) as merge:
+            await _execute(TASK_ID, EXECUTION_ID, USER_ID, TASK_NAME)
+
+        merged = [call.args[1] for call in merge.await_args_list]
+        assert ({"notification_failed": True} in merged) is flagged
+
+    @pytest.mark.asyncio
     async def test_next_run_none_reschedules_even_if_notification_fails(self, job_mocks):
         """A notification failure does not turn next_run=null into completion."""
         job_mocks.db.fetch_one = AsyncMock(return_value=_make_task_row())

@@ -70,7 +70,9 @@ from tools import extract_activity
 
 load_dotenv()
 
-logfire.configure(send_to_logfire="if-token-present")
+# Reading the flag here also fails startup on an invalid value, as the backend does.
+# A shadow exports no telemetry, so it never mixes into production's Logfire project.
+logfire.configure(send_to_logfire=False if shadow_mode() else "if-token-present")
 logfire.instrument_pydantic_ai()
 
 logging.basicConfig(
