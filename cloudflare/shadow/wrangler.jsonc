@@ -1,0 +1,39 @@
+// webwhen shadow: API + scheduler and agent in Cloudflare Containers, against the
+// scrubbed torale_shadow database. No routes, no workers.dev URL, no custom domain.
+// Plan: projects/torale/torale-cloudflare-shadow-plan (vault). Deploy with deploy.py.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "webwhen-shadow",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01", // >= 2026-04-02 for interceptHttps
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["* * * * *"] },
+  "containers": [
+    {
+      "class_name": "ShadowApi",
+      // Built by deploy.py from backend/Dockerfile at the deployed commit, then wrapped.
+      "image": "./api.Dockerfile",
+      "image_vars": { "BASE_IMAGE": "webwhen-shadow-api-base:local" },
+      "instance_type": "basic",
+      "max_instances": 1,
+      "constraints": { "regions": ["ENAM", "WNAM"] } // Cloud SQL is us-central1
+    },
+    {
+      "class_name": "ShadowAgent",
+      "image": "./agent.Dockerfile",
+      "image_vars": { "BASE_IMAGE": "webwhen-shadow-agent-base:local" },
+      "instance_type": "basic",
+      "max_instances": 1,
+      "constraints": { "regions": ["ENAM", "WNAM"] }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "SHADOW_API", "class_name": "ShadowApi" },
+      { "name": "SHADOW_AGENT", "class_name": "ShadowAgent" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ShadowApi", "ShadowAgent"] }]
+}
