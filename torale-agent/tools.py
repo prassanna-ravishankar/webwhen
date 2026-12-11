@@ -27,6 +27,7 @@ from models import (
     PerplexitySearchResult,
     ToolError,
     TwitterSearchResult,
+    shadow_mode,
     shared_memory_recall,
 )
 
@@ -36,6 +37,8 @@ _NO_CLIENTS_ERROR = ToolError(error="No context available")
 
 SEARCH_FALLBACK_HINT = "Use another search tool."
 MEMORY_FALLBACK_HINT = "Carry on without memory."
+# Shape of a successful mem0 add, so shadow runs see what production runs see.
+SHADOW_MEMORY_ADD_RESULT = {"results": [{"event": "ADD", "status": "PENDING"}]}
 
 
 def _provider_error(
@@ -342,6 +345,9 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
                 error=f"Not stored: already in memory as {known!r}. Skip it, or call "
                 "again with adds_new_detail=True if it adds a source, tactic or timing."
             )
+        if shadow_mode():
+            # Report success so a shadow run behaves like production without writing.
+            return json.dumps(SHADOW_MEMORY_ADD_RESULT)
         role, entity = _memory_add_scope(ctx.deps)
         try:
             result = await clients.mem0.add([{"role": role, "content": text}], **entity)

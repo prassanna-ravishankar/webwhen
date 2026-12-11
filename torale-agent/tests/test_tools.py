@@ -246,6 +246,42 @@ def test_watch_writes_stay_in_watch_scope():
     )
 
 
+@pytest.mark.parametrize("flag", [None, "", "false"])
+def test_memory_writes_when_shadow_is_not_on(monkeypatch, flag):
+    if flag is None:
+        monkeypatch.delenv("WEBWHEN_SHADOW", raising=False)
+    else:
+        monkeypatch.setenv("WEBWHEN_SHADOW", flag)
+    clients = mem0_clients()
+
+    run_tool_once("add_memory", clients, {"text": "Note."})
+
+    clients.mem0.add.assert_awaited_once()
+
+
+@pytest.mark.parametrize("scope", ["watch", "system"])
+def test_shadow_reports_stored_without_writing_memory(monkeypatch, scope):
+    monkeypatch.setenv("WEBWHEN_SHADOW", "true")
+    clients = mem0_clients()
+    kwargs = {"scope": "system"} if scope == "system" else {}
+
+    (tool_return,) = run_tool_once("add_memory", clients, {"text": "Note."}, **kwargs)
+
+    assert "ADD" in str(tool_return.content)
+    clients.mem0.add.assert_not_awaited()
+
+
+def test_shadow_still_refuses_dated_status(monkeypatch):
+    monkeypatch.setenv("WEBWHEN_SHADOW", "true")
+    clients = mem0_clients()
+
+    (tool_return,) = run_tool_once(
+        "add_memory", clients, {"text": "No new models since mid-November."}
+    )
+
+    assert "Not stored" in str(tool_return.content)
+
+
 @pytest.mark.parametrize(("flag", "included"), [("true", True), ("", False)])
 def test_shared_memory_prompt_line_follows_the_flag(monkeypatch, flag, included):
     monkeypatch.setenv("SHARED_MEMORY_RECALL", flag)

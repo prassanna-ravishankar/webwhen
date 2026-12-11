@@ -18,6 +18,13 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
 
     database_url: str = "postgresql://torale:torale@localhost:5432/torale"
+    # Upper bound of the asyncpg pool. A shadow sharing the Cloud SQL instance runs small.
+    db_pool_max: int = 10
+
+    # Shadow deployment: runs real watches against a scrubbed copy of the data and
+    # never contacts users or shared state. Emails and webhooks are recorded but not
+    # sent, analytics are off, and memory hygiene and the research job do not run.
+    webwhen_shadow: bool = False
 
     clerk_secret_key: str = ""
     clerk_publishable_key: str = ""

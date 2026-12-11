@@ -26,6 +26,11 @@ def shared_memory_recall() -> bool:
     return os.getenv("SHARED_MEMORY_RECALL", "").lower() == "true"
 
 
+def shadow_mode() -> bool:
+    """A shadow deployment reads shared memory but never writes or deletes it."""
+    return os.getenv("WEBWHEN_SHADOW", "").lower() == "true"
+
+
 class Summary(BaseModel):
     """One summary note and the instruction notes it carries."""
 

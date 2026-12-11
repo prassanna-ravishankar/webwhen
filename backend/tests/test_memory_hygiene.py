@@ -81,8 +81,12 @@ def agent_calls(db: FakeDb):
     return AsyncMock(side_effect=call)
 
 
-async def run(mode: str, db: FakeDb, agent: AsyncMock, consolidation: str = "off") -> None:
-    settings = MagicMock(memory_hygiene=mode, memory_consolidation=consolidation)
+async def run(
+    mode: str, db: FakeDb, agent: AsyncMock, consolidation: str = "off", shadow: bool = False
+) -> None:
+    settings = MagicMock(
+        memory_hygiene=mode, memory_consolidation=consolidation, webwhen_shadow=shadow
+    )
     with (
         patch.object(memory_hygiene, "db", db),
         patch.object(memory_hygiene, "call_hygiene_agent", agent),
@@ -97,6 +101,17 @@ async def test_off_does_nothing():
     agent = agent_calls(db)
 
     await run("off", db, agent)
+
+    assert db.calls == []
+    agent.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_shadow_does_nothing_even_when_hygiene_is_on():
+    db = FakeDb()
+    agent = agent_calls(db)
+
+    await run("on", db, agent, consolidation="on", shadow=True)
 
     assert db.calls == []
     agent.assert_not_awaited()

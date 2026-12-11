@@ -62,6 +62,7 @@ from models import (
     MonitoringResponse,
     Summary,
     create_clients,
+    shadow_mode,
 )
 from prompts import consolidation_prompt
 from runtime import MONITORING_USAGE_LIMITS, RESEARCH_USAGE_LIMITS, record_run_usage
@@ -428,6 +429,8 @@ class ToraleAgentExecutor(AgentExecutor):
         """Plan or apply watch-memory hygiene. Only consolidation calls a model."""
         mode = metadata["mode"]
         try:
+            if shadow_mode():
+                raise RuntimeError("Memory hygiene is disabled in shadow mode")
             if self.clients is None:
                 raise RuntimeError("Memory hygiene needs the mem0 client")
             with logfire.span("memory hygiene {mode}", mode=mode) as span:
