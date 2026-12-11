@@ -8,7 +8,14 @@ from uuid import uuid4
 
 import pytest
 
-from webwhen.scheduler.models import AgentExecutionResult, GroundingSource
+from webwhen.notifications.novu_service import NovuTriggerResult
+from webwhen.scheduler.activities import send_email_notification
+from webwhen.scheduler.models import (
+    AgentExecutionResult,
+    EnrichedExecutionResult,
+    GroundingSource,
+    NotificationContext,
+)
 
 MODULE = "webwhen.scheduler.activities"
 
@@ -295,3 +302,43 @@ class TestFormatExecutionHistory:
         assert "Sources:" not in result
         assert "Notification sent:" not in result
         assert "Run 1 | 2026-02-05T14:30:00+00:00 | confidence: 30" in result
+
+
+class TestWelcomeEmailOutcome:
+    """The first run's welcome email reports what Novu actually did."""
+
+    @staticmethod
+    async def send(novu_result: NovuTriggerResult) -> bool:
+        context = NotificationContext(
+            task={"id": TASK_ID, "name": "Watch", "search_query": "q"},
+            execution={"id": EXECUTION_ID},
+            clerk_email="user@example.com",
+            notification_channels=["email"],
+        )
+        result = EnrichedExecutionResult(
+            execution_id=EXECUTION_ID, summary="s", is_first_execution=True
+        )
+        with (
+            patch(f"{MODULE}.novu_service") as novu,
+            patch(f"{MODULE}.db") as db,
+        ):
+            novu.send_welcome_email = AsyncMock(return_value=novu_result)
+            db.execute = AsyncMock()
+            try:
+                return await send_email_notification("u", "Watch", context, result)
+            finally:
+                novu.send_welcome_email.assert_awaited_once()
+                db.execute.assert_not_awaited()  # welcome sends stay out of notification_sends
+
+    @pytest.mark.asyncio
+    async def test_delivered_returns_true(self):
+        assert await self.send(NovuTriggerResult(success=True, transaction_id="t")) is True
+
+    @pytest.mark.asyncio
+    async def test_skipped_returns_false(self):
+        assert await self.send(NovuTriggerResult(success=False, skipped=True)) is False
+
+    @pytest.mark.asyncio
+    async def test_failure_raises(self):
+        with pytest.raises(RuntimeError, match="Welcome email failed: novu down"):
+            await self.send(NovuTriggerResult(success=False, error="novu down"))

@@ -308,16 +308,29 @@ async def _execute(
                     confidence=confidence,
                 )
 
+                # Each channel fails on its own: a failed email must not stop the webhook.
                 if "email" in channels:
-                    email_delivered = await send_email_notification(
-                        user_id, task_name, notification_context, enriched_result
-                    )
-                    # A shadow skips every email on purpose; that is not a failure.
-                    if not email_delivered and not settings.webwhen_shadow:
+                    try:
+                        email_delivered = await send_email_notification(
+                            user_id, task_name, notification_context, enriched_result
+                        )
+                        # A shadow skips every email on purpose; that is not a failure.
+                        if not email_delivered and not settings.webwhen_shadow:
+                            notification_failed = True
+                    except Exception as e:
                         notification_failed = True
+                        logger.error(
+                            f"Email notification failed for task {task_id}: {e}", exc_info=True
+                        )
 
                 if "webhook" in channels:
-                    await send_webhook_notification(notification_context, enriched_result)
+                    try:
+                        await send_webhook_notification(notification_context, enriched_result)
+                    except Exception as e:
+                        notification_failed = True
+                        logger.error(
+                            f"Webhook notification failed for task {task_id}: {e}", exc_info=True
+                        )
             except Exception as e:
                 notification_failed = True
                 logger.error(f"Notification failed for task {task_id}: {e}", exc_info=True)
