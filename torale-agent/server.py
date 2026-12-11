@@ -30,11 +30,12 @@ from a2a.types import (
 from dotenv import load_dotenv
 from mem0.exceptions import MemoryError as Mem0Error
 from mem0.memory import telemetry as mem0_telemetry
-from pydantic_ai import Agent
+from pydantic_ai import Agent, capture_run_messages
 from pydantic_ai.exceptions import (
     FallbackExceptionGroup,
     ModelHTTPError,
     UnexpectedModelBehavior,
+    UsageLimitExceeded,
 )
 from pydantic_ai.mcp import MCPToolset
 from starlette.applications import Starlette
@@ -48,6 +49,7 @@ from agent import (
     create_consolidation_agent,
     create_monitoring_agent,
     create_research_agent,
+    create_salvage_agent,
 )
 from hygiene import (
     ConsolidationError,
@@ -67,6 +69,7 @@ from models import (
 )
 from prompts import consolidation_prompt
 from runtime import MONITORING_USAGE_LIMITS, RESEARCH_USAGE_LIMITS, record_run_usage
+from salvage import SALVAGE_MARKER, salvage
 from tools import extract_activity
 
 load_dotenv()
@@ -176,10 +179,36 @@ class ToraleAgentExecutor(AgentExecutor):
         self,
         agent: Agent[MonitoringDeps, MonitoringResponse],
         research_agent: Agent[MonitoringDeps, str] | None = None,
+        salvage_agent: Agent[None, MonitoringResponse] | None = None,
     ) -> None:
         self.agent = agent
         self.research_agent = research_agent
+        self.salvage_agent = salvage_agent
         self.clients: Clients | None = None
+
+    async def _salvage(
+        self,
+        limit: UsageLimitExceeded,
+        user_input: str,
+        deps: MonitoringDeps,
+        monitoring_task_id: str,
+    ) -> MonitoringResponse:
+        """Answer from what the run gathered; re-raise the limit if that fails."""
+        if self.salvage_agent is None:
+            raise limit
+        try:
+            with counting_quota_hits("salvage"):
+                return await salvage(
+                    self.salvage_agent,
+                    user_input,
+                    deps.evidence,
+                    task_id=monitoring_task_id,
+                )
+        except Exception as e:
+            logger.exception(
+                "%s outcome=failed task_id=%s", SALVAGE_MARKER, monitoring_task_id
+            )
+            raise limit from e
 
     async def _emit_failure(
         self, event_queue: EventQueue, task_id: str, context_id: str, error_data: dict
@@ -293,7 +322,10 @@ class ToraleAgentExecutor(AgentExecutor):
 
         try:
             try:
-                with counting_quota_hits("watch"):
+                with (
+                    capture_run_messages() as run_messages,
+                    counting_quota_hits("watch"),
+                ):
                     result = await self.agent.run(
                         user_input,
                         deps=deps,
@@ -304,16 +336,23 @@ class ToraleAgentExecutor(AgentExecutor):
                 # Both Gemini keys were out of capacity: report the paid key's
                 # error, as the backend's whole-run fallback expects.
                 raise group.exceptions[-1] from group
-            record_run_usage(
-                result,
-                operation="a2a",
-                task_id=monitoring_task_id,
-                user_id=user_id,
-            )
-            response = result.output
+            except UsageLimitExceeded as limit:
+                response = await self._salvage(
+                    limit, user_input, deps, monitoring_task_id
+                )
+                messages = run_messages
+            else:
+                record_run_usage(
+                    result,
+                    operation="a2a",
+                    task_id=monitoring_task_id,
+                    user_id=user_id,
+                )
+                response = result.output
+                messages = result.all_messages()
 
             # Extract activity trail from message history
-            activity = extract_activity(result.all_messages())
+            activity = extract_activity(messages)
             if activity:
                 response.activity = activity
 
@@ -528,7 +567,9 @@ agent_card = AgentCard(
 
 
 monitoring_agent = create_monitoring_agent()
-executor = ToraleAgentExecutor(monitoring_agent, create_research_agent())
+executor = ToraleAgentExecutor(
+    monitoring_agent, create_research_agent(), create_salvage_agent()
+)
 task_store = InMemoryTaskStore()
 request_handler = DefaultRequestHandler(
     agent_executor=executor,

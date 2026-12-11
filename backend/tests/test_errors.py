@@ -4,6 +4,7 @@ import asyncpg.exceptions as asyncpg_ex
 import pytest
 
 from webwhen.scheduler.errors import (
+    AgentBudgetExceeded,
     ErrorCategory,
     classify_error,
     get_user_friendly_message,
@@ -114,3 +115,24 @@ class TestBillingErrors:
     def test_billing_message_does_not_blame_the_user(self):
         message = get_user_friendly_message(RuntimeError("x"), ErrorCategory.BILLING)
         assert "next scheduled run" in message
+
+
+class TestAgentRunBudget:
+    """The agent's own token budget, identified by the agent's structured error type."""
+
+    MESSAGE = (
+        "Agent task a1b2 UsageLimitExceeded: Exceeded the total_tokens_limit of 400000 "
+        "(total_tokens=412345)"
+    )
+
+    def test_classified_as_limit(self):
+        assert classify_error(AgentBudgetExceeded(self.MESSAGE)) == ErrorCategory.LIMIT
+
+    def test_provider_message_mentioning_a_limit_is_not_the_budget(self):
+        message = "Agent task a1b2 HTTP error 429: request exceeds total_tokens_limit for tier"
+        assert classify_error(RuntimeError(message)) == ErrorCategory.RATE_LIMIT
+        assert classify_error(RuntimeError(self.MESSAGE)) != ErrorCategory.LIMIT
+
+    def test_retried_at_most_once(self):
+        assert should_retry(ErrorCategory.LIMIT, 0) is True
+        assert should_retry(ErrorCategory.LIMIT, 1) is False

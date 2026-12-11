@@ -105,6 +105,14 @@ class TwitterSearchResult(BaseModel):
     created_at: str
 
 
+class Evidence(BaseModel):
+    """One web result a tool returned in this run, kept for the budget salvage."""
+
+    tool: str
+    url: str
+    text: str
+
+
 class FetchResult(BaseModel):
     """Content extracted from a URL, or a structured fetch failure."""
 
@@ -210,3 +218,8 @@ class MonitoringDeps(BaseModel):
     clients: Clients | None = None
     # Memory texts returned by this run's searches, so add_memory can spot repeats.
     recalled: list[str] = Field(default_factory=list)
+    # Web results returned by this run's search and fetch tools, in order. The
+    # budget salvage answers from these and may cite only their URLs. Kept here,
+    # not read from the message history, so trimming the history cannot widen
+    # or narrow what counts as gathered.
+    evidence: list[Evidence] = Field(default_factory=list)

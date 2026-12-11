@@ -31,7 +31,12 @@ from models import (
     MonitoringDeps,
     MonitoringResponse,
 )
-from prompts import CONSOLIDATION_PROMPT, instructions, research_instructions
+from prompts import (
+    CONSOLIDATION_PROMPT,
+    instructions,
+    research_instructions,
+    salvage_instructions,
+)
 from tools import register_tools
 
 OutputMode = Literal["tool", "native"]
@@ -278,6 +283,22 @@ class ConsolidationDeps:
         """Every attempt in the run reached the validator and was refused, so the
         model could not meet the rules (rather than giving no usable answer)."""
         return len(self.refusals) > CONSOLIDATION_RETRIES
+
+
+def create_salvage_agent(
+    model_id: str = DEFAULT_MODEL,
+    thinking_level: str | None = None,
+) -> Agent[None, MonitoringResponse]:
+    """One tool-free request that answers a watch from evidence a run already gathered."""
+    model, model_settings, _ = _model_and_settings(model_id, thinking_level)
+    return Agent[None, MonitoringResponse](
+        model,
+        output_type=ToolOutput(MonitoringResponse),
+        instructions=salvage_instructions,
+        retries=2,
+        model_settings=model_settings,
+        defer_model_check=True,
+    )
 
 
 def create_consolidation_agent(

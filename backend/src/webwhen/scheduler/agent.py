@@ -23,6 +23,7 @@ from a2a.types import (
 
 from webwhen.core.config import settings
 from webwhen.lib.posthog import capture as posthog_capture
+from webwhen.scheduler.errors import AgentBudgetExceeded
 from webwhen.scheduler.models import MonitoringResponse
 
 logger = logging.getLogger(__name__)
@@ -104,6 +105,9 @@ def _handle_failed_task(task: Task) -> None:
     if error_type == "ModelHTTPError":
         status_code = error_details.get("status_code")
         raise RuntimeError(f"Agent task {task_id} HTTP error {status_code}: {message}")
+
+    if error_type == "UsageLimitExceeded":
+        raise AgentBudgetExceeded(f"Agent task {task_id} {error_type}: {message}")
 
     raise RuntimeError(f"Agent task {task_id} {error_type}: {message}")
 
