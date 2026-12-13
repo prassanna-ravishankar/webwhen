@@ -261,6 +261,7 @@ def test_scheme_and_host_case_do_not_matter():
         ("https://x.org/a b", None),
         (" https://x.org/a", None),
         ("https://x.org:port/", None),
+        ("https://[fe80::1%25Eth0]/a", None),
         ("ftp://x.org/a", None),
         ("https://[", None),
     ],
@@ -315,6 +316,9 @@ PROSE_CASES = [
     ("Version 2 ships: https://uncited.example/claim", "uncited"),
     ("Version 2 ships: mailto:help@uncited.example", "uncited"),
     ("Version 2 ships: javascript:alert(1)", "uncited"),
+    ("Version 2 ships. See example.com/releases for details.", "uncited"),
+    ("Version 2 ships, says Example.co.uk today.", "uncited"),
+    ("Version 2 ships, e.g. on 1 March at 10.30, about 2.5 times faster.", "met"),
 ]
 
 

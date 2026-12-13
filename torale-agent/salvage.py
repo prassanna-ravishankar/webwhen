@@ -32,18 +32,20 @@ Outcome = Literal["met", "not_met", "uncited"]
 
 # scheme://authority, then an optional path, query or fragment, in RFC 3986
 # characters only. Anything parsers might read differently (backslashes,
-# whitespace, control or non-ASCII characters) makes the URL invalid.
+# whitespace, control or non-ASCII characters, and "%" in the host, which only
+# appears in case-sensitive IPv6 zone ids or encoded hosts) makes the URL invalid.
 _WEB_URL = re.compile(
-    r"(https?)://([A-Za-z0-9\-._~%:\[\]]+)([/?#][A-Za-z0-9\-._~%:/?#\[\]@!$&'()*+,;=]*)?",
+    r"(https?)://([A-Za-z0-9\-._~:\[\]]+)([/?#][A-Za-z0-9\-._~%:/?#\[\]@!$&'()*+,;=]*)?",
     re.I,
 )
 # A salvaged notification must be plain prose. These characters and patterns
 # are what Markdown (links, reference definitions, autolinks, HTML, entities)
-# and email clients (bare URLs, www., addresses) turn into links, so text free
+# and email clients (bare URLs, www., addresses, bare domains) turn into links, so text free
 # of them cannot carry a link whose destination this module did not check.
 _NOT_PROSE = re.compile(
     r"[\[\]<>\\&@`]"  # markdown links and definitions, autolinks, HTML, entities, emails
     r"|www\."  # bare www links
+    r"|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"  # bare domains: data detectors link them
     r"|[A-Za-z][A-Za-z0-9+.\-]*:(?!\s|$)",  # any scheme, e.g. https:, mailto:, javascript:
     re.I,
 )
