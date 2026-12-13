@@ -97,7 +97,7 @@ async def check() -> None:
             await op.secrets.resolve(ref)
             print(f"ok       {name}")
         except Exception:  # noqa: BLE001 - the SDK raises a plain Exception for a missing item or field
-            print(f"MISSING  {name}  ({ref})")
+            print(f"MISSING  {name}")
             missing.append(name)
     if missing:
         sys.exit(f"{len(missing)} required reference(s) missing")
