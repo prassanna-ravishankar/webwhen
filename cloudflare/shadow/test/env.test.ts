@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import deploy from "../deploy.py?raw";
+import entrypoint from "../shadow-entrypoint.sh?raw";
 import { agentEnv, apiEnv, type Secrets } from "../src/env";
 
 const secrets: Secrets = {
@@ -36,6 +37,14 @@ describe("container environment", () => {
   it("runs both containers in shadow mode", () => {
     expect(apiEnv(secrets).WEBWHEN_SHADOW).toBe("true");
     expect(agentEnv(secrets).WEBWHEN_SHADOW).toBe("true");
+  });
+
+  it("refuses to start either container outside shadow mode, before anything else runs", () => {
+    const guard = entrypoint.indexOf('[ "${WEBWHEN_SHADOW:-}" = "true" ] || {');
+    expect(guard).toBeGreaterThan(0);
+    for (const later of ["cloud-sql-proxy", 'exec "$@"', "certifi"]) {
+      expect(entrypoint.indexOf(later)).toBeGreaterThan(guard);
+    }
   });
 
   it("uses every secret deploy.py pushes, and no other", () => {

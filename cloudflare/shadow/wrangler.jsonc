@@ -4,6 +4,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "webwhen-shadow",
+  "account_id": "44de3741e899093fa63d8486dd17bf6d", // not a secret; the deploy token is
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01", // >= 2026-04-02 for interceptHttps
   "workers_dev": false,

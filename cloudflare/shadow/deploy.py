@@ -38,7 +38,6 @@ REPO = HERE.parent.parent
 VAULT = "Hermes"
 CLOUDFLARE = {
     "CLOUDFLARE_API_TOKEN": f"op://{VAULT}/cloudflare-tf webwhen-shadow-deploy/password",
-    "CLOUDFLARE_ACCOUNT_ID": f"op://{VAULT}/cloudflare webwhen-shadow/account_id",
 }
 # Worker secret name -> 1Password reference. Items marked "pending" are not minted yet
 # (see plan section 8); `check` reports them.

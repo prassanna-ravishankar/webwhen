@@ -1,7 +1,11 @@
 #!/bin/sh
-# Shadow container entrypoint: trust Cloudflare's HTTPS interception CA, start the
+# Shadow container entrypoint: refuse to start outside shadow mode, trust Cloudflare's HTTPS interception CA, start the
 # Cloud SQL Auth Proxy when CLOUDSQL_INSTANCE is set, then exec the service.
 set -eu
+
+# Fail closed: shadow mode is what keeps the backend from contacting users, and the API
+# container can open non-HTTP sockets that the egress policy never sees.
+[ "${WEBWHEN_SHADOW:-}" = "true" ] || { echo "shadow: WEBWHEN_SHADOW must be true" >&2; exit 1; }
 
 # Python clients use certifi, not the system store, so build one bundle with both.
 CF_CA=/etc/cloudflare/certs/cloudflare-containers-ca.crt
