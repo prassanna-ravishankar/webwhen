@@ -24,6 +24,7 @@ from webwhen.scheduler.agent import (
     call_agent,
     call_research_agent,
 )
+from webwhen.scheduler.errors import AgentBudgetExceeded
 from webwhen.scheduler.models import MonitoringResponse
 
 VALID_RESPONSE = {
@@ -183,6 +184,23 @@ class TestErrorHandling:
         )
         with pytest.raises(RuntimeError, match=f"HTTP error {status_code}"):
             _handle_failed_task(task)
+
+    @pytest.mark.parametrize(
+        ("error_type", "budget"), [("UsageLimitExceeded", True), ("RuntimeError", False)]
+    )
+    def test_budget_failure_is_identified_by_its_error_type(self, error_type, budget):
+        task = make_a2a_task(status_state=TaskState.TASK_STATE_FAILED)
+        task.status.message.CopyFrom(
+            new_text_message(
+                json.dumps(
+                    {"error_type": error_type, "message": "Exceeded the total_tokens_limit"}
+                ),
+                task_id=task.id,
+            )
+        )
+        with pytest.raises(RuntimeError) as raised:
+            _handle_failed_task(task)
+        assert isinstance(raised.value, AgentBudgetExceeded) is budget
 
 
 class TestCallAgent:

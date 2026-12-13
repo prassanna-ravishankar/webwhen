@@ -21,6 +21,7 @@ from models import (
     SYSTEM_MEMORY_APP_ID,
     ActivityStep,
     Clients,
+    Evidence,
     FetchResult,
     MonitoringDeps,
     ParallelSearchResult,
@@ -298,6 +299,26 @@ async def _fetch_and_extract(url: str) -> FetchResult:
     )
 
 
+def _record(
+    ctx: RunContext[MonitoringDeps],
+    tool: str,
+    url: str,
+    heading: str | None,
+    body: str | None,
+    *metadata: str,
+) -> None:
+    """Keep a web result the tool returned, for the budget salvage.
+
+    A result with no body is not evidence of anything and is not kept; metadata
+    such as dates is attached only to a result that has a body.
+    """
+    if not url or not body or not body.strip():
+        return
+    lines = [heading or "", *metadata, body.strip()]
+    text = "\n".join(line for line in lines if line).strip()
+    ctx.deps.evidence.append(Evidence(tool=tool, url=url, text=text))
+
+
 def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
     """Attach monitoring tools (search_memories, add_memory, perplexity_search, parallel_search, fetch_url) to an agent."""
 
@@ -366,7 +387,7 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
             response = await clients.perplexity.search.create(query=query)
         except perplexity.APIError as e:
             return _provider_error("Perplexity search", e)
-        return [
+        results = [
             PerplexitySearchResult(
                 title=r.title,
                 url=r.url,
@@ -376,6 +397,17 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
             )
             for r in response.results
         ]
+        for r in results:
+            _record(
+                ctx,
+                "perplexity_search",
+                r.url,
+                r.title,
+                r.snippet,
+                *([f"Published: {r.date}"] if r.date else []),
+                *([f"Updated: {r.last_updated}"] if r.last_updated else []),
+            )
+        return results
 
     @agent.tool(include_return_schema=True)
     async def parallel_search(
@@ -394,7 +426,7 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
             )
         except parallel.APIError as e:
             return _provider_error("Parallel search", e)
-        return [
+        results = [
             ParallelSearchResult(
                 title=r.title or r.url,
                 url=r.url,
@@ -404,6 +436,9 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
             )
             for r in (result.results or [])
         ]
+        for r in results:
+            _record(ctx, "parallel_search", r.url, r.title, "\n".join(r.excerpts))
+        return results
 
     @agent.tool(include_return_schema=True)
     async def twitter_search(
@@ -423,7 +458,7 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
             return _provider_error("Twitter search", e)
         except json.JSONDecodeError:
             return ToolError(error="Failed to decode response from Twitter API")
-        return [
+        results = [
             TwitterSearchResult(
                 text=t.get("text", ""),
                 author=t.get("author", {}).get("userName", ""),
@@ -434,14 +469,20 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
             )
             for t in tweets[:TWITTER_SEARCH_MAX_RESULTS]
         ]
+        for r in results:
+            _record(ctx, "twitter_search", r.url, f"@{r.author} {r.created_at}", r.text)
+        return results
 
-    @agent.tool_plain(include_return_schema=True)
-    async def fetch_url(url: str) -> FetchResult:
+    @agent.tool(include_return_schema=True)
+    async def fetch_url(ctx: RunContext[MonitoringDeps], url: str) -> FetchResult:
         """Fetch a URL directly and extract its content as markdown. Uses a headless browser, so JS-rendered pages work. Useful when search snippets are stale or you need to check the source."""
         try:
-            return await _fetch_and_extract(url)
+            result = await _fetch_and_extract(url)
         except Exception as e:
             return FetchResult(url=url, error=str(e))
+        if result.content and not result.error:
+            _record(ctx, "fetch_url", result.url, None, result.content)
+        return result
 
 
 def extract_activity(messages: list) -> list[ActivityStep]:
