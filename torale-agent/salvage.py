@@ -37,9 +37,16 @@ _WEB_URL = re.compile(
     r"(https?)://([A-Za-z0-9\-._~%:\[\]]+)([/?#][A-Za-z0-9\-._~%:/?#\[\]@!$&'()*+,;=]*)?",
     re.I,
 )
-# Anything in the notification text that could render as, or encode, a link.
-# Notifications are plain prose (see prompts.py); citations go in `sources`.
-_LINK_LIKE = re.compile(r"//|:/|\]\(|<|&#|&[a-z]+;|www\.|%2f|%3a", re.I)
+# A salvaged notification must be plain prose. These characters and patterns
+# are what Markdown (links, reference definitions, autolinks, HTML, entities)
+# and email clients (bare URLs, www., addresses) turn into links, so text free
+# of them cannot carry a link whose destination this module did not check.
+_NOT_PROSE = re.compile(
+    r"[\[\]<>\\&@`]"  # markdown links and definitions, autolinks, HTML, entities, emails
+    r"|www\."  # bare www links
+    r"|[A-Za-z][A-Za-z0-9+.\-]*:(?!\s|$)",  # any scheme, e.g. https:, mailto:, javascript:
+    re.I,
+)
 
 
 def _canonical(url: str) -> str | None:
@@ -102,7 +109,7 @@ def check_salvaged(
     if (
         cited
         and len(kept) == len(cited)
-        and not _LINK_LIKE.search(response.notification)
+        and not _NOT_PROSE.search(response.notification)
     ):
         return response.model_copy(update={"sources": kept}), "met"
     return (

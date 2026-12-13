@@ -9,6 +9,7 @@ import logging
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import markdown
 import pytest
 from a2a.helpers import get_data_parts, get_message_text
 from a2a.types import TaskArtifactUpdateEvent, TaskState
@@ -286,27 +287,58 @@ def test_backslash_url_cannot_cite_a_differently_cased_result():
     assert check_salvaged(response, {"https://example.org\\Release"})[1] == "uncited"
 
 
-@pytest.mark.parametrize(
-    ("notification", "outcome"),
-    [
-        ("Version 2 ships on 1 March, per the release notes.", "met"),
-        (f"Version 2 ships on 1 March. Source: {FOUND}.", "uncited"),
-        (f"Version 2 ships ([notes]({FOUND})).", "uncited"),
-        (f"Version 2 ships ([notes]({FOUND}_)).", "uncited"),
-        (f"Version 2 ships ([notes]({FOUND}(draft))).", "uncited"),
-        ("Version 2 ships ([notes](//uncited.example/claim)).", "uncited"),
-        ("Version 2 ships ([notes](https&#58;//uncited.example/claim)).", "uncited"),
-        ('Version 2 ships <a href="https://uncited.example">notes</a>.', "uncited"),
-        ("Version 2 ships, see www.uncited.example for more.", "uncited"),
-        ("Version 2 ships: https://uncited.example/claim", "uncited"),
-    ],
-)
+PROSE_CASES = [
+    ("Version 2 ships on 1 March, per the release notes.", "met"),
+    ("Update: version 2 ships at 10:30 (UTC) on 1 March, 40% sooner.", "met"),
+    ("Version 2 ships.\n\n- Date: 1 March\n- Price: $20", "met"),
+    (f"Version 2 ships on 1 March. Source: {FOUND}.", "uncited"),
+    (f"Version 2 ships ([notes]({FOUND})).", "uncited"),
+    (f"Version 2 ships ([notes]({FOUND}_)).", "uncited"),
+    (f"Version 2 ships ([notes]({FOUND}(draft))).", "uncited"),
+    ("Version 2 ships ([notes](//uncited.example/claim)).", "uncited"),
+    ("Version 2 ships ([notes](https&#58;//uncited.example/claim)).", "uncited"),
+    (
+        "Version 2 ships, see [notes][ref].\n\n[ref]: mailto:help@uncited.example",
+        "uncited",
+    ),
+    (
+        "Version 2 ships, see [notes][ref].\n\n[ref]: https:\\\\uncited.example",
+        "uncited",
+    ),
+    ("Version 2 ships, see [notes].\n\n[notes]: //uncited.example", "uncited"),
+    ("Version 2 ships ![x](https://uncited.example/p.png)", "uncited"),
+    ("Version 2 ships <https://uncited.example/claim>", "uncited"),
+    ("Version 2 ships <help@uncited.example>", "uncited"),
+    ('Version 2 ships <a href="https://uncited.example">notes</a>.', "uncited"),
+    ("Version 2 ships, write to help@uncited.example.", "uncited"),
+    ("Version 2 ships, see www.uncited.example for more.", "uncited"),
+    ("Version 2 ships: https://uncited.example/claim", "uncited"),
+    ("Version 2 ships: mailto:help@uncited.example", "uncited"),
+    ("Version 2 ships: javascript:alert(1)", "uncited"),
+]
+
+
+@pytest.mark.parametrize(("notification", "outcome"), PROSE_CASES)
 def test_a_salvaged_notification_must_be_plain_prose(notification, outcome):
     """Citations travel only in the validated sources field, never in the text."""
     response = MonitoringResponse.model_validate(
         met([FOUND]) | {"notification": notification}
     )
     assert check_salvaged(response, {FOUND})[1] == outcome
+
+
+@pytest.mark.parametrize(("notification", "_outcome"), PROSE_CASES)
+def test_an_accepted_notification_renders_without_links(notification, _outcome):
+    """Accepted text, run through the email formatter's Markdown call, has no link."""
+    response = MonitoringResponse.model_validate(
+        met([FOUND]) | {"notification": notification}
+    )
+    if check_salvaged(response, {FOUND})[1] != "met":
+        return
+    html = markdown.markdown(
+        notification, extensions=["nl2br", "fenced_code", "tables"]
+    )
+    assert "<a" not in html and "href" not in html and "<img" not in html
 
 
 def test_a_result_is_citable_only_when_it_fits_whole():
