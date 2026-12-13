@@ -289,13 +289,20 @@ def test_backslash_url_cannot_cite_a_differently_cased_result():
 @pytest.mark.parametrize(
     ("notification", "outcome"),
     [
-        (f"Version 2 ships on 1 March. Source: {FOUND}.", "met"),
-        (f"Version 2 ships on 1 March ([notes]({FOUND})).", "met"),
-        ("Version 2 ships. Source: https://uncited.example/claim", "uncited"),
-        ("Version 2 ships. See https://example.org\\Launch-Notes", "uncited"),
+        ("Version 2 ships on 1 March, per the release notes.", "met"),
+        (f"Version 2 ships on 1 March. Source: {FOUND}.", "uncited"),
+        (f"Version 2 ships ([notes]({FOUND})).", "uncited"),
+        (f"Version 2 ships ([notes]({FOUND}_)).", "uncited"),
+        (f"Version 2 ships ([notes]({FOUND}(draft))).", "uncited"),
+        ("Version 2 ships ([notes](//uncited.example/claim)).", "uncited"),
+        ("Version 2 ships ([notes](https&#58;//uncited.example/claim)).", "uncited"),
+        ('Version 2 ships <a href="https://uncited.example">notes</a>.', "uncited"),
+        ("Version 2 ships, see www.uncited.example for more.", "uncited"),
+        ("Version 2 ships: https://uncited.example/claim", "uncited"),
     ],
 )
-def test_links_in_the_notification_must_be_citable(notification, outcome):
+def test_a_salvaged_notification_must_be_plain_prose(notification, outcome):
+    """Citations travel only in the validated sources field, never in the text."""
     response = MonitoringResponse.model_validate(
         met([FOUND]) | {"notification": notification}
     )

@@ -37,9 +37,9 @@ _WEB_URL = re.compile(
     r"(https?)://([A-Za-z0-9\-._~%:\[\]]+)([/?#][A-Za-z0-9\-._~%:/?#\[\]@!$&'()*+,;=]*)?",
     re.I,
 )
-# Links written into the notification text, ended by whitespace or brackets.
-_LINK = re.compile(r"https?://[^\s<>()\[\]{}\"'`]+", re.I)
-_LINK_TRAILING = ".,;:!?*_"
+# Anything in the notification text that could render as, or encode, a link.
+# Notifications are plain prose (see prompts.py); citations go in `sources`.
+_LINK_LIKE = re.compile(r"//|:/|\]\(|<|&#|&[a-z]+;|www\.|%2f|%3a", re.I)
 
 
 def _canonical(url: str) -> str | None:
@@ -86,26 +86,23 @@ def evidence_digest(
     return "\n\n".join(blocks), citable
 
 
-def _links(text: str) -> list[str]:
-    return [link.rstrip(_LINK_TRAILING) for link in _LINK.findall(text)]
-
-
 def check_salvaged(
     response: MonitoringResponse, citable: set[str]
 ) -> tuple[MonitoringResponse, Outcome]:
     """Keep only citable sources; accept "met" only when every cited source was citable.
 
-    Links written into the notification count as citations too.
+    A salvaged notification must be plain prose: one that could carry a link
+    (markdown, HTML, entities, protocol-relative or bare URLs) is not accepted,
+    because its destination would not have passed this check.
     """
     cited = [_canonical(s) for s in response.sources]
     kept = [s for s in cited if s is not None and s in citable]
     if response.notification is None:
         return response.model_copy(update={"sources": kept}), "not_met"
-    linked = [_canonical(link) for link in _links(response.notification)]
     if (
         cited
         and len(kept) == len(cited)
-        and all(link is not None and link in citable for link in linked)
+        and not _LINK_LIKE.search(response.notification)
     ):
         return response.model_copy(update={"sources": kept}), "met"
     return (
