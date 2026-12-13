@@ -20,22 +20,29 @@ export const DENIED_HOSTS = [
   "*.composio.dev",
   "*.clerk.com",
   "*.clerk.accounts.dev",
+  "*.pydantic.dev", // Logfire: the shadow must not write into production traces
+  // Services that act on a plain GET, which the agent may otherwise send anywhere.
+  "api.telegram.org",
+  "ntfy.sh",
+  "maker.ifttt.com",
+  "hooks.zapier.com",
+  "*.make.com",
 ];
 
 /** Cloud SQL Auth Proxy control plane: the API's only outside HTTPS. */
 const API_HOSTS = new Set(["sqladmin.googleapis.com", "oauth2.googleapis.com"]);
 
-/** Model and search APIs the agent may POST to. */
-const AGENT_POST_HOSTS = new Set([
-  "generativelanguage.googleapis.com",
-  "api.perplexity.ai",
-  "api.parallel.ai",
-  "api.twitterapi.io",
-]);
-
-const MEM0_HOST = "api.mem0.ai";
-/** mem0 reads only: search. Adds, updates and deletes would change production memory. */
-const MEM0_READ_POSTS = new Set(["/v3/memories/search/"]);
+/**
+ * The only POSTs the agent may send: model calls and read-only searches, by exact
+ * path, as the pinned SDKs send them. Anything else on these hosts (Parallel task
+ * runs with webhooks, mem0 adds, updates and deletes) is refused.
+ */
+const AGENT_POSTS: ReadonlyArray<readonly [string, RegExp]> = [
+  ["generativelanguage.googleapis.com", /^\/v1(beta)?\/models\/[^/]+:(generateContent|streamGenerateContent)$/],
+  ["api.perplexity.ai", /^\/search$/],
+  ["api.parallel.ai", /^\/v1beta\/search$/],
+  ["api.mem0.ai", /^\/v3\/memories\/search\/$/],
+];
 
 const READ_METHODS = new Set(["GET", "HEAD"]);
 
@@ -49,7 +56,8 @@ function matchesGlob(host: string, pattern: string): boolean {
 
 export function decide(source: Source, method: string, rawUrl: string): Decision {
   const url = new URL(rawUrl);
-  const host = url.hostname.toLowerCase();
+  // "example.com." is the same host as "example.com"; match on one spelling.
+  const host = url.hostname.toLowerCase().replace(/\.+$/, "");
   const verb = method.toUpperCase();
 
   if (DENIED_HOSTS.some((pattern) => matchesGlob(host, pattern))) {
@@ -63,13 +71,12 @@ export function decide(source: Source, method: string, rawUrl: string): Decision
     return { action: "deny", reason: "api allowlist" };
   }
 
-  if (host === MEM0_HOST) {
-    if (READ_METHODS.has(verb)) return { action: "forward" };
-    if (verb === "POST" && MEM0_READ_POSTS.has(url.pathname)) return { action: "forward" };
-    return { action: "deny", reason: "mem0 write" };
-  }
   if (READ_METHODS.has(verb)) return { action: "forward" }; // browsing and page fetches
-  if (verb === "POST" && AGENT_POST_HOSTS.has(host) && url.protocol === "https:") {
+  if (
+    verb === "POST" &&
+    url.protocol === "https:" &&
+    AGENT_POSTS.some(([h, path]) => h === host && path.test(url.pathname))
+  ) {
     return { action: "forward" };
   }
   return { action: "deny", reason: "agent allowlist" };

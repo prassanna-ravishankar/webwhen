@@ -1,21 +1,13 @@
 import { Container, ContainerProxy, getContainer } from "@cloudflare/containers";
 
+import { agentEnv, apiEnv, type Secrets } from "./env";
 import { AGENT_HOST, DENIED_HOSTS, decide, type Source } from "./policy";
 
 export { ContainerProxy };
 
-interface Env {
+interface Env extends Secrets {
   SHADOW_API: DurableObjectNamespace<ShadowApi>;
   SHADOW_AGENT: DurableObjectNamespace<ShadowAgent>;
-  // Secrets (wrangler secret put, from 1Password via deploy.py)
-  DATABASE_URL: string;
-  GCP_SA_KEY: string;
-  GEMINI_API_KEY: string;
-  GEMINI_FALLBACK_API_KEY: string;
-  PERPLEXITY_API_KEY: string;
-  PARALLEL_API_KEY: string;
-  TWITTERIO_API_KEY: string;
-  MEM0_API_KEY: string;
 }
 
 const API_INSTANCE = "api";
@@ -26,7 +18,8 @@ async function egress(source: Source, request: Request, env: Env): Promise<Respo
   if (decision.action === "agent") {
     return getContainer(env.SHADOW_AGENT, AGENT_INSTANCE).fetch(request);
   }
-  if (decision.action === "forward") return fetch(request);
+  // Hand redirects back to the container, so its next request passes decide() too.
+  if (decision.action === "forward") return fetch(request, { redirect: "manual" });
   const { hostname, pathname } = new URL(request.url);
   console.error(
     `SHADOW_EGRESS_BLOCKED source=${source} method=${request.method} host=${hostname} ` +
@@ -39,7 +32,10 @@ async function egress(source: Source, request: Request, env: Env): Promise<Respo
 export class ShadowApi extends Container<Env> {
   defaultPort = 8000;
   sleepAfter = "15m"; // the cron pings every minute, so this only matters if the cron stops
-  // Raw TCP to Cloud SQL (proxy, port 3307) needs internet; HTTP(S) still goes through egress().
+  // Raw TCP to Cloud SQL (proxy, port 3307) needs internet. Only ports 80/443 pass through
+  // egress(); any other port leaves unfiltered. What keeps this container from reaching
+  // users is the scrub (gated by verify.sql before deploy) and WEBWHEN_SHADOW in the
+  // backend, not this policy. The agent, which follows model output, has no such opening.
   enableInternet = true;
   interceptHttps = true;
   deniedHosts = DENIED_HOSTS;
@@ -48,20 +44,7 @@ export class ShadowApi extends Container<Env> {
 
   constructor(ctx: DurableObjectState<{}>, env: Env) {
     super(ctx, env);
-    this.envVars = {
-      WEBWHEN_SHADOW: "true",
-      DB_POOL_MAX: "3",
-      DATABASE_URL: env.DATABASE_URL,
-      GCP_SA_KEY: env.GCP_SA_KEY,
-      CLOUDSQL_INSTANCE: "baldmaninc:us-central1:clusterkit-db",
-      AGENT_URL: `http://${AGENT_HOST}`,
-      MEMORY_HYGIENE: "off",
-      MEMORY_CONSOLIDATION: "off",
-      POSTHOG_ENABLED: "false",
-      FRONTEND_URL: "https://webwhen.ai",
-      API_URL: "https://shadow.invalid",
-      MAX_USERS: "100",
-    };
+    this.envVars = apiEnv(env);
   }
 }
 
@@ -77,19 +60,7 @@ export class ShadowAgent extends Container<Env> {
 
   constructor(ctx: DurableObjectState<{}>, env: Env) {
     super(ctx, env);
-    this.envVars = {
-      WEBWHEN_SHADOW: "true",
-      AGENT_URL: `http://${AGENT_HOST}`,
-      GEMINI_API_KEY: env.GEMINI_API_KEY,
-      GEMINI_FALLBACK_API_KEY: env.GEMINI_FALLBACK_API_KEY,
-      PERPLEXITY_API_KEY: env.PERPLEXITY_API_KEY,
-      PARALLEL_API_KEY: env.PARALLEL_API_KEY,
-      TWITTERIO_API_KEY: env.TWITTERIO_API_KEY,
-      MEM0_API_KEY: env.MEM0_API_KEY,
-      MEM0_TELEMETRY: "false",
-      MODEL_THINKING_LEVEL: "minimal",
-      SHARED_MEMORY_RECALL: "true",
-    };
+    this.envVars = agentEnv(env);
   }
 }
 

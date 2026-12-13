@@ -1,6 +1,9 @@
 -- Scrub a restored copy of production into the shadow database. Run against
 -- torale_shadow ONLY, as torale_shadow, before any shadow process connects:
 --   psql "$SHADOW_URL" -v ON_ERROR_STOP=1 -v sample_pct=100 -f sql/scrub.sql
+-- The restore must also run as torale_shadow (pg_restore --no-owner --role=torale_shadow),
+-- so it owns every table; otherwise this script fails on the first UPDATE.
+-- verify.sql must then pass before the shadow is deployed (deploy.py deploy runs it).
 -- Every user-reachable target becomes an RFC 6761 .invalid address; anything that
 -- would replay (scheduler jobs, pending webhooks) or carries PII the shadow does not
 -- need is removed. sample_pct < 100 pauses a deterministic subset of watches.
@@ -20,39 +23,56 @@ BEGIN
   END IF;
 END $$;
 
--- Users: no real address, webhook target or secret survives.
+-- Users: no real address, name, identity, webhook target or secret survives.
 UPDATE users SET
   email = 'shadow+' || id || '@webwhen.invalid',
+  clerk_user_id = 'shadow_' || id,
+  first_name = NULL,
+  username = NULL,
   verified_notification_emails = ARRAY[]::text[],
   webhook_url = CASE WHEN webhook_url IS NULL THEN NULL
                      ELSE 'https://webhook-sink.invalid/user/' || id END,
   webhook_secret = CASE WHEN webhook_secret IS NULL THEN NULL
                         ELSE md5(random()::text || id::text) END;
 
--- Watches: same for task-level targets, including inside the notifications JSONB
--- (custom webhook headers can hold a receiver's credentials).
+-- Watches: same for task-level targets. Notification entries are rebuilt, not
+-- merged into, so nothing from the original entry survives (custom headers can hold
+-- a receiver's credentials). Only well-formed email and webhook entries are kept,
+-- whatever the case of their type; anything else in the column is dropped.
+-- context is echoed into webhook payloads and is not needed to run a watch.
 UPDATE tasks SET
   notification_email = NULL,
+  context = NULL,
   webhook_url = CASE WHEN webhook_url IS NULL THEN NULL
                      ELSE 'https://webhook-sink.invalid/task/' || id END,
   webhook_secret = CASE WHEN webhook_secret IS NULL THEN NULL
                         ELSE md5(random()::text || id::text) END,
-  notifications = COALESCE((
+  notifications = CASE WHEN jsonb_typeof(notifications) = 'array' THEN COALESCE((
     SELECT jsonb_agg(
-      CASE n->>'type'
-        WHEN 'webhook' THEN n || jsonb_build_object(
-          'url', 'https://webhook-sink.invalid/task/' || tasks.id, 'headers', '{}'::jsonb)
-        WHEN 'email' THEN n || jsonb_build_object(
-          'address', 'shadow+' || tasks.user_id || '@webwhen.invalid')
-        ELSE n
+      CASE lower(n->>'type')
+        WHEN 'webhook' THEN jsonb_build_object(
+          'type', 'webhook', 'url', 'https://webhook-sink.invalid/task/' || tasks.id,
+          'method', 'POST')
+        WHEN 'email' THEN jsonb_build_object(
+          'type', 'email', 'address', 'shadow+' || tasks.user_id || '@webwhen.invalid')
       END)
     FROM jsonb_array_elements(tasks.notifications) AS n
-  ), '[]'::jsonb)
-WHERE notifications IS NOT NULL AND jsonb_typeof(notifications) = 'array';
+    WHERE jsonb_typeof(n) = 'object' AND lower(n->>'type') IN ('webhook', 'email')
+  ), '[]'::jsonb) ELSE '[]'::jsonb END
+WHERE notifications IS NOT NULL OR context IS NOT NULL OR notification_email IS NOT NULL
+   OR webhook_url IS NOT NULL OR webhook_secret IS NOT NULL;
 
 -- Anything that would replay or that holds PII the shadow does not use.
-TRUNCATE apscheduler_jobs, webhook_deliveries, email_verifications,
-         notification_sends, waitlist, api_keys, memory_hygiene_runs;
+-- apscheduler_jobs is created by the scheduler at runtime, so it may be absent.
+DO $$
+BEGIN
+  IF to_regclass('public.apscheduler_jobs') IS NOT NULL THEN
+    TRUNCATE apscheduler_jobs;
+  END IF;
+END $$;
+-- user_connectors holds Composio connected-account ids.
+TRUNCATE webhook_deliveries, email_verifications, notification_sends, waitlist,
+         api_keys, memory_hygiene_runs, user_connectors;
 
 -- Optional sample: pause watches outside a stable hash bucket of their id.
 UPDATE tasks SET state = 'paused'
