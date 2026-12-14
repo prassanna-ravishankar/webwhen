@@ -137,6 +137,7 @@ async def salvage(
     evidence: Sequence[Evidence],
     *,
     task_id: str,
+    searches: int = 0,
 ) -> MonitoringResponse:
     """Run the no-tool salvage request and apply the citation check."""
     digest, citable = evidence_digest(evidence)
@@ -146,10 +147,11 @@ async def salvage(
     )
     response, outcome = check_salvaged(result.output, citable)
     logger.warning(
-        "%s outcome=%s task_id=%s results=%d citable=%d",
+        "%s outcome=%s task_id=%s searches=%d results=%d citable=%d",
         SALVAGE_MARKER,
         outcome,
         task_id,
+        searches,
         len(evidence),
         len(citable),
         extra={"salvage_outcome": outcome, "monitoring_task_id": task_id},

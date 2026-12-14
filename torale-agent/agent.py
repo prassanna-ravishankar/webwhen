@@ -11,6 +11,7 @@ from typing import Literal, cast
 
 import logfire
 from pydantic_ai import Agent, ModelRetry, NativeOutput, RunContext, ToolOutput
+from pydantic_ai.capabilities import ProcessHistory
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import ModelMessage, ModelResponse
 from pydantic_ai.models import Model, ModelRequestParameters
@@ -23,6 +24,7 @@ from pydantic_ai.providers.google import GoogleProvider
 from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.settings import ModelSettings, ThinkingLevel
 
+from budget import search_budget_note, trim_seen_results
 from hygiene import ConsolidationError, check_summaries
 from models import (
     DEFAULT_MODEL,
@@ -228,7 +230,9 @@ def create_monitoring_agent(
         model,
         deps_type=MonitoringDeps,
         output_type=output_type,
-        instructions=instructions,
+        instructions=[instructions, search_budget_note],
+        # Results the model has read are shortened in later requests (budget.py).
+        capabilities=[ProcessHistory(trim_seen_results)],
         retries=3,
         model_settings=model_settings,
         # Resolve provider credentials at run time, not module import. This

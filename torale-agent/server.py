@@ -68,7 +68,12 @@ from models import (
     shadow_mode,
 )
 from prompts import consolidation_prompt
-from runtime import MONITORING_USAGE_LIMITS, RESEARCH_USAGE_LIMITS, record_run_usage
+from runtime import (
+    MONITORING_USAGE_LIMITS,
+    RESEARCH_USAGE_LIMITS,
+    SEARCH_BUDGET,
+    record_run_usage,
+)
 from salvage import SALVAGE_MARKER, salvage
 from tools import extract_activity
 
@@ -203,10 +208,14 @@ class ToraleAgentExecutor(AgentExecutor):
                     user_input,
                     deps.evidence,
                     task_id=monitoring_task_id,
+                    searches=deps.searches,
                 )
         except Exception as e:
             logger.exception(
-                "%s outcome=failed task_id=%s", SALVAGE_MARKER, monitoring_task_id
+                "%s outcome=failed task_id=%s searches=%d",
+                SALVAGE_MARKER,
+                monitoring_task_id,
+                deps.searches,
             )
             raise limit from e
 
@@ -306,7 +315,10 @@ class ToraleAgentExecutor(AgentExecutor):
             return
 
         deps = MonitoringDeps(
-            user_id=user_id, task_id=monitoring_task_id, clients=self.clients
+            user_id=user_id,
+            task_id=monitoring_task_id,
+            clients=self.clients,
+            search_budget=SEARCH_BUDGET,
         )
 
         mcp_toolsets = _build_mcp_toolsets(metadata.get("mcp_servers"))
@@ -345,6 +357,7 @@ class ToraleAgentExecutor(AgentExecutor):
                 record_run_usage(
                     result,
                     operation="a2a",
+                    searches=deps.searches,
                     task_id=monitoring_task_id,
                     user_id=user_id,
                 )
@@ -387,6 +400,7 @@ class ToraleAgentExecutor(AgentExecutor):
                     "monitoring_task_id": monitoring_task_id,
                     "model_name": e.model_name,
                     "status_code": e.status_code,
+                    "searches": deps.searches,
                 },
             )
             await self._emit_failure(
@@ -412,6 +426,7 @@ class ToraleAgentExecutor(AgentExecutor):
                     "user_id": user_id,
                     "monitoring_task_id": monitoring_task_id,
                     "error_type": type(e).__name__,
+                    "searches": deps.searches,
                 },
             )
             await self._emit_failure(
