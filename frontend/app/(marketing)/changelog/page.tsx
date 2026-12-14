@@ -22,7 +22,7 @@ const CATEGORY_LABELS: Record<ChangelogEntry['category'], string> = {
 }
 
 export const metadata: Metadata = {
-  title: 'Changelog — webwhen',
+  title: { absolute: 'Changelog — webwhen' },
   description: 'What webwhen has been up to. Built in the open.',
   alternates: {
     canonical: '/changelog',

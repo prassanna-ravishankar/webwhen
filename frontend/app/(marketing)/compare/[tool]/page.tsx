@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const competitor = COMPETITORS[tool]
   if (!competitor) return { title: 'Not found', robots: { index: false } }
   return {
-    title: competitor.seoTitle,
+    title: { absolute: competitor.seoTitle },
     description: competitor.seoDescription,
     alternates: { canonical: `/compare/${competitor.slug}` },
     openGraph: openGraph({

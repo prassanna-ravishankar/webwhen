@@ -7,7 +7,7 @@ import marketingStyles from '@/components/marketing/marketing.module.css'
 import { openGraph } from '../../../lib/seo/openGraph'
 
 export const metadata: Metadata = {
-  title: 'Terms — webwhen',
+  title: { absolute: 'Terms — webwhen' },
   description:
     'Terms of service for webwhen, the agent that waits for the web.',
   alternates: { canonical: '/terms' },
