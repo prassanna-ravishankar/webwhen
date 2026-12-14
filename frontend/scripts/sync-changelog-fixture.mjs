@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Stage backend/static/changelog.json into frontend/.changelog-fixture.json
-// before `next build`. Required so the SSG fallback in
-// app/(marketing)/changelog/page.tsx can read the source-of-truth
-// changelog when the API isn't reachable at build time.
+// before `next build`. Required so fetchChangelog in lib/api/changelog.ts
+// can read the source-of-truth changelog when the API isn't reachable at
+// build time (it reads the fixture only during the build).
 //
 // Three execution contexts:
 //   1. Local dev (`npm run build` from a checkout): `../backend/static/
@@ -14,7 +14,7 @@
 //      source is unreachable (../backend/ is outside the build context).
 //      We detect that and no-op.
 //   3. PR CI (frontend-pr.yml): no fixture staged (parity build only,
-//      doesn't push). The fallback gracefully returns [] in that case.
+//      doesn't push). The build-time fallback returns [] in that case.
 //
 // Previously lived as this same script under the Vite build; deleted in
 // commit a4b3998 on the (incorrect) assumption ISR-fetch made it
