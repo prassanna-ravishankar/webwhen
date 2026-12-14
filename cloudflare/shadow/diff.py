@@ -10,7 +10,8 @@ Two steps, so no credentials leave either side:
     python diff.py report shadow.json prod.json [--egress-log tail.txt] > note.md
 
 The comparison covers watches active in both databases whose query, condition and
-connectors are the same in both.
+connectors are the same in both and whose state production has not changed since the
+snapshot. Watches with connectors are left out (the shadow has no connected accounts).
 """
 
 import argparse
@@ -25,8 +26,9 @@ from datetime import datetime
 # what the scheduler set after the watch's previous run: that run's next_run,
 # or 24h after it finished when next_run was missing or already past
 # (scheduler/job.py _resolve_next_run); a run that failed for good is also
-# followed 24h after it finished. Reaped and cancelled runs are followed by a
-# resync, not a stored time, so the run after one has no due time. The 30-day
+# followed 24h after it finished. A reaped run is followed by a resync and a
+# cancelled one by the manual run that cancelled it, so the run after either
+# has no due time. The 30-day
 # lookback finds the previous run for the first run in the window.
 EXECUTIONS = """
 SELECT e.task_id::text, e.started_at, e.status, e.notification IS NOT NULL AS notified,
@@ -56,11 +58,13 @@ ORDER BY e.started_at
 LATE_SECONDS = 120
 # What decides a run. Every successful run bumps updated_at, so edits are found
 # by comparing this between the two databases instead; the scrub leaves these
-# columns alone, and only the hash leaves the database.
+# columns alone, and only the hash leaves the database. state_changed_at moves
+# only on a state change (pause, resume, complete), never on a run.
 TASKS = """
-SELECT id::text, state,
-       md5(concat_ws(chr(31), search_query, condition_description,
-                     attached_connector_slugs::text)) AS definition
+SELECT id::text, state, state_changed_at,
+       cardinality(attached_connector_slugs) > 0 AS has_connectors,
+       md5(jsonb_build_array(search_query, condition_description,
+                             attached_connector_slugs)::text) AS definition
 FROM tasks
 """
 SENDS = """
@@ -100,7 +104,14 @@ async def collect(since: datetime, until: datetime) -> dict:
             "until": until.isoformat(),
             "shadow_meta": meta,
             "tasks": {
-                r["id"]: {"state": r["state"], "definition": r["definition"]}
+                r["id"]: {
+                    "state": r["state"],
+                    "state_changed_at": r["state_changed_at"].isoformat()
+                    if r["state_changed_at"]
+                    else None,
+                    "has_connectors": r["has_connectors"],
+                    "definition": r["definition"],
+                }
                 for r in await conn.fetch(TASKS)
             },
             "executions": [
@@ -131,14 +142,34 @@ async def collect(since: datetime, until: datetime) -> dict:
         await conn.close()
 
 
-def compared_watches(shadow: dict, prod: dict) -> set[str]:
-    return {
-        task_id
-        for task_id, task in shadow["tasks"].items()
-        if task["state"] == "active"
-        and prod["tasks"].get(task_id, {}).get("state") == "active"
-        and prod["tasks"][task_id]["definition"] == task["definition"]
-    }
+def compared_watches(shadow: dict, prod: dict) -> tuple[set[str], int]:
+    """Watches active in both with the same definition, whose state production
+    has not changed since the snapshot (a resume reschedules the next run).
+    Watches with connectors are left out and counted: the scrub removes the
+    connected accounts, so in the shadow they run without them."""
+    if any(
+        "definition" not in t
+        for t in [*shadow["tasks"].values(), *prod["tasks"].values()]
+    ):
+        sys.exit("a snapshot predates the definition hash; collect both sides again")
+    snapshot = parse_time(shadow["shadow_meta"]["snapshot_at"])
+
+    def unchanged(task_id: str, task: dict) -> bool:
+        p = prod["tasks"].get(task_id)
+        return (
+            task["state"] == "active"
+            and p is not None
+            and p["state"] == "active"
+            and p["definition"] == task["definition"]
+            and (
+                p["state_changed_at"] is None
+                or parse_time(p["state_changed_at"]) <= snapshot
+            )
+        )
+
+    same = {t for t, task in shadow["tasks"].items() if unchanged(t, task)}
+    with_connectors = {t for t in same if prod["tasks"][t]["has_connectors"]}
+    return same - with_connectors, len(with_connectors)
 
 
 def drop_copied_due_times(executions: list[dict], snapshot: datetime) -> list[dict]:
@@ -224,7 +255,7 @@ def report(shadow: dict, prod: dict, egress_log: str | None) -> str:
         sys.exit(
             "the first snapshot must come from torale_shadow (it has no shadow_meta)"
         )
-    watches = compared_watches(shadow, prod)
+    watches, connector_watches = compared_watches(shadow, prod)
     snapshot = parse_time(shadow["shadow_meta"]["snapshot_at"])
     s_runs = drop_copied_due_times(
         [e for e in shadow["executions"] if e["task_id"] in watches], snapshot
@@ -265,7 +296,9 @@ def report(shadow: dict, prod: dict, egress_log: str | None) -> str:
         "",
         (
             f"Compared {len(watches)} watches (active in both, same query, condition and "
-            f"connectors in both; snapshot at {shadow['shadow_meta']['snapshot_at']}; "
+            f"connectors, state unchanged in production since the snapshot at "
+            f"{shadow['shadow_meta']['snapshot_at']}; {connector_watches} with connectors left out, "
+            f"since the shadow has no connected accounts; "
             f"sample {shadow['shadow_meta']['sample_pct']}%). Plan: [[torale-cloudflare-shadow-plan]]."
         ),
         "",
