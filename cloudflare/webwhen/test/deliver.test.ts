@@ -261,6 +261,25 @@ describe("deliver workflow", () => {
     expect(w.hookRequests).toHaveLength(1);
   });
 
+  it("the webhook goes out while the email is still waiting to retry", async () => {
+    // email:send keeps its real 30 s retry delay; nothing else waits. If the
+    // branches ran in sequence, webhook:record-1 would come after that delay
+    // and this test would time out.
+    const r = run();
+    await world().reset({ webhook: HOOK, delivery: r.delivery, novuStatuses: [503] });
+    await using instance = await introspectWorkflowInstance(E.DELIVER, r.p.executionId);
+    await instance.modify(async (m) => {
+      await m.disableSleeps();
+      await m.disableRetryDelays([{ name: "webhook:attempt-1" }, { name: "webhook:record-1" }]);
+    });
+    await startDelivery(E.DELIVER, r.p);
+    await instance.waitForStepResult({ name: "webhook:record-1" });
+    const w = (await world().snapshot()) as unknown as State;
+    expect(w.hookRequests).toHaveLength(1);
+    expect(w.novuRequests).toHaveLength(1); // the email's second try has not happened yet
+    expect(w.emailsSent).toBe(0);
+  }, 10_000);
+
   it("a webhook step that runs out of retries closes the delivery instead of leaving it pending", async () => {
     const r = run({ email: null });
     const { outcome, world: w } = await deliver({ hookStatuses: [500], faults: { "records:webhookConfig-down": 99 } }, r);
