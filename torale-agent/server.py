@@ -68,7 +68,12 @@ from models import (
     shadow_mode,
 )
 from prompts import consolidation_prompt
-from runtime import MONITORING_USAGE_LIMITS, RESEARCH_USAGE_LIMITS, record_run_usage
+from runtime import (
+    MONITORING_USAGE_LIMITS,
+    RESEARCH_USAGE_LIMITS,
+    SEARCH_BUDGET,
+    record_run_usage,
+)
 from salvage import SALVAGE_MARKER, salvage
 from tools import extract_activity
 
@@ -306,7 +311,10 @@ class ToraleAgentExecutor(AgentExecutor):
             return
 
         deps = MonitoringDeps(
-            user_id=user_id, task_id=monitoring_task_id, clients=self.clients
+            user_id=user_id,
+            task_id=monitoring_task_id,
+            clients=self.clients,
+            search_budget=SEARCH_BUDGET,
         )
 
         mcp_toolsets = _build_mcp_toolsets(metadata.get("mcp_servers"))

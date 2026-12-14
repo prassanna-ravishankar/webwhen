@@ -1,0 +1,96 @@
+"""Keep a watch run inside its token budget.
+
+Every model request resends the whole conversation, so each search result is paid
+for again on every later request. Two measures keep that in check:
+
+- trim_seen_results: once the model has read a search or fetch result, later
+  requests carry only its title, URL and the first few hundred characters.
+- search_budget_note: from SEARCH_NUDGE_AT searches on, the agent is told how
+  many remain; the tools refuse searches past the budget (tools._spend_search).
+
+Neither touches MonitoringDeps.evidence, which keeps every full result for the
+budget salvage.
+"""
+
+from dataclasses import replace
+
+from pydantic import BaseModel
+from pydantic_ai import RunContext
+from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
+
+from models import (
+    FetchResult,
+    MonitoringDeps,
+    ParallelSearchResult,
+    PerplexitySearchResult,
+    TwitterSearchResult,
+)
+from runtime import SEARCH_NUDGE_AT, TRIMMED_RESULT_CHARS
+
+TRIMMED_TOOLS = frozenset(
+    {"perplexity_search", "parallel_search", "twitter_search", "fetch_url"}
+)
+
+
+def _cut(text: str | None) -> str | None:
+    if text is None or len(text) <= TRIMMED_RESULT_CHARS:
+        return text
+    return text[:TRIMMED_RESULT_CHARS].rstrip() + "…"
+
+
+def _trim_result(result: object) -> object:
+    if isinstance(result, PerplexitySearchResult):
+        return result.model_copy(update={"snippet": _cut(result.snippet)})
+    if isinstance(result, ParallelSearchResult):
+        text = _cut("\n".join(result.excerpts))
+        return result.model_copy(update={"excerpts": [text] if text else []})
+    if isinstance(result, TwitterSearchResult):
+        return result.model_copy(update={"text": _cut(result.text)})
+    if isinstance(result, FetchResult) and result.content:
+        cut = _cut(result.content)
+        if cut != result.content:
+            return result.model_copy(update={"content": cut, "truncated": True})
+    return result
+
+
+def _trim(content: object) -> object:
+    if isinstance(content, list):
+        return [_trim_result(r) if isinstance(r, BaseModel) else r for r in content]
+    return _trim_result(content)
+
+
+def trim_seen_results(messages: list[ModelMessage]) -> list[ModelMessage]:
+    """Shorten search and fetch results in every request before the latest one.
+
+    The latest request holds the results the model has not read yet; they go in
+    whole. Results it has already read keep their title, URL and opening text, so
+    the model can still refer to them, or fetch a page again in full.
+    """
+    last = max(
+        (i for i, m in enumerate(messages) if isinstance(m, ModelRequest)), default=-1
+    )
+    trimmed: list[ModelMessage] = []
+    for i, message in enumerate(messages):
+        if i < last and isinstance(message, ModelRequest):
+            parts = [
+                replace(part, content=_trim(part.content))
+                if isinstance(part, ToolReturnPart) and part.tool_name in TRIMMED_TOOLS
+                else part
+                for part in message.parts
+            ]
+            message = replace(message, parts=parts)
+        trimmed.append(message)
+    return trimmed
+
+
+def search_budget_note(ctx: RunContext[MonitoringDeps]) -> str:
+    """Tell the agent how many searches remain, once it is near the budget."""
+    budget, used = ctx.deps.search_budget, ctx.deps.searches
+    if budget is None or used < SEARCH_NUDGE_AT:
+        return ""
+    left = max(budget - used, 0)
+    return (
+        f"Searches used: {used} of {budget} ({left} left). Decide from what you have "
+        "unless a specific gap remains; do not repeat a query, and use fetch_url to "
+        "read a page you already found."
+    )

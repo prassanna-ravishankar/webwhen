@@ -319,6 +319,21 @@ def _record(
     ctx.deps.evidence.append(Evidence(tool=tool, url=url, text=text))
 
 
+SEARCH_BUDGET_SPENT = (
+    "Search budget spent: no more searches this run. Decide from the results you "
+    "already have, or use fetch_url on a page you already found."
+)
+
+
+def _spend_search(ctx: RunContext[MonitoringDeps]) -> ToolError | None:
+    """Count one web search, or refuse it once the run's budget is spent."""
+    budget = ctx.deps.search_budget
+    if budget is not None and ctx.deps.searches >= budget:
+        return ToolError(error=SEARCH_BUDGET_SPENT)
+    ctx.deps.searches += 1
+    return None
+
+
 def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
     """Attach monitoring tools (search_memories, add_memory, perplexity_search, parallel_search, fetch_url) to an agent."""
 
@@ -383,6 +398,8 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
         """Search the web using Perplexity for current information. Include the current year in queries for time-sensitive topics."""
         if (clients := _get_clients(ctx)) is None:
             return _NO_CLIENTS_ERROR
+        if (spent := _spend_search(ctx)) is not None:
+            return spent
         try:
             response = await clients.perplexity.search.create(query=query)
         except perplexity.APIError as e:
@@ -416,6 +433,8 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
         """Search the web using Parallel for current information. Returns structured results with URLs, titles, and content excerpts. Often finds different authoritative sources than Perplexity."""
         if (clients := _get_clients(ctx)) is None:
             return _NO_CLIENTS_ERROR
+        if (spent := _spend_search(ctx)) is not None:
+            return spent
         try:
             result = await clients.parallel.beta.search(
                 objective=query,
@@ -447,6 +466,8 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
         """Search Twitter/X for recent tweets. Best for real-time public reactions, social sentiment, and announcements posted on Twitter. Uses Twitter's advanced search syntax (e.g. 'from:user', 'min_faves:10')."""
         if (clients := _get_clients(ctx)) is None:
             return _NO_CLIENTS_ERROR
+        if (spent := _spend_search(ctx)) is not None:
+            return spent
         try:
             resp = await clients.twitter.get(
                 "/twitter/tweet/advanced_search",

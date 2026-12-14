@@ -223,3 +223,6 @@ class MonitoringDeps(BaseModel):
     # not read from the message history, so trimming the history cannot widen
     # or narrow what counts as gathered.
     evidence: list[Evidence] = Field(default_factory=list)
+    # Web searches this run may make (None: no budget) and has made.
+    search_budget: int | None = None
+    searches: int = 0
