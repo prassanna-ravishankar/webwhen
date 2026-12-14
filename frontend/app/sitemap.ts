@@ -2,6 +2,7 @@ import type { MetadataRoute } from 'next'
 import { publicWatchPath } from '@/lib/watchRoutes'
 import { PUBLIC_ROUTES } from '../lib/publicRoutes'
 import { fetchPublicTasksList } from '../lib/api/public'
+import { fetchChangelog } from '../lib/api/changelog'
 import { siteUrl } from '../lib/api/origin'
 
 // Single source-of-truth sitemap, served at /sitemap.xml. Replaces the
@@ -18,35 +19,42 @@ export const revalidate = 86400
 // sitemaps via the `id` segment in `app/sitemap/[id]/sitemap.ts`).
 const PUBLIC_TASK_LIMIT = 100
 
+// `lastmod` is set only where a real date exists: the newest changelog entry
+// and each public watch's `updated_at`. Other routes carry none, since a
+// date that moves on every regeneration teaches crawlers to ignore it.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const lastModified = new Date()
+  const [entries, tasks] = await Promise.all([
+    // Same cadence as the public-tasks fetch, so this call doesn't make the
+    // sitemap regenerate more often.
+    fetchChangelog({ revalidate: 3600 }),
+    // Falls back to [] if the backend is unreachable so a CI build never
+    // breaks; ISR fills in once the API comes up.
+    fetchPublicTasksList({ limit: PUBLIC_TASK_LIMIT }).catch(() => []),
+  ])
+  const changelogDate = latestDate(entries.map((entry) => entry.date))
 
   const enumerated: MetadataRoute.Sitemap = PUBLIC_ROUTES.map((route) => ({
     url: siteUrl(route.path),
-    lastModified,
+    ...(route.path === '/changelog' && changelogDate
+      ? { lastModified: changelogDate }
+      : {}),
     priority: route.priority ?? 0.8,
   }))
 
-  // /explore aggregates recent triggered watches; ISR-revalidated every 5m
-  // on the page itself, so daily lastmod is the right Google hint.
-  enumerated.push({
-    url: siteUrl('/explore'),
-    lastModified,
-    priority: 0.8,
-  })
+  enumerated.push({ url: siteUrl('/explore'), priority: 0.8 })
 
-  // Top-N public tasks. Falls back to [] if the backend is unreachable so a
-  // CI build never breaks; ISR will fill in once the API comes up.
-  const tasks = await fetchPublicTasksList({ limit: PUBLIC_TASK_LIMIT }).catch(
-    () => [],
-  )
   for (const task of tasks) {
     enumerated.push({
       url: siteUrl(publicWatchPath(task.id)),
-      lastModified: task.updated_at ? new Date(task.updated_at) : lastModified,
+      ...(task.updated_at ? { lastModified: new Date(task.updated_at) } : {}),
       priority: 0.6,
     })
   }
 
   return enumerated
+}
+
+/** Newest of the given `YYYY-MM-DD` dates, or undefined if there are none. */
+function latestDate(dates: string[]): string | undefined {
+  return dates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().at(-1)
 }
