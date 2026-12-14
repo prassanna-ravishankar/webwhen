@@ -334,6 +334,11 @@ def _spend_search(ctx: RunContext[MonitoringDeps]) -> ToolError | None:
     return None
 
 
+def _refund_search(ctx: RunContext[MonitoringDeps]) -> None:
+    """A search the provider failed did not search anything; give its slot back."""
+    ctx.deps.searches -= 1
+
+
 def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
     """Attach monitoring tools (search_memories, add_memory, perplexity_search, parallel_search, fetch_url) to an agent."""
 
@@ -403,6 +408,7 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
         try:
             response = await clients.perplexity.search.create(query=query)
         except perplexity.APIError as e:
+            _refund_search(ctx)
             return _provider_error("Perplexity search", e)
         results = [
             PerplexitySearchResult(
@@ -444,6 +450,7 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
                 betas=PARALLEL_SEARCH_BETAS,
             )
         except parallel.APIError as e:
+            _refund_search(ctx)
             return _provider_error("Parallel search", e)
         results = [
             ParallelSearchResult(
@@ -476,8 +483,10 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
             resp.raise_for_status()
             tweets = resp.json().get("tweets", [])
         except httpx.HTTPError as e:
+            _refund_search(ctx)
             return _provider_error("Twitter search", e)
         except json.JSONDecodeError:
+            _refund_search(ctx)
             return ToolError(error="Failed to decode response from Twitter API")
         results = [
             TwitterSearchResult(

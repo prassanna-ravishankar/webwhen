@@ -5,9 +5,13 @@ processing) with a scripted model and fake search clients. All data is synthetic
 """
 
 import json
+from typing import Any
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
+import parallel
+import perplexity
 import pytest
 from a2a.types import TaskArtifactUpdateEvent
 from a2a.helpers import get_data_parts
@@ -15,21 +19,34 @@ from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
     ModelResponse,
+    TextPart,
     ToolCallPart,
     ToolReturnPart,
+    UserPromptPart,
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.usage import UsageLimits
 
 import server
 from agent import create_monitoring_agent
-from budget import _trim
-from models import Clients, MonitoringDeps, ParallelSearchResult
+from budget import _trim, trim_seen_results
+from models import (
+    Clients,
+    FetchResult,
+    MonitoringDeps,
+    ParallelSearchResult,
+    PerplexitySearchResult,
+    ToolError,
+    TwitterSearchResult,
+)
 from runtime import SEARCH_BUDGET, SEARCH_NUDGE_AT, TRIMMED_RESULT_CHARS
 from server import ToraleAgentExecutor
 from tests.test_salvage import salvage_agent
 from tests.test_server import RecordingQueue, make_context
 from tools import SEARCH_BUDGET_SPENT
+
+SEARCH_TOOLS = ("parallel_search", "perplexity_search", "twitter_search")
+PROVIDER_REQUEST = httpx.Request("POST", "https://provider.example/search")
 
 LONG = "Version 2 ships on 1 March, after a long beta. " * 40  # ~1.9k chars
 
@@ -38,42 +55,88 @@ def url(n: int) -> str:
     return f"https://example.org/notes-{n}"
 
 
-def clients() -> Clients:
-    """Parallel returns one long, distinct result per call."""
+def clients(fail: bool = False) -> Clients:
+    """Every search tool returns one long, distinct result per call, or fails."""
     calls = 0
 
-    async def search(**_):
+    def next_n() -> int:
         nonlocal calls
         calls += 1
+        return calls
+
+    async def parallel_search(**_):
+        if fail:
+            raise parallel.APIError("down", request=PROVIDER_REQUEST, body=None)
+        n = next_n()
         return SimpleNamespace(
             results=[
                 SimpleNamespace(
-                    title=f"Notes {calls}",
-                    url=url(calls),
-                    excerpts=[f"[{calls}] {LONG}"],
+                    title=f"Notes {n}", url=url(n), excerpts=[f"[{n}] {LONG}"]
                 )
             ]
         )
 
-    parallel = MagicMock()
-    parallel.beta.search = AsyncMock(side_effect=search)
+    async def perplexity_search(**_):
+        if fail:
+            raise perplexity.APIError("down", request=PROVIDER_REQUEST, body=None)
+        n = next_n()
+        return SimpleNamespace(
+            results=[
+                SimpleNamespace(
+                    title=f"Notes {n}",
+                    url=url(n),
+                    snippet=f"[{n}] {LONG}",
+                    date="2025-06-01",
+                    last_updated=None,
+                )
+            ]
+        )
+
+    async def twitter_get(*_, **__):
+        if fail:
+            raise httpx.ConnectError("down")
+        n = next_n()
+        tweet = {"text": f"[{n}] {LONG}", "url": url(n), "author": {"userName": "a"}}
+        return httpx.Response(200, json={"tweets": [tweet]}, request=PROVIDER_REQUEST)
+
+    parallel_client = MagicMock()
+    parallel_client.beta.search = AsyncMock(side_effect=parallel_search)
+    perplexity_client = MagicMock()
+    perplexity_client.search.create = AsyncMock(side_effect=perplexity_search)
+    twitter = MagicMock()
+    twitter.get = AsyncMock(side_effect=twitter_get)
     return Clients(
-        parallel=parallel, perplexity=MagicMock(), mem0=MagicMock(), twitter=MagicMock()
+        parallel=parallel_client,
+        perplexity=perplexity_client,
+        mem0=MagicMock(),
+        twitter=twitter,
     )
 
 
-class Searcher:
-    """A scripted model that runs parallel_search a set number of times, then answers."""
+def provider(deps: MonitoringDeps, tool: str) -> AsyncMock:
+    c = deps.clients
+    assert c is not None
+    mocks: dict[str, Any] = {
+        "parallel_search": c.parallel.beta.search,
+        "perplexity_search": c.perplexity.search.create,
+        "twitter_search": c.twitter.get,
+    }
+    return mocks[tool]
 
-    def __init__(self, searches: int):
+
+class Searcher:
+    """A scripted model that runs one search tool a set number of times, then answers."""
+
+    def __init__(self, searches: int, tool: str = "parallel_search"):
         self.searches = searches
+        self.tool = tool
         self.seen: list[list[ModelMessage]] = []
 
     def __call__(self, messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         self.seen.append(list(messages))
         turn = sum(isinstance(m, ModelResponse) for m in messages)
         if turn < self.searches:
-            call = ToolCallPart(tool_name="parallel_search", args={"query": f"q{turn}"})
+            call = ToolCallPart(tool_name=self.tool, args={"query": f"q{turn}"})
         else:
             call = ToolCallPart(
                 tool_name=info.output_tools[0].name,
@@ -82,13 +145,15 @@ class Searcher:
         return ModelResponse(parts=[call])
 
 
-def returns(messages: list[ModelMessage]) -> list[ToolReturnPart]:
+def returns(
+    messages: list[ModelMessage], tool: str = "parallel_search"
+) -> list[ToolReturnPart]:
     return [
         part
         for m in messages
         if isinstance(m, ModelRequest)
         for part in m.parts
-        if isinstance(part, ToolReturnPart) and part.tool_name == "parallel_search"
+        if isinstance(part, ToolReturnPart) and part.tool_name == tool
     ]
 
 
@@ -100,24 +165,66 @@ def result(part: ToolReturnPart) -> ParallelSearchResult:
     return only
 
 
-async def run(searches: int, budget: int | None = SEARCH_BUDGET):
-    model = Searcher(searches)
+async def run(
+    searches: int,
+    budget: int | None = SEARCH_BUDGET,
+    tool: str = "parallel_search",
+    fail: bool = False,
+):
+    model = Searcher(searches, tool)
     agent = create_monitoring_agent()
-    deps = MonitoringDeps(clients=clients(), search_budget=budget)
+    deps = MonitoringDeps(clients=clients(fail), search_budget=budget)
     with agent.override(model=FunctionModel(model)):
         await agent.run("Tell me when version 2 ships.", deps=deps)
     return model, deps
 
 
 @pytest.mark.asyncio
-async def test_searches_past_the_budget_are_refused_without_calling_the_provider():
-    model, deps = await run(SEARCH_BUDGET + 3)
-    assert deps.clients.parallel.beta.search.await_count == SEARCH_BUDGET
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+async def test_searches_past_the_budget_are_refused_without_calling_the_provider(tool):
+    model, deps = await run(SEARCH_BUDGET + 3, tool=tool)
+    assert provider(deps, tool).await_count == SEARCH_BUDGET
     assert deps.searches == SEARCH_BUDGET
-    last = returns(model.seen[-1])
+    last = returns(model.seen[-1], tool)
     refused = [p for p in last if not isinstance(p.content, list)]
     assert len(refused) == 3
     assert all(SEARCH_BUDGET_SPENT in str(p.content) for p in refused)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+async def test_a_search_the_provider_failed_does_not_spend_the_budget(tool):
+    _, deps = await run(SEARCH_BUDGET + 2, tool=tool, fail=True)
+    assert provider(deps, tool).await_count == SEARCH_BUDGET + 2
+    assert deps.searches == 0
+
+
+@pytest.mark.asyncio
+async def test_concurrent_searches_in_one_response_cannot_overshoot():
+    def burst(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        if sum(isinstance(m, ModelResponse) for m in messages) == 0:
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(tool_name=tool, args={"query": f"{tool}-{i}"})
+                    for i in range(4)
+                    for tool in SEARCH_TOOLS
+                ]
+            )
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    tool_name=info.output_tools[0].name,
+                    args={"evidence": "done", "sources": [], "confidence": 50},
+                )
+            ]
+        )
+
+    agent = create_monitoring_agent()
+    deps = MonitoringDeps(clients=clients(), search_budget=SEARCH_BUDGET)
+    with agent.override(model=FunctionModel(burst)):
+        await agent.run("Tell me when version 2 ships.", deps=deps)
+    calls = sum(provider(deps, tool).await_count for tool in SEARCH_TOOLS)
+    assert calls == deps.searches == SEARCH_BUDGET
 
 
 @pytest.mark.asyncio
@@ -213,3 +320,114 @@ def test_the_result_text_kept_is_bounded():
     assert isinstance(one, ParallelSearchResult)
     assert len(one.excerpts) == 1 and len(one.excerpts[0]) <= TRIMMED_RESULT_CHARS + 1
     assert json.loads(one.model_dump_json())["url"] == url(1)
+
+
+def request_with(*parts) -> ModelRequest:
+    return ModelRequest(parts=list(parts))
+
+
+def tool_return(tool: str, content: object, call_id: str = "c1") -> ToolReturnPart:
+    return ToolReturnPart(tool_name=tool, content=content, tool_call_id=call_id)
+
+
+def called(tool: str = "parallel_search") -> ModelResponse:
+    return ModelResponse(
+        parts=[ToolCallPart(tool_name=tool, args={}, tool_call_id="c2")]
+    )
+
+
+@pytest.mark.parametrize(
+    ("tool", "content", "field"),
+    [
+        (
+            "perplexity_search",
+            [
+                PerplexitySearchResult(
+                    title="t", url=url(1), snippet=LONG, date="2025-06-01"
+                )
+            ],
+            "snippet",
+        ),
+        (
+            "parallel_search",
+            [ParallelSearchResult(title="t", url=url(1), excerpts=[LONG])],
+            "excerpts",
+        ),
+        (
+            "twitter_search",
+            [
+                TwitterSearchResult(
+                    text=LONG,
+                    author="a",
+                    url=url(1),
+                    likes=0,
+                    retweets=0,
+                    created_at="",
+                )
+            ],
+            "text",
+        ),
+        (
+            "fetch_url",
+            FetchResult(url=url(1), content=LONG, content_length=len(LONG)),
+            "content",
+        ),
+    ],
+)
+def test_every_kind_of_read_result_is_shortened_and_keeps_its_url(tool, content, field):
+    messages = [request_with(tool_return(tool, content)), called()]
+    (trimmed_request, _) = trim_seen_results(messages)
+    assert isinstance(trimmed_request, ModelRequest)
+    part = trimmed_request.parts[0]
+    assert isinstance(part, ToolReturnPart) and part.tool_call_id == "c1"
+    kept = part.content[0] if isinstance(part.content, list) else part.content
+    text = getattr(kept, field)
+    text = text[0] if isinstance(text, list) else text
+    assert len(text) <= TRIMMED_RESULT_CHARS + 1 and text.startswith("Version 2 ships")
+    assert getattr(kept, "url") == url(1)
+    if isinstance(kept, PerplexitySearchResult):
+        assert kept.date == "2025-06-01"
+    if isinstance(kept, FetchResult):
+        assert kept.truncated is True and kept.content_length == len(LONG)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        ToolError(error=LONG),
+        FetchResult(url=url(1), error=LONG),
+        "plain text " + LONG,
+        [],
+    ],
+)
+def test_errors_and_other_returns_pass_through_unchanged(content):
+    messages = [request_with(tool_return("fetch_url", content)), called()]
+    (trimmed_request, _) = trim_seen_results(messages)
+    assert isinstance(trimmed_request, ModelRequest)
+    part = trimmed_request.parts[0]
+    assert isinstance(part, ToolReturnPart) and part.content == content
+
+
+def test_results_stay_whole_until_the_model_acts_on_them():
+    """An empty or cut-off response is retried; the results it ignored go again whole."""
+    result_request = request_with(
+        tool_return(
+            "parallel_search",
+            [ParallelSearchResult(title="t", url=url(1), excerpts=[LONG])],
+        )
+    )
+    retry = request_with(UserPromptPart(content="Please call a tool or answer."))
+    for messages in (
+        [result_request, ModelResponse(parts=[]), retry],
+        [
+            result_request,
+            ModelResponse(parts=[TextPart(content="Let me check")]),
+            retry,
+        ],
+    ):
+        first = trim_seen_results(messages)[0]
+        assert isinstance(first, ModelRequest)
+        assert result(first.parts[0]).excerpts == [LONG]  # type: ignore[arg-type]
+    acted = trim_seen_results([result_request, called(), request_with()])[0]
+    assert isinstance(acted, ModelRequest)
+    assert len(result(acted.parts[0]).excerpts[0]) <= TRIMMED_RESULT_CHARS + 1  # type: ignore[arg-type]

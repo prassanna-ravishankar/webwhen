@@ -16,7 +16,7 @@ from models import (
     create_clients,
 )
 from tools import extract_activity
-from runtime import MONITORING_USAGE_LIMITS, record_run_usage
+from runtime import MONITORING_USAGE_LIMITS, SEARCH_BUDGET, record_run_usage
 
 from evals.models import MonitoringCaseInput
 
@@ -106,13 +106,19 @@ async def run_monitoring_task(case_input: MonitoringCaseInput) -> MonitoringResp
     task_slug = _slugify(case_input.search_query[:50])
     namespace = f"eval-{model_slug}-{_eval_run_id}"
     task_id = f"{namespace}-{task_slug}"
-    deps = MonitoringDeps(user_id=namespace, task_id=task_id, clients=_eval_clients)
 
     history_block = ""
     response: MonitoringResponse | None = None
 
     for pass_num in range(1, case_input.passes + 1):
         prompt = _build_prompt(case_input, history_block)
+        # Each pass is its own run, as in production: fresh budget and evidence.
+        deps = MonitoringDeps(
+            user_id=namespace,
+            task_id=task_id,
+            clients=_eval_clients,
+            search_budget=SEARCH_BUDGET,
+        )
         result = await _eval_agent.run(
             prompt, deps=deps, usage_limits=MONITORING_USAGE_LIMITS
         )

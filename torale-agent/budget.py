@@ -16,7 +16,13 @@ from dataclasses import replace
 
 from pydantic import BaseModel
 from pydantic_ai import RunContext
-from pydantic_ai.messages import ModelMessage, ModelRequest, ToolReturnPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    ToolCallPart,
+    ToolReturnPart,
+)
 
 from models import (
     FetchResult,
@@ -59,19 +65,25 @@ def _trim(content: object) -> object:
     return _trim_result(content)
 
 
-def trim_seen_results(messages: list[ModelMessage]) -> list[ModelMessage]:
-    """Shorten search and fetch results in every request before the latest one.
-
-    The latest request holds the results the model has not read yet; they go in
-    whole. Results it has already read keep their title, URL and opening text, so
-    the model can still refer to them, or fetch a page again in full.
-    """
-    last = max(
-        (i for i, m in enumerate(messages) if isinstance(m, ModelRequest)), default=-1
+def _acted(message: ModelMessage) -> bool:
+    """A response that called a tool: the model read what came before and moved on."""
+    return isinstance(message, ModelResponse) and any(
+        isinstance(part, ToolCallPart) for part in message.parts
     )
+
+
+def trim_seen_results(messages: list[ModelMessage]) -> list[ModelMessage]:
+    """Shorten search and fetch results the model has already acted on.
+
+    A result counts as read once a later response called a tool. Until then (the
+    newest results, or ones followed only by an empty or cut-off response that is
+    being retried) it goes in whole. Read results keep their title, URL and
+    opening text, so the model can still refer to them, or fetch a page in full.
+    """
+    acted = max((i for i, m in enumerate(messages) if _acted(m)), default=-1)
     trimmed: list[ModelMessage] = []
     for i, message in enumerate(messages):
-        if i < last and isinstance(message, ModelRequest):
+        if i < acted and isinstance(message, ModelRequest):
             parts = [
                 replace(part, content=_trim(part.content))
                 if isinstance(part, ToolReturnPart) and part.tool_name in TRIMMED_TOOLS

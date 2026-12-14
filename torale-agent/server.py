@@ -208,6 +208,7 @@ class ToraleAgentExecutor(AgentExecutor):
                     user_input,
                     deps.evidence,
                     task_id=monitoring_task_id,
+                    searches=deps.searches,
                 )
         except Exception as e:
             logger.exception(
@@ -353,6 +354,7 @@ class ToraleAgentExecutor(AgentExecutor):
                 record_run_usage(
                     result,
                     operation="a2a",
+                    searches=deps.searches,
                     task_id=monitoring_task_id,
                     user_id=user_id,
                 )

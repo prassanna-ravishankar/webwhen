@@ -45,13 +45,18 @@ than a single watch run, with the same per-request context guard."""
 
 
 def record_run_usage(
-    result: AgentRunResult[Any], *, operation: str, **context: str
+    result: AgentRunResult[Any],
+    *,
+    operation: str,
+    searches: int | None = None,
+    **context: str,
 ) -> None:
     """Emit a compact per-run usage event in addition to Pydantic AI spans."""
     usage = result.usage
     logfire.info(
         "Monitoring agent run usage",
         operation=operation,
+        searches=searches,
         requests=usage.requests,
         tool_calls=usage.tool_calls,
         input_tokens=usage.input_tokens,
