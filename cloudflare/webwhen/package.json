@@ -8,5 +8,9 @@
     "typescript": "5.9.3",
     "vitest": "4.1.12",
     "wrangler": "4.173.1"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
   }
 }
