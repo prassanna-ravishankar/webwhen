@@ -3,7 +3,8 @@
 
 import { DurableObject } from "cloudflare:workers";
 
-import type { DeliveryRecords, EmailSendStatus, Ports, WebhookConfig } from "../src/deliver/ports";
+import type { DeliveryRecords, EmailIntent, EmailSendStatus, Ports, WebhookConfig } from "../src/deliver/ports";
+import type { WebhookEvent } from "../src/deliver/webhook";
 import { type DeliverEnv, DeliverWorkflow } from "../src/deliver/workflow";
 
 export interface Env extends DeliverEnv {
@@ -20,9 +21,13 @@ export type Fault =
   | "novu:accept-then-drop"
   | "hook:accept-then-drop"
   | "records:recordEmail-after-write"
-  | "records:recordWebhookAttempt-after-write";
+  | "records:recordWebhookAttempt-after-write"
+  // Not one-off: the store keeps failing, so the step runs out of retries.
+  | "records:recordEmail-down"
+  | "records:webhookConfig-down";
 
 export interface WorldSetup {
+  delivery: { email: EmailIntent | null; webhook: WebhookEvent | null };
   emailCounts?: { userDay: number; recipientHour: number };
   webhook?: WebhookConfig | null;
   novuStatuses?: number[]; // consumed per new trigger; then 201
@@ -58,12 +63,12 @@ export interface State {
   emailsSent: number;
   hookRequests: { headers: Record<string, string>; body: string }[];
   emailRows: Record<string, EmailRow>;
-  deliveries: Record<string, { url: string; payload: string; fingerprint: string; attempts: AttemptRow[] }>;
+  deliveries: Record<string, { url: string; payload: string; fingerprint: string; attempts: AttemptRow[]; closed: string | null }>;
   webhook: WebhookConfig | null;
 }
 
 export class FakeWorld extends DurableObject<Env> implements DeliveryRecords {
-  private s: State = FakeWorld.empty({});
+  private s: State = FakeWorld.empty({ delivery: { email: null, webhook: null } });
 
   private static empty(setup: WorldSetup): State {
     return {
@@ -96,21 +101,27 @@ export class FakeWorld extends DurableObject<Env> implements DeliveryRecords {
 
   // --- DeliveryRecords ---
 
+  async loadDelivery(): Promise<{ email: EmailIntent | null; webhook: WebhookEvent | null }> {
+    return this.s.setup.delivery;
+  }
+
   async emailCounts(): Promise<{ userDay: number; recipientHour: number }> {
     return this.s.setup.emailCounts ?? { userDay: 0, recipientHour: 0 };
   }
 
   async recordEmail(r: EmailRow): Promise<void> {
+    if (this.fire("records:recordEmail-down")) throw new Error("injected: record store down");
     this.s.emailRows[r.executionId] ??= r;
     if (this.fire("records:recordEmail-after-write")) throw new Error("injected: died after writing the email row");
   }
 
   async webhookConfig(): Promise<WebhookConfig | null> {
+    if (this.fire("records:webhookConfig-down")) throw new Error("injected: record store down");
     return this.s.webhook;
   }
 
   async openWebhook(d: { executionId: string; url: string; payload: string; fingerprint: string }): Promise<void> {
-    this.s.deliveries[d.executionId] ??= { url: d.url, payload: d.payload, fingerprint: d.fingerprint, attempts: [] };
+    this.s.deliveries[d.executionId] ??= { url: d.url, payload: d.payload, fingerprint: d.fingerprint, attempts: [], closed: null };
   }
 
   async recordWebhookAttempt(a: Omit<AttemptRow, "recordedAtMs"> & { executionId: string }): Promise<void> {
@@ -121,6 +132,11 @@ export class FakeWorld extends DurableObject<Env> implements DeliveryRecords {
       delivery.attempts.push({ ...row, recordedAtMs: Date.now() });
     }
     if (this.fire("records:recordWebhookAttempt-after-write")) throw new Error("injected: died after writing the attempt");
+  }
+
+  async closeWebhook(executionId: string, error: string): Promise<void> {
+    const delivery = this.s.deliveries[executionId];
+    if (delivery && delivery.closed === null && !delivery.attempts.some((a) => a.ok)) delivery.closed = error;
   }
 
   // --- Novu and the webhook receiver ---
@@ -162,11 +178,13 @@ export class TestDeliverWorkflow extends DeliverWorkflow<Env> {
     const world = this.env.WORLD.get(this.env.WORLD.idFromName("world"));
     return {
       records: {
+        loadDelivery: () => world.loadDelivery(),
         emailCounts: () => world.emailCounts(),
         recordEmail: (r) => world.recordEmail(r),
         webhookConfig: () => world.webhookConfig(),
         openWebhook: (d) => world.openWebhook(d),
         recordWebhookAttempt: (a) => world.recordWebhookAttempt(a),
+        closeWebhook: (id, error) => world.closeWebhook(id, error),
       },
       fetch: (input, init) => world.fetch(new Request(input, init)),
       novu: { apiUrl: NOVU_URL, secretKey: "test-only" },

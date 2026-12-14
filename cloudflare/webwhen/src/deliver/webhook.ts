@@ -50,14 +50,32 @@ export async function postWebhook(
       method: "POST",
       headers,
       body,
+      // As httpx does by default: a redirect is a failed attempt. Following it
+      // would turn the POST into a bodiless GET and count it as delivered.
+      redirect: "manual",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (response.ok) return { ok: true, httpStatus: response.status, error: null, signature };
-    const text = (await response.text()).slice(0, 200);
+    const text = await readPrefix(response, 200);
     return { ok: false, httpStatus: response.status, error: `HTTP ${response.status}: ${text}`, signature };
   } catch (e) {
     const err = e as Error;
     const error = err.name === "TimeoutError" ? `Timeout after ${TIMEOUT_MS / 1000}s` : `Request error: ${err.message}`;
     return { ok: false, httpStatus: null, error, signature };
   }
+}
+
+// The first `chars` characters of a body, without reading the rest.
+export async function readPrefix(response: Response, chars: number): Promise<string> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  while (text.length < chars) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    text += decoder.decode(value, { stream: true });
+  }
+  await reader.cancel().catch(() => {});
+  return text.slice(0, chars);
 }

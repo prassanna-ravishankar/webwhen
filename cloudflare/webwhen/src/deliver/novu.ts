@@ -1,4 +1,5 @@
 import type { Ports } from "./ports";
+import { readPrefix } from "./webhook";
 
 export type NovuResult =
   | { status: "sent"; transactionId: string | null }
@@ -11,6 +12,11 @@ export class RetryableNovuError extends Error {}
 // Trigger a Novu workflow once per (execution, kind). The Idempotency-Key
 // header and transactionId both derive from the execution, so a step that is
 // retried after Novu already accepted the trigger does not send twice.
+// Per Novu's docs, a repeated Idempotency-Key gets the cached response once the
+// first request completes, and 409 while it is still in progress (retried
+// here). Idempotency-Key is enabled per organisation, and what a repeated
+// transactionId returns is not documented: both are to be checked against the
+// dev Novu environment in Phase 3 before this goes live.
 export async function triggerNovu(
   ports: Ports,
   key: string,
@@ -46,5 +52,5 @@ export async function triggerNovu(
   if (response.status >= 500 || response.status === 429 || response.status === 409) {
     throw new RetryableNovuError(`Novu HTTP ${response.status}`);
   }
-  return { status: "failed", error: `Novu HTTP ${response.status}: ${(await response.text()).slice(0, 200)}` };
+  return { status: "failed", error: `Novu HTTP ${response.status}: ${await readPrefix(response, 200)}` };
 }

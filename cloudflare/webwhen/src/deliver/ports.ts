@@ -11,11 +11,27 @@ export interface WebhookConfig {
   fingerprint: string;
 }
 
+import type { WebhookEvent } from "./webhook";
+
 export type EmailSendStatus = "success" | "skipped" | "failed";
 
+export interface EmailIntent {
+  // condition_met is limited and recorded in notification_sends; welcome is
+  // neither, as today.
+  kind: "condition_met" | "welcome";
+  workflowId: string; // the Novu workflow
+  recipient: string;
+  payload: Record<string, unknown>;
+}
+
 export interface DeliveryRecords {
-  // Condition-met sends in the last day for the user and in the last hour to
-  // the recipient, verification emails excluded (the spam limits).
+  // What this execution delivers, built from its stored records. Read again in
+  // each step rather than carried in Workflow params, which persist in the
+  // instance. null means the channel is off for this run.
+  loadDelivery(executionId: string): Promise<{ email: EmailIntent | null; webhook: WebhookEvent | null }>;
+  // notification_sends rows of any status in the last day for the user, and in
+  // the last hour to the recipient, verification emails excluded: the spam
+  // limits, counted as Python counts them.
   emailCounts(userId: string, recipient: string, nowMs: number): Promise<{ userDay: number; recipientHour: number }>;
   // One notification_sends row per execution. Idempotent: a repeat call for
   // the same execution changes nothing.
@@ -44,6 +60,9 @@ export interface DeliveryRecords {
     signature: string | null;
     nextRetryAtMs: number | null;
   }): Promise<void>;
+  // Close the delivery as failed with no further retries (a step gave up).
+  // Idempotent; a delivery already delivered or closed stays as it is.
+  closeWebhook(executionId: string, error: string): Promise<void>;
 }
 
 export interface Ports {

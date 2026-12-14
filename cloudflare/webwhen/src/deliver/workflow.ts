@@ -1,54 +1,58 @@
 // Deliver: one Workflow instance per watch run (instance id = execution id),
-// started after the run's records are written. It sends the email and the
-// webhook as separate steps, so a finished step is never repeated: a webhook
-// that fails and retries does not send the email again.
+// started after the run's records are written. Email and webhook run as
+// independent branches: a failure in one never stops the other, and neither
+// waits for the other. Within a branch, each side effect and each record write
+// is its own step, so a finished step is never repeated.
 //
 // Webhook attempts follow the Python service: an immediate attempt, then
 // retries after 60, 300 and 900 seconds (step.sleep), four attempts in all.
-// Each attempt re-reads the webhook settings and stops if they changed.
+// Each attempt re-reads the webhook settings and stops if they changed. If a
+// step gives up (its own retries exhausted), a final record says so, so no
+// delivery is left looking pending.
 //
 // Side effects are at least once at the network boundary: a step that dies
-// after the receiver got the request is run again. The Novu trigger carries an
+// after the far side got the request is run again. The Novu trigger carries an
 // Idempotency-Key and transactionId from the execution id, and the webhook
 // carries X-Webwhen-Delivery (the execution id) for receivers to dedupe on.
-// Record writes are separate steps and idempotent.
+// Record writes are idempotent. Instance ids dedupe starts only within the
+// Workflow's retention window.
+//
+// Params hold ids only. Recipient, payloads and webhook settings are read from
+// the record store in steps marked sensitive, so they stay out of the
+// instance's stored params and step outputs.
+//
+// Not carried over: the Python job's `notification_failed` flag on the
+// execution result. Nothing reads it; the delivery records hold the outcome.
 
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 
 import { triggerNovu } from "./novu";
-import type { Ports } from "./ports";
-import { postWebhook, type WebhookEvent, webhookBody } from "./webhook";
+import type { EmailIntent, Ports } from "./ports";
+import { postWebhook, webhookBody } from "./webhook";
+
+export type { EmailIntent } from "./ports";
 
 export const WEBHOOK_RETRY_DELAYS_S = [60, 300, 900] as const;
+const WEBHOOK_ATTEMPTS = WEBHOOK_RETRY_DELAYS_S.length + 1;
 const DAILY_USER_LIMIT = 100;
 const HOURLY_RECIPIENT_LIMIT = 10;
-
-export interface EmailIntent {
-  // condition_met is limited and recorded in notification_sends; welcome is
-  // neither, as today.
-  kind: "condition_met" | "welcome";
-  workflowId: string; // the Novu workflow
-  recipient: string;
-  payload: Record<string, unknown>;
-}
 
 export interface DeliverParams {
   executionId: string;
   taskId: string;
   userId: string;
-  email?: EmailIntent;
-  webhook?: WebhookEvent;
 }
 
+export type EmailOutcome = "sent" | "skipped" | "failed" | "limited" | "none";
+export type WebhookOutcome = "delivered" | "failed" | "config_changed" | "not_configured" | "abandoned" | "none";
+
 export interface DeliverOutcome {
-  email: "sent" | "skipped" | "failed" | "limited" | "none";
-  webhook: "delivered" | "failed" | "config_changed" | "not_configured" | "none";
+  email: EmailOutcome;
+  webhook: WebhookOutcome;
   webhookAttempts: number;
 }
 
-type EmailStepResult =
-  | { status: "sent" | "skipped" }
-  | { status: "failed" | "limited"; error: string };
+type EmailStepResult = { status: "sent" | "skipped" } | { status: "failed" | "limited"; error: string };
 
 type AttemptStepResult =
   | { kind: "delivered" | "failed"; httpStatus: number | null; error: string | null; signature: string }
@@ -59,6 +63,8 @@ export interface DeliverEnv {
   NOVU_SECRET_KEY?: string;
 }
 
+const SENSITIVE = { sensitive: "output" } as const;
+
 export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends WorkflowEntrypoint<E, DeliverParams> {
   // The record store is chosen with the database (D1 or Postgres); until then
   // the production Workflow refuses to run rather than deliver unrecorded.
@@ -68,129 +74,176 @@ export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends Workflow
 
   async run(event: WorkflowEvent<DeliverParams>, step: WorkflowStep): Promise<DeliverOutcome> {
     const p = event.payload;
-    const outcome: DeliverOutcome = { email: "none", webhook: "none", webhookAttempts: 0 };
-    if (p.email) outcome.email = await this.deliverEmail(p, p.email, step);
-    if (p.webhook) Object.assign(outcome, await this.deliverWebhook(p, p.webhook, step));
-    return outcome;
+    // Which channels this run has; content is reloaded inside each step.
+    const channels = await step.do("load", async () => {
+      const d = await this.ports().records.loadDelivery(p.executionId);
+      return { email: d.email !== null, webhook: d.webhook !== null };
+    });
+    const [email, webhook] = await Promise.all([
+      channels.email ? this.deliverEmail(p, step) : ("none" as const),
+      channels.webhook ? this.deliverWebhook(p, step) : { webhook: "none" as const, webhookAttempts: 0 },
+    ]);
+    return { email, ...webhook };
   }
 
-  private async deliverEmail(p: DeliverParams, email: EmailIntent, step: WorkflowStep) {
+  private async deliverEmail(p: DeliverParams, step: WorkflowStep): Promise<EmailOutcome> {
+    let kind: EmailIntent["kind"] = "condition_met";
     let result: EmailStepResult;
     try {
-      result = await step.do(
+      const sent = await step.do(
         "email:send",
         { retries: { limit: 4, delay: "30 seconds", backoff: "exponential" }, timeout: "2 minutes" },
-        async (): Promise<EmailStepResult> => {
+        async (ctx): Promise<EmailStepResult & { kind: EmailIntent["kind"] }> => {
           const ports = this.ports();
-          if (email.kind === "condition_met") {
+          const email = (await ports.records.loadDelivery(p.executionId)).email;
+          if (!email) return { kind, status: "failed", error: "Email content is missing" };
+          // Limits are checked before the first send only: on a retry the first
+          // try may already have sent, and its record is not written yet.
+          if (email.kind === "condition_met" && ctx.attempt === 1) {
             const counts = await ports.records.emailCounts(p.userId, email.recipient, ports.now());
             if (counts.userDay >= DAILY_USER_LIMIT) {
-              return { status: "limited", error: "Daily notification limit reached (100/day)" };
+              return { kind: email.kind, status: "limited", error: "Daily notification limit reached (100/day)" };
             }
             if (counts.recipientHour >= HOURLY_RECIPIENT_LIMIT) {
-              return { status: "limited", error: "Too many notifications to this address (max 10/hour)" };
+              return { kind: email.kind, status: "limited", error: "Too many notifications to this address (max 10/hour)" };
             }
           }
           const key = `deliver-${email.kind}-${p.executionId}`;
-          const sent = await triggerNovu(ports, key, email.workflowId, email.recipient, email.payload);
-          return sent.status === "failed" ? { status: "failed", error: sent.error } : { status: sent.status };
+          const r = await triggerNovu(ports, key, email.workflowId, email.recipient, email.payload);
+          return r.status === "failed" ? { kind: email.kind, status: "failed", error: r.error } : { kind: email.kind, status: r.status };
         },
       );
+      kind = sent.kind;
+      result = sent;
     } catch (e) {
       // Retries exhausted on a retryable error.
       result = { status: "failed", error: (e as Error).message };
     }
-    // Limited sends are not recorded (as today), so they don't count toward the limits.
-    if (email.kind === "condition_met" && result.status !== "limited") {
+    // Welcome emails and limited sends are not recorded, as today; a limited
+    // send must not count toward the limits.
+    if (kind === "condition_met" && result.status !== "limited") {
       const status = result.status === "sent" ? "success" : result.status;
       const error = "error" in result ? result.error : null;
-      await step.do("email:record", async () => {
-        await this.ports().records.recordEmail({
-          executionId: p.executionId,
-          userId: p.userId,
-          taskId: p.taskId,
-          recipient: email.recipient,
-          status,
-          error,
+      try {
+        await step.do("email:record", async () => {
+          const ports = this.ports();
+          const email = (await ports.records.loadDelivery(p.executionId)).email;
+          await ports.records.recordEmail({
+            executionId: p.executionId,
+            userId: p.userId,
+            taskId: p.taskId,
+            recipient: email?.recipient ?? "",
+            status,
+            error,
+          });
         });
-      });
+      } catch {
+        // The email went out (or failed) regardless; the record store is
+        // down. Delivery state lives in Novu's activity log for this case.
+      }
     }
     return result.status;
   }
 
-  private async deliverWebhook(
-    p: DeliverParams,
-    event: WebhookEvent,
-    step: WorkflowStep,
-  ): Promise<Pick<DeliverOutcome, "webhook" | "webhookAttempts">> {
-    const body = webhookBody(event);
-    // The step result holds no secret: step results are stored in the instance.
-    const opened = await step.do("webhook:open", async () => {
-      const ports = this.ports();
-      const config = await ports.records.webhookConfig(p.taskId);
-      if (!config) return null;
-      await ports.records.openWebhook({
-        executionId: p.executionId,
-        taskId: p.taskId,
-        url: config.url,
-        payload: body,
-        fingerprint: config.fingerprint,
+  private async deliverWebhook(p: DeliverParams, step: WorkflowStep): Promise<Pick<DeliverOutcome, "webhook" | "webhookAttempts">> {
+    let opened: { fingerprint: string } | null;
+    try {
+      // The output is the fingerprint only: hook URLs can carry credentials.
+      opened = await step.do("webhook:open", async () => {
+        const ports = this.ports();
+        const [delivery, config] = await Promise.all([
+          ports.records.loadDelivery(p.executionId),
+          ports.records.webhookConfig(p.taskId),
+        ]);
+        if (!config || !delivery.webhook) return null;
+        await ports.records.openWebhook({
+          executionId: p.executionId,
+          taskId: p.taskId,
+          url: config.url,
+          payload: webhookBody(delivery.webhook),
+          fingerprint: config.fingerprint,
+        });
+        return { fingerprint: config.fingerprint };
       });
-      return { url: config.url, fingerprint: config.fingerprint };
-    });
+    } catch {
+      return { webhook: "abandoned", webhookAttempts: 0 };
+    }
     if (!opened) return { webhook: "not_configured", webhookAttempts: 0 };
 
-    const attempts = WEBHOOK_RETRY_DELAYS_S.length + 1;
-    for (let n = 1; n <= attempts; n++) {
-      const result = await step.do(
-        `webhook:attempt-${n}`,
-        // These retries cover a step that died, not an HTTP failure: an HTTP
-        // failure is a result, and waits for the next scheduled attempt.
-        { retries: { limit: 2, delay: "10 seconds", backoff: "constant" }, timeout: "1 minute" },
-        async (): Promise<AttemptStepResult> => {
-          const ports = this.ports();
-          const config = await ports.records.webhookConfig(p.taskId);
-          if (!config || config.url !== opened.url || config.fingerprint !== opened.fingerprint) {
-            return { kind: "config_changed" };
-          }
-          const r = await postWebhook(ports, config, body, event);
-          return { kind: r.ok ? "delivered" : "failed", httpStatus: r.httpStatus, error: r.error, signature: r.signature };
-        },
-      );
-      const last = n === attempts;
-      await step.do(`webhook:record-${n}`, async () => {
-        const ports = this.ports();
-        const changed = result.kind === "config_changed";
-        const ok = result.kind === "delivered";
-        await ports.records.recordWebhookAttempt({
-          executionId: p.executionId,
-          attempt: n,
-          ok,
-          httpStatus: changed ? null : result.httpStatus,
-          error: changed ? "Webhook configuration changed or removed" : result.error,
-          signature: changed ? null : result.signature,
-          nextRetryAtMs: ok || changed || last ? null : ports.now() + WEBHOOK_RETRY_DELAYS_S[n - 1] * 1000,
-        });
-      });
-      if (result.kind !== "failed") {
-        return { webhook: result.kind, webhookAttempts: result.kind === "config_changed" ? n - 1 : n };
+    for (let n = 1; n <= WEBHOOK_ATTEMPTS; n++) {
+      const last = n === WEBHOOK_ATTEMPTS;
+      const delayS = last ? null : WEBHOOK_RETRY_DELAYS_S[n - 1];
+      let result: AttemptStepResult;
+      try {
+        result = await step.do(
+          `webhook:attempt-${n}`,
+          // These retries cover a step that died, not an HTTP failure: an HTTP
+          // failure is a result, and waits for the next scheduled attempt.
+          { retries: { limit: 2, delay: "10 seconds", backoff: "constant" }, timeout: "1 minute", ...SENSITIVE },
+          async (): Promise<AttemptStepResult> => {
+            const ports = this.ports();
+            const [delivery, config] = await Promise.all([
+              ports.records.loadDelivery(p.executionId),
+              ports.records.webhookConfig(p.taskId),
+            ]);
+            if (!config || !delivery.webhook || config.fingerprint !== opened.fingerprint) {
+              return { kind: "config_changed" };
+            }
+            const r = await postWebhook(ports, config, webhookBody(delivery.webhook), delivery.webhook);
+            return { kind: r.ok ? "delivered" : "failed", httpStatus: r.httpStatus, error: r.error, signature: r.signature };
+          },
+        );
+      } catch {
+        await this.abandon(p, n, step);
+        return { webhook: "abandoned", webhookAttempts: n };
       }
-      if (!last) await step.sleep(`webhook:wait-${n}`, `${WEBHOOK_RETRY_DELAYS_S[n - 1]} seconds`);
+      const ok = result.kind === "delivered";
+      const changed = result.kind === "config_changed";
+      const detail =
+        result.kind === "config_changed"
+          ? { httpStatus: null, error: "Webhook configuration changed or removed", signature: null }
+          : { httpStatus: result.httpStatus, error: result.error, signature: result.signature };
+      try {
+        await step.do(`webhook:record-${n}`, async () => {
+          const ports = this.ports();
+          await ports.records.recordWebhookAttempt({
+            executionId: p.executionId,
+            attempt: n,
+            ok,
+            ...detail,
+            nextRetryAtMs: ok || changed || delayS === null ? null : ports.now() + delayS * 1000,
+          });
+        });
+      } catch {
+        await this.abandon(p, n, step);
+        return { webhook: "abandoned", webhookAttempts: n };
+      }
+      if (result.kind !== "failed") return { webhook: result.kind, webhookAttempts: changed ? n - 1 : n };
+      if (delayS !== null) await step.sleep(`webhook:wait-${n}`, `${delayS} seconds`);
     }
-    return { webhook: "failed", webhookAttempts: attempts };
+    return { webhook: "failed", webhookAttempts: WEBHOOK_ATTEMPTS };
+  }
+
+  // A step gave up: write a final record so the delivery does not look
+  // pending. If this fails too, the instance errors and the record store's
+  // own expiry (as for today's leases) has to close it.
+  private async abandon(p: DeliverParams, attempt: number, step: WorkflowStep): Promise<void> {
+    await step.do(`webhook:abandon-${attempt}`, async () => {
+      await this.ports().records.closeWebhook(p.executionId, "Delivery attempt failed; outcome unknown");
+    });
   }
 }
 
-// Start delivery for a run. A second start for the same execution (a retried
+// Start delivery for a run. A later start for the same execution (a retried
 // run, a duplicate message) returns the existing instance instead of a new one.
-export async function startDelivery(
-  workflow: Workflow<DeliverParams>,
-  params: DeliverParams,
-): Promise<WorkflowInstance> {
+export async function startDelivery(workflow: Workflow<DeliverParams>, params: DeliverParams): Promise<WorkflowInstance> {
   try {
     return await workflow.create({ id: params.executionId, params });
-  } catch (e) {
-    if (/already exists/i.test((e as Error).message)) return workflow.get(params.executionId);
-    throw e;
+  } catch (createError) {
+    try {
+      return await workflow.get(params.executionId);
+    } catch {
+      throw createError;
+    }
   }
 }
