@@ -1,0 +1,3 @@
+{
+  "*GET /api/v1/*og/tasks/*": "Fixed on purpose: the OG image route is mounted at a doubled /api/v1/api/v1/og/ prefix on GKE; the port serves /api/v1/og/tasks/{task_id}.jpg (#460)"
+}
