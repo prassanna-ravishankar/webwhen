@@ -9,8 +9,8 @@ Two steps, so no credentials leave either side:
     # join the two snapshots into the daily note (stdlib only)
     python diff.py report shadow.json prod.json [--egress-log tail.txt] > note.md
 
-The comparison covers watches active in both databases that production has not edited
-since the shadow's snapshot (shadow_meta.snapshot_at).
+The comparison covers watches active in both databases whose query, condition and
+connectors are the same in both.
 """
 
 import argparse
@@ -24,22 +24,27 @@ from datetime import datetime
 # late_seconds: how long after its due time a run started. The due time is
 # what the scheduler set after the watch's previous run: that run's next_run,
 # or 24h after it finished when next_run was missing or already past
-# (scheduler/job.py _resolve_next_run). The 30-day lookback finds the previous
-# run for the first run in the window. Failed runs record no next_run (their
-# retry time isn't stored), so the run after one has no due time.
+# (scheduler/job.py _resolve_next_run); a run that failed for good is also
+# followed 24h after it finished. Reaped and cancelled runs are followed by a
+# resync, not a stored time, so the run after one has no due time. The 30-day
+# lookback finds the previous run for the first run in the window.
 EXECUTIONS = """
 SELECT e.task_id::text, e.started_at, e.status, e.notification IS NOT NULL AS notified,
        e.error_category, extract(epoch FROM e.completed_at - e.started_at) AS seconds,
        extract(epoch FROM e.started_at - CASE
            WHEN e.prev_next_run > e.prev_completed_at THEN e.prev_next_run
            ELSE e.prev_completed_at + interval '24 hours'
-       END) AS late_seconds
+       END) AS late_seconds,
+       e.prev_started_at
 FROM (
     SELECT x.*,
            lag(CASE WHEN x.result->>'next_run' ~ '^\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}'
                     THEN (x.result->>'next_run')::timestamptz END)
                OVER w AS prev_next_run,
-           lag(CASE WHEN x.status = 'success' THEN x.completed_at END) OVER w AS prev_completed_at
+           lag(CASE WHEN x.status = 'success'
+                         OR (x.status = 'failed' AND x.error_message NOT LIKE 'Reaped:%')
+                    THEN x.completed_at END) OVER w AS prev_completed_at,
+           lag(x.started_at) OVER w AS prev_started_at
     FROM task_executions x
     WHERE x.started_at >= $1::timestamptz - interval '30 days' AND x.started_at < $2
     WINDOW w AS (PARTITION BY x.task_id ORDER BY x.started_at)
@@ -49,7 +54,15 @@ ORDER BY e.started_at
 """
 # A run that starts this long after its due time counts as late.
 LATE_SECONDS = 120
-TASKS = "SELECT id::text, state, updated_at FROM tasks"
+# What decides a run. Every successful run bumps updated_at, so edits are found
+# by comparing this between the two databases instead; the scrub leaves these
+# columns alone, and only the hash leaves the database.
+TASKS = """
+SELECT id::text, state,
+       md5(concat_ws(chr(31), search_query, condition_description,
+                     attached_connector_slugs::text)) AS definition
+FROM tasks
+"""
 SENDS = """
 SELECT notification_type, status, count(*) FROM notification_sends
 WHERE created_at >= $1 AND created_at < $2 GROUP BY 1, 2
@@ -87,10 +100,7 @@ async def collect(since: datetime, until: datetime) -> dict:
             "until": until.isoformat(),
             "shadow_meta": meta,
             "tasks": {
-                r["id"]: {
-                    "state": r["state"],
-                    "updated_at": r["updated_at"].isoformat(),
-                }
+                r["id"]: {"state": r["state"], "definition": r["definition"]}
                 for r in await conn.fetch(TASKS)
             },
             "executions": [
@@ -106,6 +116,9 @@ async def collect(since: datetime, until: datetime) -> dict:
                     "late_seconds": float(r["late_seconds"])
                     if r["late_seconds"] is not None
                     else None,
+                    "prev_started_at": r["prev_started_at"].isoformat()
+                    if r["prev_started_at"]
+                    else None,
                 }
                 for r in await conn.fetch(EXECUTIONS, since, until)
             ],
@@ -119,23 +132,31 @@ async def collect(since: datetime, until: datetime) -> dict:
 
 
 def compared_watches(shadow: dict, prod: dict) -> set[str]:
-    snapshot = parse_time(shadow["shadow_meta"]["snapshot_at"])
     return {
         task_id
         for task_id, task in shadow["tasks"].items()
         if task["state"] == "active"
         and prod["tasks"].get(task_id, {}).get("state") == "active"
-        and parse_time(prod["tasks"][task_id]["updated_at"]) <= snapshot
+        and prod["tasks"][task_id]["definition"] == task["definition"]
     }
+
+
+def drop_copied_due_times(executions: list[dict], snapshot: datetime) -> list[dict]:
+    """A run whose previous run predates the snapshot has its due time from
+    production's copied history; in the shadow, it waited for the restore.
+    Drop those due times on both sides so the two stay comparable."""
+    return [
+        dict(e, late_seconds=None)
+        if e.get("prev_started_at") and parse_time(e["prev_started_at"]) <= snapshot
+        else e
+        for e in executions
+    ]
 
 
 def summarise(executions: list[dict]) -> dict:
     seconds = sorted(e["seconds"] for e in executions if e["seconds"] is not None)
-    late = [
-        e["late_seconds"]
-        for e in executions
-        if (e.get("late_seconds") or 0) > LATE_SECONDS
-    ]
+    due = [e["late_seconds"] for e in executions if e.get("late_seconds") is not None]
+    late = [x for x in due if x > LATE_SECONDS]
 
     def percentile(p: float) -> float | None:
         return (
@@ -153,6 +174,7 @@ def summarise(executions: list[dict]) -> dict:
         ),
         "p50": percentile(0.5),
         "p95": percentile(0.95),
+        "with_due": len(due),
         "late": len(late),
         "worst_late": round(max(late)) if late else None,
     }
@@ -203,8 +225,13 @@ def report(shadow: dict, prod: dict, egress_log: str | None) -> str:
             "the first snapshot must come from torale_shadow (it has no shadow_meta)"
         )
     watches = compared_watches(shadow, prod)
-    s_runs = [e for e in shadow["executions"] if e["task_id"] in watches]
-    p_runs = [e for e in prod["executions"] if e["task_id"] in watches]
+    snapshot = parse_time(shadow["shadow_meta"]["snapshot_at"])
+    s_runs = drop_copied_due_times(
+        [e for e in shadow["executions"] if e["task_id"] in watches], snapshot
+    )
+    p_runs = drop_copied_due_times(
+        [e for e in prod["executions"] if e["task_id"] in watches], snapshot
+    )
     s, p = summarise(s_runs), summarise(p_runs)
     agree = agreement(s_runs, p_runs)
     compared_days = sum(agree.values())
@@ -220,7 +247,10 @@ def report(shadow: dict, prod: dict, egress_log: str | None) -> str:
         )
 
     def lateness(x: dict) -> str:
-        return f"{x['late']} (worst {x['worst_late']}s)" if x["late"] else "0"
+        if not x["with_due"]:
+            return "n/a"
+        worst = f" (worst {x['worst_late']}s)" if x["late"] else ""
+        return f"{x['late']} of {x['with_due']}{worst}"
 
     def errors(x: dict) -> str:
         return ", ".join(f"{k} {v}" for k, v in x["errors"].most_common()) or "none"
@@ -234,8 +264,8 @@ def report(shadow: dict, prod: dict, egress_log: str | None) -> str:
         f"# Shadow diff, {shadow['since']} to {shadow['until']}",
         "",
         (
-            f"Compared {len(watches)} watches (active in both, not edited in production since the "
-            f"snapshot at {shadow['shadow_meta']['snapshot_at']}; "
+            f"Compared {len(watches)} watches (active in both, same query, condition and "
+            f"connectors in both; snapshot at {shadow['shadow_meta']['snapshot_at']}; "
             f"sample {shadow['shadow_meta']['sample_pct']}%). Plan: [[torale-cloudflare-shadow-plan]]."
         ),
         "",
