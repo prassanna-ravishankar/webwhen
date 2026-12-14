@@ -24,7 +24,9 @@ const PUBLIC_TASK_LIMIT = 100
 // date that moves on every regeneration teaches crawlers to ignore it.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [entries, tasks] = await Promise.all([
-    fetchChangelog(),
+    // Same cadence as the public-tasks fetch, so this call doesn't make the
+    // sitemap regenerate more often.
+    fetchChangelog({ revalidate: 3600 }),
     // Falls back to [] if the backend is unreachable so a CI build never
     // breaks; ISR fills in once the API comes up.
     fetchPublicTasksList({ limit: PUBLIC_TASK_LIMIT }).catch(() => []),

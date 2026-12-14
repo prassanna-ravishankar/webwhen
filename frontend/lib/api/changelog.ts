@@ -1,14 +1,16 @@
 import type { ChangelogEntry } from '@/types/changelog'
 import { apiUrl } from './origin'
 
-// Fetched server-side with ISR (10min). The emitted JSON-LD is the #261
+// Fetched server-side with ISR (10min by default). The emitted JSON-LD is the #261
 // postcondition — at least one TechArticle item must appear in the
 // rendered HTML; the filesystem fallback below preserves that invariant
 // when the backend HTTP endpoint isn't reachable during `next build`.
-export async function fetchChangelog(): Promise<ChangelogEntry[]> {
+export async function fetchChangelog(
+  options: { revalidate?: number } = {},
+): Promise<ChangelogEntry[]> {
   try {
     const res = await fetch(apiUrl('/static/changelog.json'), {
-      next: { revalidate: 600 },
+      next: { revalidate: options.revalidate ?? 600 },
     })
     if (res.ok) {
       const data = (await res.json()) as ChangelogEntry[]
