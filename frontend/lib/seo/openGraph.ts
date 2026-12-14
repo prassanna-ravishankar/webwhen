@@ -6,7 +6,7 @@ const SHARE_IMAGE = {
   path: '/og-image.webp',
   width: 2400,
   height: 1260,
-  alt: 'webwhen',
+  alt: 'webwhen: Get notified when it matters.',
 }
 
 interface SharedPage {

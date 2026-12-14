@@ -1,10 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 // A page's `openGraph` replaces the layout's whole, so a page that builds its
 // own silently drops the share image. Every page must use lib/seo/openGraph.
-const APP_DIR = join(process.cwd(), 'app')
+const APP_DIR = dirname(fileURLToPath(import.meta.url))
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: 'utf-8' })
