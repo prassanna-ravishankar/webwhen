@@ -1,7 +1,13 @@
 import type { Metadata } from 'next'
 import { siteUrl } from '../api/origin'
 
-const SHARE_IMAGE = '/og-image.webp'
+// public/og-image.webp is 2400x1260.
+const SHARE_IMAGE = {
+  path: '/og-image.webp',
+  width: 2400,
+  height: 1260,
+  alt: 'webwhen',
+}
 
 interface SharedPage {
   title: string
@@ -28,6 +34,13 @@ export function openGraph({
     url: siteUrl(path),
     title,
     description,
-    images: [siteUrl(SHARE_IMAGE)],
+    images: [
+      {
+        url: siteUrl(SHARE_IMAGE.path),
+        width: SHARE_IMAGE.width,
+        height: SHARE_IMAGE.height,
+        alt: SHARE_IMAGE.alt,
+      },
+    ],
   }
 }
