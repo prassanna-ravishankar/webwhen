@@ -35,7 +35,6 @@
     "lucide-react": "^0.441.0",
     "motion": "^12.23.25",
     "next": "^15.5.29",
-    "picomatch": "^4.0.4",
     "posthog-js": "^1.342.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
