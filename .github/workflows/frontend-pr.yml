@@ -1,7 +1,7 @@
 # Frontend PR checks: lint, typecheck, full Next.js build, public-env parity.
 # Runs on pull requests so semantic regressions land at PR-time, not on the
 # staging deploy. The Next.js build exercises the App Router type-check
-# pipeline + bundle-analyzer chunk inspection (catches the PR #337 LCP
+# pipeline + build-manifest chunk inspection (catches the PR #337 LCP
 # invariant via Clerk-in-marketing-chunks check). See review notif-d7f9dcd9
 # (B5) for the rationale.
 
