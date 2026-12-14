@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import landingStyles from '@/components/landing/Landing.module.css'
 import marketingStyles from '@/components/marketing/marketing.module.css'
 import { COMPETITORS } from '@/data/competitors'
-import { siteUrl } from '../../../../lib/api/origin'
+import { openGraph } from '../../../../lib/seo/openGraph'
 
 interface PageProps {
   params: Promise<{ tool: string }>
@@ -26,19 +26,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     title: competitor.seoTitle,
     description: competitor.seoDescription,
     alternates: { canonical: `/compare/${competitor.slug}` },
-    openGraph: {
+    openGraph: openGraph({
+      title: competitor.seoTitle,
+      description: competitor.seoDescription,
+      path: `/compare/${competitor.slug}`,
       type: 'article',
-      url: siteUrl(`/compare/${competitor.slug}`),
-      title: competitor.seoTitle,
-      description: competitor.seoDescription,
-      images: [siteUrl('/og-image.webp')],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: competitor.seoTitle,
-      description: competitor.seoDescription,
-      images: [siteUrl('/og-image.webp')],
-    },
+    }),
   }
 }
 

@@ -4,21 +4,19 @@ import { MarketingLayout } from '../_components/MarketingLayout'
 import { cn } from '@/lib/utils'
 import landingStyles from '@/components/landing/Landing.module.css'
 import marketingStyles from '@/components/marketing/marketing.module.css'
-import { siteUrl } from '../../../lib/api/origin'
+import { openGraph } from '../../../lib/seo/openGraph'
 
 export const metadata: Metadata = {
   title: 'Terms — webwhen',
   description:
     'Terms of service for webwhen, the agent that waits for the web.',
   alternates: { canonical: '/terms' },
-  openGraph: {
-    type: 'website',
-    url: siteUrl('/terms'),
+  openGraph: openGraph({
     title: 'Terms — webwhen',
     description:
       'Terms of service for webwhen, the agent that waits for the web.',
-    images: [siteUrl('/og-image.webp')],
-  },
+    path: '/terms',
+  }),
 }
 
 export default function TermsPage() {
