@@ -1,7 +1,5 @@
 """The canonical form makes a Postgres row and its D1 copy compare equal."""
 
-from decimal import Decimal
-
 import pytest
 
 from canonical import canonical_row, canonical_value, dump_json, load_json, table_digest
@@ -69,7 +67,7 @@ def test_json_numbers_stay_exact():
     assert dump_json(load_json(text)) == (
         '{"big":12345678901234567890,"tiny":0.1000000000000000055511151231257827}'
     )
-    assert canonical_value("json", "1.50") == Decimal("1.50")
+    assert canonical_value("json", "1.50") == "1.50"
 
 
 def test_naive_timestamp_is_refused():
@@ -85,3 +83,22 @@ def test_missing_or_extra_column_is_refused():
 def test_duplicate_primary_key_is_refused():
     with pytest.raises(ValueError, match="duplicate"):
         table_digest(TABLE, [FROM_PG, FROM_D1])
+
+
+def test_json_null_is_not_sql_null():
+    assert canonical_value("json", "null") == "null"
+    assert canonical_value("json", None) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "plain"), [("1E+2", "100"), ("-0", "0"), ("-0.0", "0.0"), ("1e-7", "0.0000001")]
+)
+def test_json_numbers_print_as_postgres_does(text, plain):
+    assert canonical_value("json", text) == plain
+
+
+def test_errors_name_the_column_not_the_value():
+    row = {**FROM_PG, "flag": "secret-looking value"}
+    with pytest.raises(ValueError) as e:
+        canonical_row(TABLE, row)
+    assert "flag" in str(e.value) and "secret" not in str(e.value)

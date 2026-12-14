@@ -41,7 +41,8 @@ INSERT INTO users (id, clerk_user_id, email, verified_notification_emails, first
                    webhook_enabled, created_at, updated_at)
 VALUES ('{U1}', 'user_one', 'one@example.test', ARRAY['one@example.test', 'it''s@example.test'],
         'Zoë', 'zoe', true, '2026-01-02 03:04:05.123456+00', '2026-01-02 03:04:05.5+05:30'),
-       ('{U2}', 'user_two', 'two@example.test', NULL, NULL, NULL, false, now(), now()),
+       ('{U2}', 'user_two', 'two@example.test', NULL,
+        'drop me BEGIN TRANSACTION; keep COMMIT; end', NULL, false, now(), now()),
        ('{U3}', 'user_three', 'three@example.test', ARRAY[]::text[], 'O''Brien', NULL, NULL,
         now(), now());
 INSERT INTO tasks (id, user_id, name, search_query, condition_description, last_known_state,
@@ -51,7 +52,7 @@ VALUES ('{T1}', '{U1}', 'Launch date', 'when is it', 'date announced',
         '{{"b": [1, 2.50, {{"z": null}}], "a": "naïve \\"quoted\\""}}',
         ARRAY['email', 'webhook'], '[{{"type": "email"}}]', 'active', true,
         '2026-12-20 09:07:00.000001+00', NULL, ARRAY['notion'], '2026-01-03 00:00:00+00'),
-       ('{T2}', '{U1}', 'Forked', NULL, NULL, NULL, ARRAY['email'], '[]', 'paused', false, NULL,
+       ('{T2}', '{U1}', 'Forked', NULL, NULL, 'null', ARRAY['email'], '[]', 'paused', false, NULL,
         '{{"k": "v"}}', ARRAY[]::text[], now()),
        ('{T3}', '{U2}', 'Price', 'q', 'c', NULL, NULL, '[]', 'completed', false,
         '2026-12-21 10:00:00+00', NULL, ARRAY[]::text[], now());
@@ -160,12 +161,22 @@ def test_round_trip(postgres, tmp_path):
     same = _migrate("compare", str(tmp_path / "pg.jsonl"), str(tmp_path / "d1.jsonl"))
     assert same.returncode == 0, same.stdout
     assert "all tables equal" in same.stdout
+    # Matching checksums are not enough if both sides collapse the same way.
+    stored = f"SELECT last_known_state AS v FROM tasks WHERE id = '{T2}'"
+    assert d1_query(target, stored) == [{"v": "null"}], "JSON null must not load as SQL NULL"
 
     # What users would do on Cloudflare after the cutover.
     for sql in (
-        f"UPDATE tasks SET state = 'paused', next_run = NULL WHERE id = '{T1}'",
+        # A rename, then a new watch taking the old name: its id sorts first, so a
+        # rollback that upserts in key order meets the old name still in place.
+        f"UPDATE tasks SET state = 'paused', next_run = NULL, name = 'Renamed' WHERE id = '{T1}'",
+        f"INSERT INTO tasks (id, user_id, name) VALUES ('{_id(5)}', '{U1}', 'Launch date')",
+        # Numbers as JSON.stringify writes them.
         f"INSERT INTO task_executions (id, task_id, status, result) "
-        f"VALUES ('{_id(24)}', '{T1}', 'success', '{{\"n\":1.50}}')",
+        f"VALUES ('{_id(24)}', '{T1}', 'success', '{{\"n\":1.50,\"e\":1e-7,\"m\":-0}}')",
+        # Postgres's trigger would overwrite this updated_at during a rollback.
+        "UPDATE user_connectors SET status = 'EXPIRED', updated_at = '2027-01-01T00:00:00.000000Z'",
+        "INSERT INTO waitlist (email) VALUES ('later@example.test')",
         f"DELETE FROM tasks WHERE id = '{T3}'",
         "DELETE FROM reserved_usernames WHERE username = 'admin'",
         "INSERT INTO reserved_usernames (username) VALUES ('support')",
@@ -187,6 +198,10 @@ def test_round_trip(postgres, tmp_path):
     _export(postgres, tmp_path / "pg-after.jsonl")
     back = _migrate("compare", str(tmp_path / "pg-after.jsonl"), str(tmp_path / "d1-after.jsonl"))
     assert back.returncode == 0, back.stdout
+
+    # Postgres no longer matches the freeze export, so the same rollback refuses to run.
+    with pytest.raises(asyncpg.RaiseError, match="row count differs from the freeze export"):
+        asyncio.run(_apply(postgres, (tmp_path / "rollback.sql").read_text()))
 
 
 async def _apply(dsn: str, sql: str) -> None:

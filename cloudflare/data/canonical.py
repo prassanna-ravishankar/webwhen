@@ -4,7 +4,10 @@ A Postgres export and a D1 readback hold the same row in different shapes:
 timestamps with offsets vs canonical text, JSON arrays vs JSON text, booleans
 vs 0/1. Both go through canonical_row, so a per-table checksum compares data,
 not encodings. JSON numbers are parsed as Decimal, so no float rounding can
-hide or invent a difference.
+hide or invent a difference. A JSON column's canonical form is its JSON text,
+so a stored JSON null ("null") stays distinct from SQL NULL (None).
+
+Errors name the column and the problem, never the value: values are user data.
 """
 
 import hashlib
@@ -30,8 +33,10 @@ def dump_json(value: Any) -> str:
         return str(value)
     if isinstance(value, Decimal):
         if not value.is_finite():
-            raise ValueError(f"non-finite number in JSON: {value}")
-        return str(value)
+            raise ValueError("non-finite number in JSON")
+        # Plain notation, as Postgres numeric prints it: 1E+2 is 100, -0 is 0.
+        text = format(value, "f")
+        return text.lstrip("-") if value == 0 else text
     if isinstance(value, float):
         raise TypeError("floats are parsed as Decimal; a float here is a bug")
     if isinstance(value, str):
@@ -51,7 +56,7 @@ def load_json(text: str) -> Any:
 def canonical_ts(value: str | datetime) -> str:
     parsed = value if isinstance(value, datetime) else datetime.fromisoformat(value)
     if parsed.tzinfo is None:
-        raise ValueError(f"timestamp without a time zone: {value!r}")
+        raise ValueError("timestamp without a time zone")
     return parsed.astimezone(UTC).strftime(TS_FORMAT)
 
 
@@ -66,24 +71,24 @@ def canonical_value(kind: str, value: Any) -> Any:
             return str(value)
         case "int":
             if isinstance(value, bool) or int(value) != value:
-                raise ValueError(f"not an integer: {value!r}")
+                raise ValueError("not an integer")
             return int(value)
         case "bool":
             if value not in (True, False, 0, 1):
-                raise ValueError(f"not a boolean: {value!r}")
+                raise ValueError("not a boolean")
             return bool(value)
         case "float":
             return repr(float(value))
         case "ts":
             return canonical_ts(value)
         case "json":
-            return load_json(value) if isinstance(value, str) else value
+            return dump_json(load_json(value) if isinstance(value, str) else value)
         case "text_array":
             items = load_json(value) if isinstance(value, str) else value
             if not isinstance(items, list) or any(
                 not (i is None or isinstance(i, str)) for i in items
             ):
-                raise ValueError(f"not a text array: {value!r}")
+                raise ValueError("not a text array")
             return items
     raise ValueError(f"unknown column kind {kind!r}")
 
@@ -92,7 +97,13 @@ def canonical_row(table: Table, row: dict[str, Any]) -> dict[str, Any]:
     if set(row) != set(table.columns):
         missing, extra = set(table.columns) - set(row), set(row) - set(table.columns)
         raise ValueError(f"row columns differ from the spec: missing {missing}, extra {extra}")
-    return {col: canonical_value(kind, row[col]) for col, kind in table.columns.items()}
+    out = {}
+    for col, kind in table.columns.items():
+        try:
+            out[col] = canonical_value(kind, row[col])
+        except (ValueError, TypeError) as e:
+            raise ValueError(f"column {col}: {e}") from None
+    return out
 
 
 def table_digest(table: Table, rows: list[dict[str, Any]]) -> tuple[int, str]:

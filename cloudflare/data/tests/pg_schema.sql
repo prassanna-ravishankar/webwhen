@@ -192,3 +192,30 @@ CREATE TABLE memory_hygiene_runs (
   consolidate_failed jsonb NOT NULL DEFAULT '[]'::jsonb,
   consolidated integer
 );
+CREATE UNIQUE INDEX uq_pending_email_verification ON email_verifications (user_id, email) WHERE (verified = false);
+CREATE INDEX idx_task_executions_feed ON task_executions (started_at DESC) WHERE ((status = 'success') AND (notification IS NOT NULL));
+CREATE UNIQUE INDEX idx_webhook_deliveries_managed_execution ON webhook_deliveries (execution_id) WHERE (config_hash IS NOT NULL);
+CREATE INDEX idx_api_keys_key_hash ON api_keys (key_hash) WHERE (is_active = true);
+CREATE INDEX idx_api_keys_user_id ON api_keys (user_id);
+CREATE INDEX idx_email_verifications_code ON email_verifications (verification_code) WHERE (verified = false);
+CREATE INDEX idx_email_verifications_user_created ON email_verifications (user_id, created_at);
+CREATE INDEX idx_notification_sends_email_time ON notification_sends (recipient_email, created_at);
+CREATE INDEX idx_notification_sends_user_time ON notification_sends (user_id, created_at);
+CREATE INDEX idx_task_executions_task_id ON task_executions (task_id);
+CREATE INDEX idx_tasks_forked_from ON tasks (forked_from_task_id) WHERE (forked_from_task_id IS NOT NULL);
+CREATE INDEX idx_tasks_is_public ON tasks (is_public) WHERE (is_public = true);
+CREATE INDEX idx_tasks_public_view_count ON tasks (view_count) WHERE (is_public = true);
+CREATE INDEX idx_tasks_state ON tasks (state);
+CREATE INDEX idx_tasks_user_id ON tasks (user_id);
+CREATE INDEX idx_tasks_user_state ON tasks (user_id, state);
+CREATE INDEX idx_templates_active ON task_templates (is_active);
+CREATE INDEX idx_templates_category ON task_templates (category);
+CREATE INDEX idx_user_connectors_status ON user_connectors (status);
+CREATE INDEX idx_user_connectors_user_id ON user_connectors (user_id);
+CREATE INDEX idx_users_clerk_user_id ON users (clerk_user_id);
+CREATE INDEX idx_users_email ON users (email);
+CREATE INDEX idx_waitlist_created_at ON waitlist (created_at);
+CREATE INDEX idx_waitlist_status ON waitlist (status);
+CREATE INDEX idx_webhook_deliveries_next_retry ON webhook_deliveries (next_retry_at) WHERE ((delivered_at IS NULL) AND (failed_at IS NULL));
+CREATE INDEX idx_webhook_deliveries_task_id ON webhook_deliveries (task_id);
+CREATE INDEX ix_apscheduler_jobs_next_run_time ON apscheduler_jobs (next_run_time);

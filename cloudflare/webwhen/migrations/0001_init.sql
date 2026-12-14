@@ -6,7 +6,10 @@
 --
 -- Type mapping (cloudflare/data/spec.py holds the same mapping for the copy):
 --   uuid         TEXT, lowercase canonical form
---   timestamptz  TEXT, UTC ISO 8601 with microseconds: 2026-12-14T09:07:00.000000Z
+--   timestamptz  TEXT, UTC ISO 8601 with microseconds: 2026-12-14T09:07:00.000000Z,
+--                enforced by two GLOB CHECKs (shape, then characters; D1 caps a
+--                pattern at 50 bytes), so text order is time order and a
+--                millisecond toISOString() value is refused, not missorted
 --   jsonb        TEXT holding JSON
 --   text[]       TEXT holding a JSON array of strings
 --   boolean      INTEGER 0 or 1
@@ -23,8 +26,8 @@ CREATE TABLE users (
   clerk_user_id TEXT NOT NULL UNIQUE,
   email TEXT NOT NULL UNIQUE,
   is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z'),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z'),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z') CHECK (created_at GLOB '????-??-??T??:??:??.??????Z' AND created_at NOT GLOB '*[^0-9:.TZ-]*'),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z') CHECK (updated_at GLOB '????-??-??T??:??:??.??????Z' AND updated_at NOT GLOB '*[^0-9:.TZ-]*'),
   verified_notification_emails TEXT DEFAULT '[]' CHECK (verified_notification_emails IS NULL OR json_type(verified_notification_emails) = 'array'),
   webhook_url TEXT,
   webhook_secret TEXT,
@@ -40,12 +43,12 @@ CREATE TABLE task_executions (
   id TEXT PRIMARY KEY NOT NULL DEFAULT (lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || substr('89ab', 1 + (abs(random()) % 4), 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)))),
   task_id TEXT NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
   status TEXT NOT NULL,
-  started_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z'),
-  completed_at TEXT,
+  started_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z') CHECK (started_at GLOB '????-??-??T??:??:??.??????Z' AND started_at NOT GLOB '*[^0-9:.TZ-]*'),
+  completed_at TEXT CHECK (completed_at GLOB '????-??-??T??:??:??.??????Z' AND completed_at NOT GLOB '*[^0-9:.TZ-]*'),
   result TEXT CHECK (result IS NULL OR json_valid(result)),
   error_message TEXT,
   grounding_sources TEXT CHECK (grounding_sources IS NULL OR json_valid(grounding_sources)),
-  created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z'),
+  created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z') CHECK (created_at GLOB '????-??-??T??:??:??.??????Z' AND created_at NOT GLOB '*[^0-9:.TZ-]*'),
   notification TEXT,
   retry_count INTEGER NOT NULL DEFAULT 0,
   error_category TEXT,
@@ -63,9 +66,9 @@ CREATE TABLE tasks (
   condition_description TEXT,
   condition_met INTEGER DEFAULT 0 CHECK (condition_met IN (0, 1)),
   last_known_state TEXT CHECK (last_known_state IS NULL OR json_valid(last_known_state)),
-  last_notified_at TEXT,
-  created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z'),
-  updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z'),
+  last_notified_at TEXT CHECK (last_notified_at GLOB '????-??-??T??:??:??.??????Z' AND last_notified_at NOT GLOB '*[^0-9:.TZ-]*'),
+  created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z') CHECK (created_at GLOB '????-??-??T??:??:??.??????Z' AND created_at NOT GLOB '*[^0-9:.TZ-]*'),
+  updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z') CHECK (updated_at GLOB '????-??-??T??:??:??.??????Z' AND updated_at NOT GLOB '*[^0-9:.TZ-]*'),
   notification_channels TEXT DEFAULT '["email"]' CHECK (notification_channels IS NULL OR json_type(notification_channels) = 'array'),
   notification_email TEXT,
   webhook_url TEXT,
@@ -73,12 +76,12 @@ CREATE TABLE tasks (
   notifications TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(notifications)),
   last_execution_id TEXT REFERENCES task_executions (id) ON DELETE SET NULL,
   state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'paused', 'completed')),
-  state_changed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z'),
+  state_changed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z') CHECK (state_changed_at GLOB '????-??-??T??:??:??.??????Z' AND state_changed_at NOT GLOB '*[^0-9:.TZ-]*'),
   is_public INTEGER DEFAULT 0 CHECK (is_public IN (0, 1)),
   view_count INTEGER DEFAULT 0,
   subscriber_count INTEGER DEFAULT 0,
   forked_from_task_id TEXT REFERENCES tasks (id) ON DELETE SET NULL,
-  next_run TEXT,
+  next_run TEXT CHECK (next_run GLOB '????-??-??T??:??:??.??????Z' AND next_run NOT GLOB '*[^0-9:.TZ-]*'),
   context TEXT CHECK (context IS NULL OR json_valid(context)),
   attached_connector_slugs TEXT NOT NULL DEFAULT '[]' CHECK (json_type(attached_connector_slugs) = 'array'),
   UNIQUE (user_id, name)
@@ -99,8 +102,8 @@ CREATE TABLE task_templates (
   search_query TEXT NOT NULL,
   condition_description TEXT NOT NULL,
   is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z'),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z')
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z') CHECK (created_at GLOB '????-??-??T??:??:??.??????Z' AND created_at NOT GLOB '*[^0-9:.TZ-]*'),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z') CHECK (updated_at GLOB '????-??-??T??:??:??.??????Z' AND updated_at NOT GLOB '*[^0-9:.TZ-]*')
 );
 CREATE INDEX idx_templates_category ON task_templates (category);
 CREATE INDEX idx_templates_active ON task_templates (is_active);
@@ -113,8 +116,8 @@ CREATE TABLE api_keys (
   key_prefix TEXT NOT NULL,
   key_hash TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z'),
-  last_used_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z') CHECK (created_at GLOB '????-??-??T??:??:??.??????Z' AND created_at NOT GLOB '*[^0-9:.TZ-]*'),
+  last_used_at TEXT CHECK (last_used_at GLOB '????-??-??T??:??:??.??????Z' AND last_used_at NOT GLOB '*[^0-9:.TZ-]*'),
   is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
 );
 CREATE INDEX idx_api_keys_user_id ON api_keys (user_id);
@@ -123,9 +126,9 @@ CREATE INDEX idx_api_keys_key_hash ON api_keys (key_hash) WHERE is_active = 1;
 CREATE TABLE waitlist (
   id TEXT PRIMARY KEY NOT NULL DEFAULT (lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || substr('89ab', 1 + (abs(random()) % 4), 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)))),
   email TEXT NOT NULL UNIQUE,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z'),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z') CHECK (created_at GLOB '????-??-??T??:??:??.??????Z' AND created_at NOT GLOB '*[^0-9:.TZ-]*'),
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'invited', 'converted')),
-  invited_at TEXT,
+  invited_at TEXT CHECK (invited_at GLOB '????-??-??T??:??:??.??????Z' AND invited_at NOT GLOB '*[^0-9:.TZ-]*'),
   notes TEXT
 );
 CREATE INDEX idx_waitlist_status ON waitlist (status);
@@ -137,10 +140,10 @@ CREATE TABLE email_verifications (
   email TEXT NOT NULL,
   verification_code TEXT NOT NULL,
   verified INTEGER DEFAULT 0 CHECK (verified IN (0, 1)),
-  expires_at TEXT NOT NULL,
-  verified_at TEXT,
+  expires_at TEXT NOT NULL CHECK (expires_at GLOB '????-??-??T??:??:??.??????Z' AND expires_at NOT GLOB '*[^0-9:.TZ-]*'),
+  verified_at TEXT CHECK (verified_at GLOB '????-??-??T??:??:??.??????Z' AND verified_at NOT GLOB '*[^0-9:.TZ-]*'),
   attempts INTEGER DEFAULT 0,
-  created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z')
+  created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z') CHECK (created_at GLOB '????-??-??T??:??:??.??????Z' AND created_at NOT GLOB '*[^0-9:.TZ-]*')
 );
 CREATE INDEX idx_email_verifications_code ON email_verifications (verification_code) WHERE verified = 0;
 CREATE INDEX idx_email_verifications_user_created ON email_verifications (user_id, created_at);
@@ -152,7 +155,7 @@ CREATE TABLE notification_sends (
   task_id TEXT REFERENCES tasks (id) ON DELETE SET NULL,
   recipient_email TEXT NOT NULL,
   notification_type TEXT NOT NULL,
-  created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z'),
+  created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z') CHECK (created_at GLOB '????-??-??T??:??:??.??????Z' AND created_at NOT GLOB '*[^0-9:.TZ-]*'),
   execution_id TEXT REFERENCES task_executions (id) ON DELETE SET NULL,
   status TEXT NOT NULL DEFAULT 'success',
   error_message TEXT
@@ -170,14 +173,14 @@ CREATE TABLE webhook_deliveries (
   http_status INTEGER,
   response_body TEXT,
   attempt_number INTEGER NOT NULL DEFAULT 1,
-  delivered_at TEXT,
-  failed_at TEXT,
+  delivered_at TEXT CHECK (delivered_at GLOB '????-??-??T??:??:??.??????Z' AND delivered_at NOT GLOB '*[^0-9:.TZ-]*'),
+  failed_at TEXT CHECK (failed_at GLOB '????-??-??T??:??:??.??????Z' AND failed_at NOT GLOB '*[^0-9:.TZ-]*'),
   error_message TEXT,
-  next_retry_at TEXT,
-  created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z'),
+  next_retry_at TEXT CHECK (next_retry_at GLOB '????-??-??T??:??:??.??????Z' AND next_retry_at NOT GLOB '*[^0-9:.TZ-]*'),
+  created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z') CHECK (created_at GLOB '????-??-??T??:??:??.??????Z' AND created_at NOT GLOB '*[^0-9:.TZ-]*'),
   config_hash TEXT,
   lease_token TEXT,
-  leased_until TEXT
+  leased_until TEXT CHECK (leased_until GLOB '????-??-??T??:??:??.??????Z' AND leased_until NOT GLOB '*[^0-9:.TZ-]*')
 );
 CREATE INDEX idx_webhook_deliveries_task_id ON webhook_deliveries (task_id);
 CREATE INDEX idx_webhook_deliveries_next_retry ON webhook_deliveries (next_retry_at)
@@ -197,10 +200,10 @@ CREATE TABLE user_connectors (
   status TEXT NOT NULL DEFAULT 'INITIATED'
     CHECK (status IN ('ACTIVE', 'INITIATED', 'INITIALIZING', 'EXPIRED', 'FAILED', 'INACTIVE')),
   status_reason TEXT,
-  connected_at TEXT,
-  last_used_at TEXT,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z'),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z')
+  connected_at TEXT CHECK (connected_at GLOB '????-??-??T??:??:??.??????Z' AND connected_at NOT GLOB '*[^0-9:.TZ-]*'),
+  last_used_at TEXT CHECK (last_used_at GLOB '????-??-??T??:??:??.??????Z' AND last_used_at NOT GLOB '*[^0-9:.TZ-]*'),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z') CHECK (created_at GLOB '????-??-??T??:??:??.??????Z' AND created_at NOT GLOB '*[^0-9:.TZ-]*'),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000Z') CHECK (updated_at GLOB '????-??-??T??:??:??.??????Z' AND updated_at NOT GLOB '*[^0-9:.TZ-]*')
 );
 CREATE INDEX idx_user_connectors_user_id ON user_connectors (user_id);
 CREATE INDEX idx_user_connectors_status ON user_connectors (status);

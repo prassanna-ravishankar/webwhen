@@ -4,6 +4,8 @@ import re
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from spec import ALL_TABLES, TABLES
 
 HERE = Path(__file__).resolve().parent
@@ -62,3 +64,22 @@ def test_d1_enforces_foreign_keys_and_checks():
     uuid4 = r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
     assert re.fullmatch(uuid4, user[0])
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z", user[1])
+
+
+def _index_names(sql: str) -> set[str]:
+    return set(re.findall(r"CREATE (?:UNIQUE )?INDEX (\w+)", sql))
+
+
+def test_d1_has_every_production_index():
+    pg = _index_names(PG_SCHEMA.read_text()) - {"ix_apscheduler_jobs_next_run_time"}
+    assert pg == _index_names(MIGRATION.read_text())
+
+
+def test_d1_refuses_a_timestamp_in_another_format():
+    db = sqlite3.connect(":memory:")
+    db.executescript(MIGRATION.read_text())
+    insert = "INSERT INTO waitlist (email, created_at) VALUES (?, ?)"
+    db.execute(insert, ("a@example.test", "2026-12-14T09:07:00.000001Z"))
+    for bad in ("2026-12-14T09:07:00.000Z", "2026-12-14T09:07:00.00000aZ", "2026-12-14 09:07:00"):
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute(insert, ("b@example.test", bad))

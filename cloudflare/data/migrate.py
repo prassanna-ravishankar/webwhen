@@ -14,12 +14,22 @@ a .gz name is read as gzip):
 
 Targets: --local --persist-to DIR (a local D1 under DIR, never in the repo)
 or --remote. Output reports counts and checksums only, never row contents.
+
+Both directions assume the source takes no writes while it is read: Postgres
+is frozen (API scaled to 0) before the cutover export, and the Worker is off
+(kill switch) before a rollback readback. `readback` reads D1 twice and
+refuses if the passes differ. The rollback SQL refuses to run if Postgres row
+counts are not the freeze export's. It is one transaction; apply it so that an
+error stops it (psql -v ON_ERROR_STOP=1 -f, or a single asyncpg execute) as the
+role that owns the tables, since it drops and recreates unique constraints
+and disables triggers for its duration.
 """
 
 import argparse
 import gzip
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -84,8 +94,8 @@ def write_export(path: Path, export: Export) -> None:
         f.write(json.dumps({"end": {"rows": counts}}) + "\n")
 
 
-def validate(export: Export) -> None:
-    """Every exported table and column must be in the spec, and the reverse."""
+def validate(export: Export, required: dict[str, Table] = TABLES) -> None:
+    """Every exported table and column must be in the spec, and every required table present."""
     problems = []
     for table, cols in export.columns.items():
         spec = ALL_TABLES.get(table)
@@ -96,7 +106,7 @@ def validate(export: Export) -> None:
                 f"{table}: columns missing from export {sorted(set(spec.columns) - set(cols))}, "
                 f"not in spec {sorted(set(cols) - set(spec.columns))}"
             )
-    for table in TABLES:
+    for table in required:
         if table not in export.columns:
             problems.append(f"table {table} is missing from the export")
     if problems:
@@ -139,9 +149,13 @@ def d1_literal(kind: str, value: Any) -> str:
         return "1" if value else "0"
     if kind == "int":
         return str(value)
-    if kind in ("json", "text_array"):
+    if kind == "text_array":
         value = dump_json(value)
-    return "'" + str(value).replace("'", "''") + "'"
+    # wrangler strips the text "BEGIN TRANSACTION;" and "COMMIT;" from a --file
+    # wherever "BEGIN TRANSACTION" appears, even inside a string. Split it so it
+    # never appears; SQLite joins the pieces back.
+    quoted = "'" + str(value).replace("'", "''") + "'"
+    return quoted.replace("BEGIN TRANSACTION", "BEGIN TRANS' || 'ACTION")
 
 
 def d1_load_sql(export: Export) -> tuple[list[str], int]:
@@ -195,8 +209,10 @@ def wrangler(*cmd: str, capture: bool = False) -> str:
         text=True,
     )
     if result.returncode != 0:
-        # wrangler echoes failing SQL; print only its last lines, never the statement.
+        # wrangler echoes failing SQL, and SQLite quotes tokens from it; print only
+        # the last lines, with anything quoted removed.
         tail = "\n".join(result.stderr.strip().splitlines()[-5:])
+        tail = re.sub(r"'[^']*'|\"[^\"]*\"", "<quoted>", tail)
         raise SystemExit(f"wrangler {cmd[0]} {cmd[1] if len(cmd) > 1 else ''} failed:\n{tail}")
     return result.stdout if capture else ""
 
@@ -209,7 +225,7 @@ def d1_query(target: list[str], sql: str) -> list[dict]:
 
 def cmd_load(args: argparse.Namespace) -> None:
     export = read_export(Path(args.export))
-    validate(export)
+    validate(export, ALL_TABLES)
     target = target_args(args)
     if d1_query(target, "SELECT name FROM sqlite_master WHERE name = 'users'"):
         existing = d1_query(target, "SELECT count(*) AS n FROM users")[0]["n"]
@@ -219,7 +235,7 @@ def cmd_load(args: argparse.Namespace) -> None:
     statements, longest = d1_load_sql(export)
     print(f"statements: {len(statements)}, longest: {longest} bytes")
     if longest > D1_MAX_STATEMENT_BYTES:
-        print(f"warning: longest statement exceeds D1's {D1_MAX_STATEMENT_BYTES} byte limit")
+        raise SystemExit(f"a statement exceeds D1's {D1_MAX_STATEMENT_BYTES} byte limit")
     with tempfile.NamedTemporaryFile("w", suffix=".sql", encoding="utf-8", delete=False) as f:
         f.write("\n".join(statements) + "\n")
         sql_path = f.name
@@ -230,8 +246,7 @@ def cmd_load(args: argparse.Namespace) -> None:
     print("loaded")
 
 
-def cmd_readback(args: argparse.Namespace) -> None:
-    target = target_args(args)
+def read_d1(target: list[str]) -> Export:
     columns: dict[str, dict[str, str]] = {}
     rows: dict[str, list[dict]] = {}
     for name, spec in TABLES.items():
@@ -240,18 +255,29 @@ def cmd_readback(args: argparse.Namespace) -> None:
         if set(columns[name]) != set(spec.columns):
             raise SystemExit(f"D1 table {name} columns differ from spec.py")
         rows[name] = []
-        offset = 0
-        while True:
+        where = ""
+        while True:  # keyset paging: no row skipped or repeated by an offset shift
             page = d1_query(
-                target,
-                f"SELECT * FROM {name} ORDER BY {spec.pk} LIMIT {READ_PAGE} OFFSET {offset}",
+                target, f"SELECT * FROM {name}{where} ORDER BY {spec.pk} LIMIT {READ_PAGE}"
             )
             rows[name] += page
             if len(page) < READ_PAGE:
                 break
-            offset += READ_PAGE
-    write_export(Path(args.out), Export({"source": "d1"}, columns, rows))
-    print(f"read back {sum(len(r) for r in rows.values())} rows from {len(rows)} tables")
+            last = d1_literal(spec.columns[spec.pk], str(page[-1][spec.pk]))
+            where = f" WHERE {spec.pk} > {last}"
+    return Export({"source": "d1"}, columns, rows)
+
+
+def cmd_readback(args: argparse.Namespace) -> None:
+    target = target_args(args)
+    first = read_d1(target)
+    second = read_d1(target)
+    if digests(first, TABLES) != digests(second, TABLES):
+        raise SystemExit("D1 changed while it was read; stop writes (kill switch) and retry")
+    write_export(Path(args.out), first)
+    print(
+        f"read back {sum(len(r) for r in first.rows.values())} rows from {len(first.rows)} tables"
+    )
 
 
 # --- checks -------------------------------------------------------------------
@@ -259,7 +285,7 @@ def cmd_readback(args: argparse.Namespace) -> None:
 
 def cmd_check(args: argparse.Namespace) -> None:
     export = read_export(Path(args.export))
-    validate(export)
+    validate(export, ALL_TABLES)
     print(f"snapshot_at: {export.meta.get('snapshot_at')}")
     for name, (count, digest) in digests(export, {**TABLES, **ARCHIVE_ONLY}).items():
         print(f"{name:24} {count:>8}  {digest[:16]}")
@@ -271,6 +297,8 @@ def cmd_check(args: argparse.Namespace) -> None:
 
 def cmd_compare(args: argparse.Namespace) -> None:
     a, b = read_export(Path(args.a)), read_export(Path(args.b))
+    validate(a)
+    validate(b)
     da, db = digests(a, TABLES), digests(b, TABLES)
     differ = 0
     print(f"{'table':24} {'rows A':>8} {'rows B':>8}  checksum")
@@ -297,7 +325,7 @@ def pg_literal(kind: str, value: Any) -> str:
         items = ", ".join("NULL" if i is None else _pg_quote(i) for i in value)
         return f"ARRAY[{items}]::text[]"
     if kind == "json":
-        return f"{_pg_quote(dump_json(value))}::jsonb"
+        return f"{_pg_quote(value)}::jsonb"
     cast = {"uuid": "::uuid", "ts": "::timestamptz"}.get(kind, "")
     return f"{_pg_quote(str(value))}{cast}"
 
@@ -306,20 +334,55 @@ def _pg_quote(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
 
+def _keyed(spec: Table, rows: list[dict]) -> dict[Any, dict]:
+    keyed: dict[Any, dict] = {}
+    for row in (canonical_row(spec, r) for r in rows):
+        if row[spec.pk] in keyed:
+            raise SystemExit("duplicate primary key in an export; refusing to build rollback SQL")
+        keyed[row[spec.pk]] = row
+    return keyed
+
+
+# Run inside the rollback transaction around the row changes. Unique constraints
+# and unique indexes (other than primary keys) are dropped first and recreated
+# last, so rows can trade unique values (a renamed watch and a new one taking
+# its old name) in any order; recreating them checks the final state. User
+# triggers are disabled, so updated_at keeps D1's value.
+_SAVE_UNIQUES = """CREATE TEMP TABLE rollback_uniques ON COMMIT DROP AS
+SELECT format('ALTER TABLE %s DROP CONSTRAINT %I', c.conrelid::regclass, c.conname) AS drop_sql,
+       format('ALTER TABLE %s ADD CONSTRAINT %I %s', c.conrelid::regclass, c.conname,
+              pg_get_constraintdef(c.oid)) AS create_sql
+FROM pg_constraint c
+WHERE c.contype = 'u' AND c.conrelid = ANY (ARRAY[{tables}]::regclass[])
+UNION ALL
+SELECT format('DROP INDEX %s', x.indexrelid::regclass), pg_get_indexdef(x.indexrelid)
+FROM pg_index x
+WHERE x.indisunique AND NOT x.indisprimary
+  AND x.indrelid = ANY (ARRAY[{tables}]::regclass[])
+  AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid = x.indexrelid
+                  AND c.conrelid = x.indrelid AND c.contype IN ('p', 'u', 'x'));"""
+_RUN = (
+    "DO $$ DECLARE r record; BEGIN "
+    "FOR r IN SELECT {col} FROM rollback_uniques LOOP EXECUTE r.{col}; END LOOP; END $$;"
+)
+
+
 def reverse_sql(freeze: Export, current: Export) -> tuple[list[str], dict[str, tuple[int, int]]]:
-    """Statements that turn the freeze snapshot into the current D1 state."""
+    """One Postgres transaction that turns the freeze snapshot into the current D1 state."""
     upserts: list[str] = []
     deferred: list[str] = []
     deletes: list[str] = []
+    guards: list[str] = []
+    touched: list[str] = []
     summary: dict[str, tuple[int, int]] = {}
     for name in LOAD_ORDER:
         spec = TABLES[name]
-        before = {
-            r[spec.pk]: r for r in (canonical_row(spec, x) for x in freeze.rows.get(name, []))
-        }
-        after = {
-            r[spec.pk]: r for r in (canonical_row(spec, x) for x in current.rows.get(name, []))
-        }
+        before = _keyed(spec, freeze.rows.get(name, []))
+        after = _keyed(spec, current.rows.get(name, []))
+        guards.append(
+            f"IF (SELECT count(*) FROM {name}) <> {len(before)} THEN "
+            f"RAISE EXCEPTION '{name} row count differs from the freeze export'; END IF;"
+        )
         # Compare encodings, not values: Decimal("2.5") == Decimal("2.50"), but the
         # checksum (and Postgres jsonb) tell them apart.
         changed = [
@@ -327,6 +390,8 @@ def reverse_sql(freeze: Export, current: Export) -> tuple[list[str], dict[str, t
         ]
         gone = [k for k in before if k not in after]
         summary[name] = (len(changed), len(gone))
+        if changed or gone:
+            touched.append(name)
         cols = list(spec.columns)
         for key in sorted(changed):
             row = after[key]
@@ -349,18 +414,35 @@ def reverse_sql(freeze: Export, current: Export) -> tuple[list[str], dict[str, t
         if gone:
             keys = ", ".join(pg_literal(spec.columns[spec.pk], k) for k in sorted(gone))
             deletes.insert(0, f"DELETE FROM {name} WHERE {spec.pk} IN ({keys});")
-    return ["BEGIN;", *deletes, *upserts, *deferred, "COMMIT;"], summary
+    guard = "DO $$ BEGIN " + " ".join(guards) + " END $$;"
+    if not touched:
+        return ["BEGIN;", guard, "COMMIT;"], summary
+    tables = ", ".join(f"'{t}'" for t in touched)
+    return [
+        "BEGIN;",
+        guard,
+        _SAVE_UNIQUES.format(tables=tables),
+        _RUN.format(col="drop_sql"),
+        *(f"ALTER TABLE {t} DISABLE TRIGGER USER;" for t in touched),
+        *deletes,
+        *upserts,
+        *deferred,
+        _RUN.format(col="create_sql"),
+        *(f"ALTER TABLE {t} ENABLE TRIGGER USER;" for t in touched),
+        "COMMIT;",
+    ], summary
 
 
 def cmd_reverse(args: argparse.Namespace) -> None:
     freeze, current = read_export(Path(args.freeze)), read_export(Path(args.current))
-    validate(freeze)
+    validate(freeze, ALL_TABLES)
+    validate(current)
     statements, summary = reverse_sql(freeze, current)
     Path(args.out).write_text("\n".join(statements) + "\n", encoding="utf-8")
     for name, (changed, gone) in summary.items():
         if changed or gone:
             print(f"{name:24} upsert {changed:>6}  delete {gone:>6}")
-    print(f"wrote {len(statements) - 2} statements")
+    print(f"wrote {sum(changed + gone for changed, gone in summary.values())} row changes")
 
 
 def main() -> None:
