@@ -84,11 +84,15 @@ describe('formatTimeAgo', () => {
 
   it('returns formatted date for times more than 7 days ago', () => {
     const dateString = '2024-12-20T12:00:00Z'; // 12 days ago
+    const format = vi.spyOn(Date.prototype, 'toLocaleDateString');
     const result = formatTimeAgo(dateString);
-    // Older dates use the runtime's locale date format, so compare against it
-    // rather than one locale's spelling.
+    // Older dates use the viewer's locale format, so check which date was
+    // formatted rather than one locale's spelling of it.
     expect(result).not.toContain('ago');
-    expect(result).toBe(new Date(dateString).toLocaleDateString());
+    expect(format).toHaveBeenCalledTimes(1);
+    expect((format.mock.contexts[0] as Date).getTime()).toBe(Date.parse(dateString));
+    expect(result).toBe(format.mock.results[0].value);
+    format.mockRestore();
   });
 
   it('handles edge case at exactly 1 minute', () => {
