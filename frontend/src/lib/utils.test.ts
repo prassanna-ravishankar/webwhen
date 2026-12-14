@@ -85,9 +85,10 @@ describe('formatTimeAgo', () => {
   it('returns formatted date for times more than 7 days ago', () => {
     const dateString = '2024-12-20T12:00:00Z'; // 12 days ago
     const result = formatTimeAgo(dateString);
-    // toLocaleDateString format varies by locale, just check it's not relative
+    // Older dates use the runtime's locale date format, so compare against it
+    // rather than one locale's spelling.
     expect(result).not.toContain('ago');
-    expect(result).toContain('12/20/2024');
+    expect(result).toBe(new Date(dateString).toLocaleDateString());
   });
 
   it('handles edge case at exactly 1 minute', () => {
