@@ -66,11 +66,11 @@ def _trim(content: object) -> object:
 
 def _acted(message: ModelMessage) -> bool:
     """A request carrying a tool result that ran: the model read what came before
-    and acted on it. Retries (invalid arguments, a rejected answer), errors and
-    budget refusals don't count."""
+    and acted on it. Retries (invalid arguments, a rejected answer), failed or
+    denied calls, errors and budget refusals don't count."""
     return isinstance(message, ModelRequest) and any(
         isinstance(part, ToolReturnPart)
-        and part.outcome != "retried"
+        and part.outcome == "success"
         and not _failed(part.content)
         for part in message.parts
     )
@@ -114,6 +114,6 @@ def search_budget_note(ctx: RunContext[MonitoringDeps]) -> str:
     left = max(budget - used, 0)
     return (
         f"Searches used: {used} of {budget} ({left} left). Decide from what you have "
-        "unless a specific gap remains; do not repeat a query, and use fetch_url to "
+        "unless a specific gap remains; do not repeat a query that returned results, and use fetch_url to "
         "read a page you already found."
     )

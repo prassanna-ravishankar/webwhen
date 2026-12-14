@@ -325,8 +325,20 @@ SEARCH_BUDGET_SPENT = (
 )
 SEARCH_BUDGET_BUSY = (
     "The rest of this run's search budget is held by your searches still running. "
-    "If one of them fails its slot comes back; ask again then if you still need this."
+    "If one of them fails, its slot comes back: then send this same search again if "
+    "you still need it."
 )
+
+
+# What reading a provider answer of the wrong shape raises (e.g. [] where an
+# object was expected, or null where a dict was).
+UNEXPECTED_SHAPE = (AttributeError, KeyError, TypeError, ValueError)
+
+
+def _unexpected_response(provider: str) -> ToolError:
+    return ToolError(
+        error=f"{provider} returned an answer webwhen could not read. Try another tool."
+    )
 
 
 class _SearchSlot:
@@ -504,7 +516,11 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
             except (perplexity.APIError, ValueError) as e:
                 slot.refund()
                 return _provider_error("Perplexity search", e)
-            return _perplexity_results(ctx, response)
+            try:
+                return _perplexity_results(ctx, response)
+            except UNEXPECTED_SHAPE:
+                slot.refund()
+                return _unexpected_response("Perplexity")
 
     @agent.tool(include_return_schema=True)
     async def parallel_search(
@@ -527,7 +543,11 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
             except (parallel.APIError, ValueError) as e:
                 slot.refund()
                 return _provider_error("Parallel search", e)
-            return _parallel_results(ctx, result)
+            try:
+                return _parallel_results(ctx, result)
+            except UNEXPECTED_SHAPE:
+                slot.refund()
+                return _unexpected_response("Parallel")
 
     @agent.tool(include_return_schema=True)
     async def twitter_search(
@@ -556,8 +576,12 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
                 tweets := body.get("tweets", []), list
             ):
                 slot.refund()
-                return ToolError(error="Unexpected response shape from Twitter API")
-            return _twitter_results(ctx, tweets)
+                return _unexpected_response("Twitter")
+            try:
+                return _twitter_results(ctx, tweets)
+            except UNEXPECTED_SHAPE:
+                slot.refund()
+                return _unexpected_response("Twitter")
 
     @agent.tool(include_return_schema=True)
     async def fetch_url(ctx: RunContext[MonitoringDeps], url: str) -> FetchResult:

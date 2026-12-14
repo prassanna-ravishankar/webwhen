@@ -57,12 +57,13 @@ def url(n: int) -> str:
     return f"https://example.org/notes-{n}"
 
 
-Failure = Literal["api", "unreadable"] | None
+Failure = Literal["api", "unreadable", "wrong_shape"] | None
 
 
 def clients(fail: Failure = None) -> Clients:
     """Every search tool returns one long, distinct result per call, or fails:
-    "api" with the provider's error, "unreadable" with a body the SDK can't read."""
+    "api" with the provider's error, "unreadable" with a body the SDK can't read,
+    "wrong_shape" with valid JSON of the wrong structure."""
     calls = 0
 
     def next_n() -> int:
@@ -75,6 +76,8 @@ def clients(fail: Failure = None) -> Clients:
             raise parallel.APIError("down", request=PROVIDER_REQUEST, body=None)
         if fail == "unreadable":
             json.loads("<html>")
+        if fail == "wrong_shape":
+            return []
         n = next_n()
         return SimpleNamespace(
             results=[
@@ -89,6 +92,8 @@ def clients(fail: Failure = None) -> Clients:
             raise perplexity.APIError("down", request=PROVIDER_REQUEST, body=None)
         if fail == "unreadable":
             json.loads("<html>")
+        if fail == "wrong_shape":
+            return []
         n = next_n()
         return SimpleNamespace(
             results=[
@@ -105,6 +110,10 @@ def clients(fail: Failure = None) -> Clients:
     async def twitter_get(*_, **__):
         if fail == "api":
             raise httpx.ConnectError("down")
+        if fail == "wrong_shape":
+            return httpx.Response(
+                200, json={"tweets": [{"author": None}]}, request=PROVIDER_REQUEST
+            )
         if fail == "unreadable":
             return httpx.Response(
                 200, json=["not", "an", "object"], request=PROVIDER_REQUEST
@@ -207,7 +216,7 @@ async def test_searches_past_the_budget_are_refused_without_calling_the_provider
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("tool", SEARCH_TOOLS)
-@pytest.mark.parametrize("fail", ["api", "unreadable"])
+@pytest.mark.parametrize("fail", ["api", "unreadable", "wrong_shape"])
 async def test_a_search_that_returned_nothing_does_not_spend_the_budget(tool, fail):
     model, deps = await run(SEARCH_BUDGET + 2, tool=tool, fail=fail)
     assert provider(deps, tool).await_count == SEARCH_BUDGET + 2
@@ -456,6 +465,14 @@ def test_results_stay_whole_until_the_model_acts_on_them():
             outcome="retried",
         )
     )
+    failed = request_with(
+        ToolReturnPart(
+            tool_name="parallel_search",
+            content="the tool failed",
+            tool_call_id="c2",
+            outcome="failed",
+        )
+    )
     for messages in (
         [result_request, ModelResponse(parts=[]), retry],
         [
@@ -465,6 +482,7 @@ def test_results_stay_whole_until_the_model_acts_on_them():
         ],
         [result_request, called(), invalid],
         [result_request, called("final_result"), retried],
+        [result_request, called(), failed],
     ):
         first = trim_seen_results(messages)[0]
         assert isinstance(first, ModelRequest)
