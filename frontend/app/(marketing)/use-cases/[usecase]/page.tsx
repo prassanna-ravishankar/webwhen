@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const title = data.seoTitle ?? `${data.heroHeadline} — webwhen`
   const description = data.seoDescription ?? data.heroLede
   return {
-    title,
+    title: { absolute: title },
     description,
     alternates: { canonical: `/use-cases/${data.slug}` },
     openGraph: openGraph({

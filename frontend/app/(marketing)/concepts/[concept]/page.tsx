@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const data = CONCEPTS[concept]
   if (!data) return { title: 'Not found', robots: { index: false } }
   return {
-    title: data.metaTitle,
+    title: { absolute: data.metaTitle },
     description: data.metaDescription,
     alternates: { canonical: `/concepts/${data.slug}` },
     openGraph: openGraph({

@@ -7,7 +7,7 @@ import marketingStyles from '@/components/marketing/marketing.module.css'
 import { openGraph } from '../../../lib/seo/openGraph'
 
 export const metadata: Metadata = {
-  title: 'Privacy — webwhen',
+  title: { absolute: 'Privacy — webwhen' },
   description:
     "How webwhen handles your data, why we collect what we do, and what we don't do with it.",
   alternates: { canonical: '/privacy' },
