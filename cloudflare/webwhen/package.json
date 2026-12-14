@@ -1,0 +1,8 @@
+{
+  "name": "webwhen-cloudflare",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "wrangler": "4.173.1"
+  }
+}

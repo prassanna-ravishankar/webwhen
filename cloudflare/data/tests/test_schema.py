@@ -1,0 +1,64 @@
+"""The D1 migration, spec.py and the production Postgres schema agree."""
+
+import re
+import sqlite3
+from pathlib import Path
+
+from spec import ALL_TABLES, TABLES
+
+HERE = Path(__file__).resolve().parent
+MIGRATION = HERE.parent.parent / "webwhen" / "migrations" / "0001_init.sql"
+PG_SCHEMA = HERE / "pg_schema.sql"
+
+
+def _d1_columns() -> dict[str, set[str]]:
+    db = sqlite3.connect(":memory:")
+    db.executescript(MIGRATION.read_text())
+    tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+    return {t: {c[1] for c in db.execute(f"PRAGMA table_info({t})")} for t in tables}
+
+
+def _pg_columns() -> dict[str, set[str]]:
+    columns: dict[str, set[str]] = {}
+    sql = PG_SCHEMA.read_text()
+    for name, body in re.findall(r"CREATE TABLE (\w+) \((.*?)\n\);", sql, re.S):
+        names = set()
+        for line in body.splitlines():
+            word = line.strip().split(" ", 1)[0]
+            if word and word.upper() not in {"CONSTRAINT", "CHECK", "PRIMARY", "UNIQUE"}:
+                names.add(word)
+        columns[name] = names
+    return columns
+
+
+def test_d1_migration_matches_spec():
+    d1 = _d1_columns()
+    for name, spec in TABLES.items():
+        assert d1[name] == set(spec.columns), name
+
+
+def test_spec_covers_every_production_table_and_column():
+    pg = _pg_columns()
+    assert set(pg) == set(ALL_TABLES)
+    for name, cols in pg.items():
+        expected = set(ALL_TABLES[name].columns)
+        if name == "apscheduler_jobs":
+            cols = cols - {"job_state"}  # exported without the pickled job
+        assert cols == expected, name
+
+
+def test_d1_enforces_foreign_keys_and_checks():
+    db = sqlite3.connect(":memory:")
+    db.executescript(MIGRATION.read_text())
+    db.execute("PRAGMA foreign_keys = ON")
+    try:
+        db.execute("INSERT INTO tasks (user_id, name) VALUES ('missing-user', 'x')")
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("a task for a missing user was accepted")
+    db.execute("INSERT INTO users (clerk_user_id, email) VALUES ('c1', 'a@example.test')")
+    user = db.execute("SELECT id, created_at FROM users").fetchone()
+    uuid4 = r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+    assert re.fullmatch(uuid4, user[0])
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z", user[1])
