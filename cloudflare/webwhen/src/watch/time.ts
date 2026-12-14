@@ -8,15 +8,26 @@ export function d1Time(ms: number): string {
   return new Date(ms).toISOString().replace(/Z$/, "000Z");
 }
 
-// Parse an ISO time as Python's _parse_next_run does: a value without an
-// offset is UTC, and anything unparseable is null.
+const ISO =
+  /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,6}))?)?)?(?:(Z)|([+-])(\d{2})(?::?(\d{2}))?)?$/i;
+
+// Parse an ISO time as Python's _parse_next_run (datetime.fromisoformat) does:
+// extended ISO only, a value without an offset is UTC, and anything else,
+// including impossible dates, is null. Date.parse is not used: it accepts far
+// more ("2027", "December 20, 2026") and rolls 30 February over.
 export function parseTime(value: string | null | undefined): number | null {
-  let text = value?.trim();
-  if (!text) return null;
-  text = text.replace(/^(\d{4}-\d{2}-\d{2})[ t]/, "$1T");
-  if (text.includes("T") && !/(z|[+-]\d{2}:?\d{2})$/i.test(text)) text += "Z";
-  const ms = Date.parse(text);
-  return Number.isNaN(ms) ? null : ms;
+  const text = value?.trim().replace(/^(\d{4}-\d{2}-\d{2}) /, "$1T");
+  const m = text ? ISO.exec(text) : null;
+  if (!m) return null;
+  const [y, mo, d, h = 0, mi = 0, sec = 0] = [m[1], m[2], m[3], m[4], m[5], m[6]].map((v) => (v === undefined ? undefined : Number(v))) as number[];
+  const ms = m[7] ? Number(m[7].padEnd(6, "0").slice(0, 3)) : 0;
+  const local = Date.UTC(y, mo - 1, d, h, mi, sec, ms);
+  const check = new Date(local);
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d || check.getUTCHours() !== h || check.getUTCMinutes() !== mi || check.getUTCSeconds() !== sec) {
+    return null;
+  }
+  const offsetMin = m[9] ? (m[9] === "-" ? -1 : 1) * (Number(m[10]) * 60 + Number(m[11] ?? 0)) : 0;
+  return local - offsetMin * 60_000;
 }
 
 // _resolve_next_run: the agent's next_run if it is in the future, otherwise

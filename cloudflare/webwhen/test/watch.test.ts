@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { getAgentByName } from "agents";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PAUSED_REARM_MS, RECOVERY_MS } from "../src/watch/agent";
+import { MAX_CUT_OFFS, PAUSED_REARM_MS, TURN_WATCHDOG_MS } from "../src/watch/agent";
 import { checkHealth } from "../src/watch/health";
 import { d1Time, FALLBACK_MS, HOUR_MS, parseTime, resolveNextRun, seedWakeAt } from "../src/watch/time";
 import type { Env, TurnStep } from "./entry";
@@ -59,6 +59,10 @@ function setNow(ms: number): void {
   vi.setSystemTime(ms);
 }
 
+async function wakesAt(stub: Awaited<ReturnType<typeof watch>>): Promise<number[]> {
+  return (await stub.pendingWakes()).map((w) => w.atMs);
+}
+
 // Seed a watch due at `dueAt` with a scripted turn.
 async function seeded(dueAt: number, steps: TurnStep[] = []) {
   const taskId = await addWatch();
@@ -99,7 +103,12 @@ describe("time rules (Python parity)", () => {
     expect(parseTime("2026-12-15 10:00:00")).toBe(at);
     expect(parseTime("2026-12-15T10:00:00.123456Z")).toBe(at + 123);
     expect(parseTime("  2026-12-15T10:00:00Z ")).toBe(at);
-    for (const bad of [null, "", "   ", "tomorrow", "2026-13-45T99:00:00Z"]) expect(parseTime(bad)).toBeNull();
+    expect(parseTime("2026-12-15T10:00:00+00")).toBe(at);
+    expect(parseTime("2026-12-15")).toBe(Date.parse("2026-12-15T00:00:00Z"));
+    // Rejected by datetime.fromisoformat, accepted by Date.parse.
+    for (const bad of [null, "", "   ", "tomorrow", "2026-13-45T99:00:00Z", "2027", "1", "December 20, 2026", "2026-02-30T10:00:00Z"]) {
+      expect(parseTime(bad)).toBeNull();
+    }
   });
 
   it("resolves next_run as _resolve_next_run does: past, null and garbage become +24 h", () => {
@@ -121,7 +130,7 @@ describe("time rules (Python parity)", () => {
 describe("watch runtime", () => {
   it("seeding arms one wake and mirrors it; a past next_run is armed 60-600 s out", async () => {
     const { taskId, stub } = await seeded(T0 + HOUR_MS);
-    expect(await stub.pendingWakes()).toEqual([T0 + HOUR_MS]);
+    expect(await wakesAt(stub)).toEqual([T0 + HOUR_MS]);
     expect(await mirror(taskId)).toBe(T0 + HOUR_MS);
 
     const late = await addWatch();
@@ -138,7 +147,7 @@ describe("watch runtime", () => {
     expect(await stub.turns()).toEqual([]); // not due yet
     await fireAt(stub, T0 + HOUR_MS);
     expect(await stub.turns()).toEqual([{ dueAtMs: T0 + HOUR_MS, startedAtMs: T0 + HOUR_MS }]);
-    expect(await stub.pendingWakes()).toEqual([next]);
+    expect(await wakesAt(stub)).toEqual([next]);
     expect(await mirror(taskId)).toBe(next);
   });
 
@@ -148,12 +157,12 @@ describe("watch runtime", () => {
     let at = due;
     for (let i = 0; i < 3; i++) {
       await fireAt(stub, at);
-      expect(await stub.pendingWakes()).toEqual([at + FALLBACK_MS]);
+      expect(await wakesAt(stub)).toEqual([at + FALLBACK_MS]);
       at += FALLBACK_MS;
     }
     // A retry time in the past is pushed to the minimum retry delay.
     await fireAt(stub, at);
-    expect(await stub.pendingWakes()).toEqual([at + 60_000]);
+    expect(await wakesAt(stub)).toEqual([at + 60_000]);
     expect(await mirror(taskId)).toBe(at + 60_000);
     expect((await stub.turns()).length).toBe(4);
   });
@@ -162,32 +171,83 @@ describe("watch runtime", () => {
     const due = T0 + HOUR_MS;
     const { taskId, stub } = await seeded(due, ["throw"]);
     await fireAt(stub, due);
-    expect(await stub.pendingWakes()).toEqual([due + FALLBACK_MS]);
+    expect(await wakesAt(stub)).toEqual([due + FALLBACK_MS]);
     expect(await mirror(taskId)).toBe(due + FALLBACK_MS);
   });
 
-  it("eviction mid-turn: the fallback is armed before the turn, and the cut-off run is re-armed a minute out", async () => {
+  // Fire the due wake with a turn that hangs, then cut the object off.
+  async function cutOff(stub: Awaited<ReturnType<typeof watch>>, at: number, turnsBefore: number): Promise<void> {
+    setNow(at);
+    const firing = runDurableObjectAlarm(stub).catch(() => "aborted");
+    await until(async () => (await stub.turns()).length === turnsBefore + 1);
+    await abortAllDurableObjects();
+    await firing;
+  }
+
+  it("eviction mid-turn: the watchdog armed before the turn runs the run again", async () => {
     const due = T0 + HOUR_MS;
     const { taskId, stub } = await seeded(due, ["hang", { nextRun: null }]);
     setNow(due);
     const firing = runDurableObjectAlarm(stub).catch(() => "aborted");
     await until(async () => (await stub.turns()).length === 1);
-    // While the turn runs, the watch already holds the fallback.
-    expect(await stub.pendingWakes()).toEqual([due + FALLBACK_MS]);
-    expect(await mirror(taskId)).toBe(due + FALLBACK_MS);
-
+    // While the turn runs, the watch holds the watchdog, for the same run.
+    expect(await stub.pendingWakes()).toEqual([{ atMs: due + TURN_WATCHDOG_MS, dueAtMs: due }]);
+    expect(await mirror(taskId)).toBe(due + TURN_WATCHDOG_MS);
     await abortAllDurableObjects();
     await firing;
-    const restarted = await watch(taskId);
-    // Starting again finds the cut-off turn and re-arms that run.
-    expect(await restarted.pendingWakes()).toEqual([due + RECOVERY_MS]);
-    expect(await mirror(taskId)).toBe(due + RECOVERY_MS);
-    await fireAt(restarted, due + RECOVERY_MS);
-    expect((await restarted.turns()).map((t) => t.dueAtMs)).toEqual([due, due]);
-    expect(await restarted.pendingWakes()).toEqual([due + RECOVERY_MS + FALLBACK_MS]);
-    // Nothing else is left to fire: the fallback from the cut-off turn is gone.
-    await fireAt(restarted, due + 2 * FALLBACK_MS);
-    expect((await restarted.turns()).length).toBe(3);
+
+    // Nothing touches the object until the watchdog's own alarm.
+    const after = await watch(taskId);
+    await fireAt(after, due + TURN_WATCHDOG_MS);
+    expect((await after.turns()).map((t) => t.dueAtMs)).toEqual([due, due]);
+    expect(await wakesAt(after)).toEqual([due + TURN_WATCHDOG_MS + FALLBACK_MS]);
+    await fireAt(after, due + TURN_WATCHDOG_MS + FALLBACK_MS);
+    expect((await after.turns()).length).toBe(3);
+  });
+
+  it("a run cut off three times is given up, and the watch waits 24 h", async () => {
+    const due = T0 + HOUR_MS;
+    const { taskId } = await seeded(due, ["hang", "hang", "hang"]);
+    let at = due;
+    for (let i = 0; i < MAX_CUT_OFFS; i++) {
+      await cutOff(await watch(taskId), at, i);
+      at += TURN_WATCHDOG_MS;
+    }
+    const after = await watch(taskId);
+    await fireAt(after, at);
+    expect((await after.turns()).length).toBe(MAX_CUT_OFFS);
+    expect(await wakesAt(after)).toEqual([at + FALLBACK_MS]);
+    expect(await mirror(taskId)).toBe(at + FALLBACK_MS);
+  });
+
+  it("the watchdog firing while the turn still runs keeps watching", async () => {
+    const due = T0 + HOUR_MS;
+    const { stub } = await seeded(due, ["hang"]);
+    setNow(due);
+    const firing = runDurableObjectAlarm(stub).catch(() => "aborted");
+    await until(async () => (await stub.turns()).length === 1);
+    const watchdog = (await stub.armed())!;
+    setNow(watchdog.atMs);
+    await stub.deliver(watchdog, watchdog.id);
+    expect(await stub.pendingWakes()).toEqual([{ atMs: watchdog.atMs + TURN_WATCHDOG_MS, dueAtMs: due }]);
+    expect(await stub.turns()).toHaveLength(1);
+    await abortAllDurableObjects();
+    await firing;
+  });
+
+  it("cut off after the run finished but before its successor was armed: no second turn, a wake at +24 h", async () => {
+    const due = T0 + HOUR_MS;
+    const { taskId, stub } = await seeded(due);
+    await fireAt(stub, due);
+    // Re-create that state on the next run: its watchdog armed, the run recorded.
+    const next = due + FALLBACK_MS;
+    await stub.script(["hang"]);
+    await cutOff(stub, next, 1);
+    const after = await watch(taskId);
+    await after.cutAfterFinish();
+    await fireAt(after, next + TURN_WATCHDOG_MS);
+    expect(await after.turns()).toHaveLength(2);
+    expect(await wakesAt(after)).toEqual([next + TURN_WATCHDOG_MS + FALLBACK_MS]);
   });
 
   it("a duplicate alarm runs no second turn", async () => {
@@ -196,10 +256,10 @@ describe("watch runtime", () => {
     const first = (await stub.armed())!;
     // A second schedule row for the same run.
     await stub.scheduleDuplicate({ dueAtMs: due, atMs: due });
-    expect((await stub.pendingWakes()).length).toBe(2);
+    expect((await wakesAt(stub)).length).toBe(2);
     await fireAt(stub, due);
     expect(await stub.turns()).toHaveLength(1);
-    expect(await stub.pendingWakes()).toEqual([due + HOUR_MS]);
+    expect(await wakesAt(stub)).toEqual([due + HOUR_MS]);
 
     // The same wake delivered again later, after its run finished.
     await stub.deliver({ dueAtMs: due, atMs: due }, first.id);
@@ -210,7 +270,7 @@ describe("watch runtime", () => {
     setNow(due + HOUR_MS);
     await Promise.all([stub.deliver(armed, armed.id), stub.deliver(armed, armed.id)]);
     expect(await stub.turns()).toHaveLength(2);
-    expect(await stub.pendingWakes()).toEqual([due + 2 * HOUR_MS]);
+    expect(await wakesAt(stub)).toEqual([due + 2 * HOUR_MS]);
   });
 
   it("a wake that was replaced does not run, even for a later run", async () => {
@@ -220,7 +280,7 @@ describe("watch runtime", () => {
     const stray = { dueAtMs: due + 2 * HOUR_MS, atMs: due + 2 * HOUR_MS };
     const strayId = await stub.scheduleDuplicate(stray);
     await fireAt(stub, due);
-    expect(await stub.pendingWakes()).toEqual([due + HOUR_MS]);
+    expect(await wakesAt(stub)).toEqual([due + HOUR_MS]);
     setNow(stray.atMs);
     await stub.deliver(stray, strayId);
     expect(await stub.turns()).toHaveLength(1);
@@ -229,12 +289,12 @@ describe("watch runtime", () => {
   it("two deliveries of the armed wake while D1 is slow run one turn", async () => {
     const due = T0 + HOUR_MS;
     const { stub } = await seeded(due);
-    await stub.setStoreDelay(50);
+    await stub.setFaults({ storeDelayMs: 50 });
     const armed = (await stub.armed())!;
     setNow(due);
     await Promise.all([stub.deliver(armed, armed.id), stub.deliver(armed, armed.id)]);
     expect(await stub.turns()).toHaveLength(1);
-    expect(await stub.pendingWakes()).toEqual([due + FALLBACK_MS]);
+    expect(await wakesAt(stub)).toEqual([due + FALLBACK_MS]);
   });
 
   it("a deploy with a wake pending: the wake survives the restart and runs once", async () => {
@@ -242,10 +302,10 @@ describe("watch runtime", () => {
     const { taskId, stub } = await seeded(due);
     await evictDurableObject(stub);
     const after = await watch(taskId);
-    expect(await after.pendingWakes()).toEqual([due]);
+    expect(await wakesAt(after)).toEqual([due]);
     await fireAt(after, due);
     expect(await after.turns()).toHaveLength(1);
-    expect(await after.pendingWakes()).toEqual([due + FALLBACK_MS]);
+    expect(await wakesAt(after)).toEqual([due + FALLBACK_MS]);
   });
 
   it("kill switch on with wakes pending: no turn, re-armed every 5 minutes; off: each run happens once, for its own due time", async () => {
@@ -258,7 +318,7 @@ describe("watch runtime", () => {
     await fireAt(b.stub, dueB);
     for (const w of [a, b]) {
       expect(await w.stub.turns()).toEqual([]);
-      expect(await w.stub.pendingWakes()).toEqual([dueB + PAUSED_REARM_MS]);
+      expect(await wakesAt(w.stub)).toEqual([dueB + PAUSED_REARM_MS]);
     }
     // The mirror keeps each run's own due time.
     expect(await mirror(a.taskId)).toBe(dueA);
@@ -274,7 +334,7 @@ describe("watch runtime", () => {
     await fireAt(b.stub, resumed);
     expect((await a.stub.turns()).map((t) => t.dueAtMs)).toEqual([dueA]);
     expect((await b.stub.turns()).map((t) => t.dueAtMs)).toEqual([dueB]);
-    expect(await a.stub.pendingWakes()).toEqual([resumed + FALLBACK_MS]);
+    expect(await wakesAt(a.stub)).toEqual([resumed + FALLBACK_MS]);
   });
 
   it("a missing kill-switch flag counts as on", async () => {
@@ -288,22 +348,23 @@ describe("watch runtime", () => {
     }
   });
 
-  it("a watch paused in D1 is stopped at its next wake: no turn, no wake", async () => {
+  it.each(["paused", "completed", "deleted"])("a watch %s in D1 is stopped at its next wake: no turn, no wake", async (change) => {
     const { taskId, stub } = await seeded(T0 + HOUR_MS);
-    await E.DB.prepare("UPDATE tasks SET state = 'paused' WHERE id = ?").bind(taskId).run();
+    const sql = change === "deleted" ? "DELETE FROM tasks WHERE id = ?" : `UPDATE tasks SET state = '${change}' WHERE id = ?`;
+    await E.DB.prepare(sql).bind(taskId).run();
     await fireAt(stub, T0 + HOUR_MS);
     expect(await stub.turns()).toEqual([]);
-    expect(await stub.pendingWakes()).toEqual([]);
+    expect(await wakesAt(stub)).toEqual([]);
   });
 
   it("D1 unreachable at the wake: no turn, the same run is tried 5 minutes later", async () => {
     const due = T0 + HOUR_MS;
     const { stub } = await seeded(due);
-    await stub.setStoreDown(true);
+    await stub.setFaults({ storeDown: true });
     await fireAt(stub, due);
     expect(await stub.turns()).toEqual([]);
     expect(await stub.armed()).toMatchObject({ dueAtMs: due, atMs: due + PAUSED_REARM_MS });
-    await stub.setStoreDown(false);
+    await stub.setFaults({});
     await fireAt(stub, due + PAUSED_REARM_MS);
     expect((await stub.turns()).map((t) => t.dueAtMs)).toEqual([due]);
   });
@@ -330,8 +391,15 @@ describe("health cron", () => {
 
     // Nothing changed.
     expect(await mirror(drifted.taskId)).toBe(T0 + 5 * HOUR_MS);
-    expect(await drifted.stub.pendingWakes()).toEqual([T0 + 2 * HOUR_MS]);
-    expect(await (await watch(unarmed)).pendingWakes()).toEqual([]);
+    expect(await wakesAt(drifted.stub)).toEqual([T0 + 2 * HOUR_MS]);
+    expect(await wakesAt((await watch(unarmed)))).toEqual([]);
+
+    // An object that cannot be asked is reported; the rest of the report stands.
+    await doubled.stub.setFaults({ pendingWakesFails: true });
+    const partial = await checkHealth(E as never, T0);
+    expect(partial.errors.map((e) => e.taskId)).toEqual([doubled.taskId]);
+    expect(partial.drift.map((d) => d.taskId).sort()).toEqual([drifted.taskId, unarmed].sort());
+    await doubled.stub.setFaults({});
 
     // With the kill switch on, a re-armed wake is not drift; a missing one is.
     await setPaused(true);
@@ -340,6 +408,13 @@ describe("health cron", () => {
     expect(paused.paused).toBe(true);
     expect(paused.drift.map((d) => d.taskId)).not.toContain(fine.taskId);
     expect(paused.drift.map((d) => d.taskId)).toContain(unarmed);
+    // Every watch waits while the switch is on: nothing is overdue.
+    const later = await checkHealth(E as never, T0 + 3 * HOUR_MS);
+    expect(later.overdue).toEqual([]);
+    // Turned off, the re-armed wake has not fired yet: still not drift.
+    await setPaused(false);
+    const resumed = await checkHealth(E as never, T0 + HOUR_MS + 60_000);
+    expect(resumed.drift.map((d) => d.taskId)).not.toContain(fine.taskId);
     await E.DB.prepare("DELETE FROM task_executions WHERE id = ?").bind(execution).run();
   });
 });

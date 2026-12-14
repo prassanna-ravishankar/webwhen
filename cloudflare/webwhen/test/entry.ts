@@ -211,9 +211,14 @@ export default {
 // cut off by eviction). An empty script returns { nextRun: null }.
 export type TurnStep = TurnResult | "throw" | "hang";
 
+export interface Faults {
+  storeDown?: boolean; // every D1 call fails
+  storeDelayMs?: number; // the kill-switch read is slow
+  pendingWakesFails?: boolean; // the health check cannot ask this object
+}
+
 export class TestWatch extends WatchAgent<Env> {
-  private storeDown = false;
-  private storeDelayMs = 0;
+  private faults: Faults = {};
 
   async script(steps: TurnStep[]): Promise<void> {
     await this.ctx.storage.put("script", steps);
@@ -238,24 +243,37 @@ export class TestWatch extends WatchAgent<Env> {
     return (await this.schedule(new Date(p.atMs), "wake", p)).id;
   }
 
-  async setStoreDown(down: boolean): Promise<void> {
-    this.storeDown = down;
+  async setFaults(faults: Faults): Promise<void> {
+    this.faults = faults;
   }
 
-  // Slow D1 reads, to widen the window between a wake's checks and its turn.
-  async setStoreDelay(ms: number): Promise<void> {
-    this.storeDelayMs = ms;
+  // The state an eviction between recording a finished run and arming its
+  // successor leaves behind.
+  async cutAfterFinish(): Promise<void> {
+    const armed = await this.armed();
+    await this.ctx.storage.put("lastDueAtMs", armed!.dueAtMs);
+    await this.ctx.storage.delete("inTurn");
+  }
+
+  async pendingWakes(): Promise<WakePayload[]> {
+    if (this.faults.pendingWakesFails) throw new Error("injected: object unavailable");
+    return super.pendingWakes();
   }
 
   protected store(): WatchStore {
     const real = super.store();
-    if (this.storeDelayMs) {
-      const delay = this.storeDelayMs;
-      return { ...real, paused: () => new Promise((r) => setTimeout(r, delay)).then(() => real.paused()), watchState: (id) => real.watchState(id), mirrorNextRun: (id, at) => real.mirrorNextRun(id, at) };
+    const f = this.faults;
+    if (f.storeDown) {
+      const down = () => Promise.reject(new Error("injected: D1 unreachable"));
+      return { paused: down, mirrorNextRun: down };
     }
-    if (!this.storeDown) return real;
-    const down = () => Promise.reject(new Error("injected: D1 unreachable"));
-    return { paused: down, watchState: down, mirrorNextRun: down };
+    return {
+      paused: async () => {
+        if (f.storeDelayMs) await new Promise((r) => setTimeout(r, f.storeDelayMs));
+        return real.paused();
+      },
+      mirrorNextRun: (id, at) => real.mirrorNextRun(id, at),
+    };
   }
 
   protected async turn(_taskId: string, dueAtMs: number): Promise<TurnResult> {
