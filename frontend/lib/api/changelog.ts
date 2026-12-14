@@ -1,10 +1,18 @@
+import { PHASE_PRODUCTION_BUILD } from 'next/constants'
 import type { ChangelogEntry } from '@/types/changelog'
 import { apiUrl } from './origin'
 
-// Fetched server-side with ISR (10min by default). The emitted JSON-LD is the #261
-// postcondition — at least one TechArticle item must appear in the
-// rendered HTML; the filesystem fallback below preserves that invariant
-// when the backend HTTP endpoint isn't reachable during `next build`.
+// Fetched server-side with ISR (10min by default). The emitted JSON-LD is the
+// #261 postcondition: at least one TechArticle item must appear in the
+// rendered HTML.
+//
+// When the API can't be read:
+// - During `next build`, read the fixture that scripts/sync-changelog-fixture.mjs
+//   (prebuild) copies from backend/static/changelog.json. The Docker builder's
+//   context is `frontend/` alone, so `../backend/` isn't reachable from there.
+// - At runtime, throw. The fixture isn't in the standalone image, and ISR keeps
+//   serving the last good page when a revalidation throws, rather than caching
+//   an empty changelog.
 export async function fetchChangelog(
   options: { revalidate?: number } = {},
 ): Promise<ChangelogEntry[]> {
@@ -17,14 +25,13 @@ export async function fetchChangelog(
       if (Array.isArray(data) && data.length > 0) return data
     }
   } catch {
-    // fall through to filesystem fallback
+    // handled below
   }
 
-  // Build-time fallback: scripts/sync-changelog-fixture.mjs (prebuild) copies
-  // backend/static/changelog.json into frontend/.changelog-fixture.json before
-  // `next build`. Resolving relative to ../backend/ doesn't work in the Docker
-  // builder stage because the frontend image's build context is `frontend/`
-  // alone — `../backend/` is outside the context.
+  if (process.env.NEXT_PHASE !== PHASE_PRODUCTION_BUILD) {
+    throw new Error('changelog unavailable from the API')
+  }
+
   try {
     const { readFile } = await import('node:fs/promises')
     const path = await import('node:path')
