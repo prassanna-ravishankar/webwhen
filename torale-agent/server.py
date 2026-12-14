@@ -212,7 +212,10 @@ class ToraleAgentExecutor(AgentExecutor):
                 )
         except Exception as e:
             logger.exception(
-                "%s outcome=failed task_id=%s", SALVAGE_MARKER, monitoring_task_id
+                "%s outcome=failed task_id=%s searches=%d",
+                SALVAGE_MARKER,
+                monitoring_task_id,
+                deps.searches,
             )
             raise limit from e
 
@@ -397,6 +400,7 @@ class ToraleAgentExecutor(AgentExecutor):
                     "monitoring_task_id": monitoring_task_id,
                     "model_name": e.model_name,
                     "status_code": e.status_code,
+                    "searches": deps.searches,
                 },
             )
             await self._emit_failure(
@@ -422,6 +426,7 @@ class ToraleAgentExecutor(AgentExecutor):
                     "user_id": user_id,
                     "monitoring_task_id": monitoring_task_id,
                     "error_type": type(e).__name__,
+                    "searches": deps.searches,
                 },
             )
             await self._emit_failure(

@@ -19,8 +19,6 @@ from pydantic_ai import RunContext
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
-    ModelResponse,
-    ToolCallPart,
     ToolReturnPart,
 )
 
@@ -66,18 +64,20 @@ def _trim(content: object) -> object:
 
 
 def _acted(message: ModelMessage) -> bool:
-    """A response that called a tool: the model read what came before and moved on."""
-    return isinstance(message, ModelResponse) and any(
-        isinstance(part, ToolCallPart) for part in message.parts
+    """A request carrying a tool result that ran: the model read what came before
+    and acted on it. Retries (invalid arguments, a rejected answer) don't count."""
+    return isinstance(message, ModelRequest) and any(
+        isinstance(part, ToolReturnPart) and part.outcome != "retried"
+        for part in message.parts
     )
 
 
 def trim_seen_results(messages: list[ModelMessage]) -> list[ModelMessage]:
     """Shorten search and fetch results the model has already acted on.
 
-    A result counts as read once a later response called a tool. Until then (the
-    newest results, or ones followed only by an empty or cut-off response that is
-    being retried) it goes in whole. Read results keep their title, URL and
+    A result counts as read once a later tool call ran. Until then (the newest
+    results, or ones followed only by an empty, cut-off or invalid response that
+    is being retried) it goes in whole. Read results keep their title, URL and
     opening text, so the model can still refer to them, or fetch a page in full.
     """
     acted = max((i for i, m in enumerate(messages) if _acted(m)), default=-1)

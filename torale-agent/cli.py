@@ -71,7 +71,9 @@ async def _query_async(
             result = await agent.run(
                 prompt, deps=deps, usage_limits=MONITORING_USAGE_LIMITS
             )
-            record_run_usage(result, operation="cli", model=model)
+            record_run_usage(
+                result, operation="cli", searches=deps.searches, model=model
+            )
             latency_ms = (time.perf_counter() - start_time) * 1000
 
             output_json = result.output.model_dump_json(indent=2)

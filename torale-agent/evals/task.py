@@ -125,6 +125,7 @@ async def run_monitoring_task(case_input: MonitoringCaseInput) -> MonitoringResp
         record_run_usage(
             result,
             operation="eval",
+            searches=deps.searches,
             model=_eval_model,
             case=case_input.search_query,
         )

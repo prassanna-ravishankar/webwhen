@@ -320,7 +320,7 @@ def _record(
 
 
 SEARCH_BUDGET_SPENT = (
-    "Search budget spent: no more searches this run. Decide from the results you "
+    "No searches left in this run's budget right now. Decide from the results you "
     "already have, or use fetch_url on a page you already found."
 )
 
@@ -335,7 +335,12 @@ def _spend_search(ctx: RunContext[MonitoringDeps]) -> ToolError | None:
 
 
 def _refund_search(ctx: RunContext[MonitoringDeps]) -> None:
-    """A search the provider failed did not search anything; give its slot back."""
+    """Give back the slot of a search the provider refused or answered unreadably.
+
+    The rule: a slot is spent when the provider returns a readable answer, even
+    if this code then fails to use it; an API error, network error or unreadable
+    body returns no results to the model, so it costs no slot.
+    """
     ctx.deps.searches -= 1
 
 

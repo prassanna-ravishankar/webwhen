@@ -336,6 +336,11 @@ def called(tool: str = "parallel_search") -> ModelResponse:
     )
 
 
+def ran(tool: str = "fetch_url") -> ModelRequest:
+    """The request carrying the result of a later tool call that ran."""
+    return request_with(tool_return(tool, FetchResult(url=url(2)), "c2"))
+
+
 @pytest.mark.parametrize(
     ("tool", "content", "field"),
     [
@@ -375,8 +380,8 @@ def called(tool: str = "parallel_search") -> ModelResponse:
     ],
 )
 def test_every_kind_of_read_result_is_shortened_and_keeps_its_url(tool, content, field):
-    messages = [request_with(tool_return(tool, content)), called()]
-    (trimmed_request, _) = trim_seen_results(messages)
+    messages = [request_with(tool_return(tool, content)), called(), ran()]
+    (trimmed_request, *_) = trim_seen_results(messages)
     assert isinstance(trimmed_request, ModelRequest)
     part = trimmed_request.parts[0]
     assert isinstance(part, ToolReturnPart) and part.tool_call_id == "c1"
@@ -401,15 +406,16 @@ def test_every_kind_of_read_result_is_shortened_and_keeps_its_url(tool, content,
     ],
 )
 def test_errors_and_other_returns_pass_through_unchanged(content):
-    messages = [request_with(tool_return("fetch_url", content)), called()]
-    (trimmed_request, _) = trim_seen_results(messages)
+    messages = [request_with(tool_return("fetch_url", content)), called(), ran()]
+    (trimmed_request, *_) = trim_seen_results(messages)
     assert isinstance(trimmed_request, ModelRequest)
     part = trimmed_request.parts[0]
     assert isinstance(part, ToolReturnPart) and part.content == content
 
 
 def test_results_stay_whole_until_the_model_acts_on_them():
-    """An empty or cut-off response is retried; the results it ignored go again whole."""
+    """A response that is retried (empty, cut off, invalid arguments, a rejected
+    answer) did not act on the results before it; they go again whole."""
     result_request = request_with(
         tool_return(
             "parallel_search",
@@ -417,6 +423,22 @@ def test_results_stay_whole_until_the_model_acts_on_them():
         )
     )
     retry = request_with(UserPromptPart(content="Please call a tool or answer."))
+    invalid = request_with(
+        ToolReturnPart(
+            tool_name="parallel_search",
+            content="query: field required",
+            tool_call_id="c2",
+            outcome="retried",
+        )
+    )
+    retried = request_with(
+        ToolReturnPart(
+            tool_name="final_result",
+            content="confidence must be at most 100",
+            tool_call_id="c2",
+            outcome="retried",
+        )
+    )
     for messages in (
         [result_request, ModelResponse(parts=[]), retry],
         [
@@ -424,10 +446,12 @@ def test_results_stay_whole_until_the_model_acts_on_them():
             ModelResponse(parts=[TextPart(content="Let me check")]),
             retry,
         ],
+        [result_request, called(), invalid],
+        [result_request, called("final_result"), retried],
     ):
         first = trim_seen_results(messages)[0]
         assert isinstance(first, ModelRequest)
         assert result(first.parts[0]).excerpts == [LONG]  # type: ignore[arg-type]
-    acted = trim_seen_results([result_request, called(), request_with()])[0]
+    acted = trim_seen_results([result_request, called(), ran()])[0]
     assert isinstance(acted, ModelRequest)
     assert len(result(acted.parts[0]).excerpts[0]) <= TRIMMED_RESULT_CHARS + 1  # type: ignore[arg-type]
