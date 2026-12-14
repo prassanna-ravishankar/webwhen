@@ -1,0 +1,1809 @@
+{
+ "probes": {
+  "DELETE /admin/tasks/{task_id}/reset [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "DELETE /admin/tasks/{task_id}/reset [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "DELETE /admin/waitlist/{entry_id} [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "DELETE /admin/waitlist/{entry_id} [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "DELETE /api/v1/connectors/{toolkit_slug} [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "DELETE /api/v1/connectors/{toolkit_slug} [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "DELETE /api/v1/email-verification/verified-emails/{email} [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "DELETE /api/v1/email-verification/verified-emails/{email} [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "DELETE /api/v1/tasks/{task_id} [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "DELETE /api/v1/tasks/{task_id} [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "DELETE /auth/api-keys/{key_id} [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "DELETE /auth/api-keys/{key_id} [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /admin/errors [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /admin/errors [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /admin/executions [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /admin/executions [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /admin/queries [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /admin/queries [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /admin/scheduler/jobs [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /admin/scheduler/jobs [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /admin/stats [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /admin/stats [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /admin/users [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /admin/users [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /admin/waitlist [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /admin/waitlist [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /admin/waitlist/stats [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /admin/waitlist/stats [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/api/v1/og/tasks/{task_id}.jpg [public]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Task not found or not public",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 404
+  },
+  "GET /api/v1/connectors [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/connectors [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/connectors/available [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/connectors/available [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/connectors/callback [public]": {
+   "body": {
+    "detail": [
+     {
+      "input": "null",
+      "loc": [
+       "str"
+      ],
+      "msg": "str",
+      "type": "str"
+     }
+    ]
+   },
+   "error": {
+    "loc": [
+     "query",
+     "user_id"
+    ],
+    "type": "missing"
+   },
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 422
+  },
+  "GET /api/v1/email-verification/verified-emails [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/email-verification/verified-emails [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/notifications/sends [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/notifications/sends [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/public/feed [public]": {
+   "body": [],
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 200
+  },
+  "GET /api/v1/public/tasks [public]": {
+   "body": {
+    "limit": "int",
+    "offset": "int",
+    "tasks": [],
+    "total": "int"
+   },
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 200
+  },
+  "GET /api/v1/public/tasks/id/{task_id} [public]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Task not found",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 404
+  },
+  "GET /api/v1/tasks/ [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/tasks/ [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/tasks/feed [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/tasks/feed [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/tasks/{task_id} [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/tasks/{task_id} [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/tasks/{task_id}/executions [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/tasks/{task_id}/executions [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/tasks/{task_id}/notifications [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/tasks/{task_id}/notifications [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/templates/ [public]": {
+   "body": [
+    {
+     "category": "str",
+     "condition_description": "str",
+     "created_at": "str",
+     "description": "str",
+     "icon": "str",
+     "id": "str",
+     "is_active": "bool",
+     "name": "str",
+     "search_query": "str",
+     "updated_at": "str"
+    }
+   ],
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 200
+  },
+  "GET /api/v1/templates/{template_id} [public]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Template not found",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 404
+  },
+  "GET /api/v1/webhooks/config [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/webhooks/config [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/webhooks/deliveries [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /api/v1/webhooks/deliveries [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /auth/api-keys [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /auth/api-keys [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /auth/me [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /auth/me [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "GET /changelog.xml [public]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not Found",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 404
+  },
+  "GET /health [public]": {
+   "body": {
+    "scheduler_leader": "bool",
+    "status": "str"
+   },
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 200
+  },
+  "GET /public/stats [public]": {
+   "body": {
+    "capacity": {
+     "available_slots": "int",
+     "current_users": "int",
+     "max_users": "int"
+    }
+   },
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 200
+  },
+  "GET /robots.txt [public]": {
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "text/plain",
+   "status": 200
+  },
+  "GET /static/{path} [public]": {
+   "body": [
+    {
+     "category": "str",
+     "date": "str",
+     "description": "str",
+     "id": "str",
+     "pr": "int",
+     "requestedBy": [],
+     "title": "str"
+    }
+   ],
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 200
+  },
+  "GET /tasks/{task_id}/rss [public]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Task not found",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 404
+  },
+  "PATCH /admin/tasks/{task_id}/state [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "PATCH /admin/tasks/{task_id}/state [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "PATCH /admin/users/roles [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "PATCH /admin/users/roles [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "PATCH /admin/users/{user_id}/deactivate [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "PATCH /admin/users/{user_id}/deactivate [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "PATCH /admin/users/{user_id}/role [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "PATCH /admin/users/{user_id}/role [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "PATCH /admin/waitlist/{entry_id} [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "PATCH /admin/waitlist/{entry_id} [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "PATCH /api/v1/tasks/{task_id}/visibility [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "PATCH /api/v1/tasks/{task_id}/visibility [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /admin/connectors/reset [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /admin/connectors/reset [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /admin/research/run [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /admin/research/run [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /admin/tasks/{task_id}/execute [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /admin/tasks/{task_id}/execute [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /api/v1/connectors/{toolkit_slug}/connect [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /api/v1/connectors/{toolkit_slug}/connect [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /api/v1/email-verification/send [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /api/v1/email-verification/send [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /api/v1/email-verification/verify [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /api/v1/email-verification/verify [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /api/v1/tasks/ [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /api/v1/tasks/ [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /api/v1/tasks/{task_id}/execute [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /api/v1/tasks/{task_id}/execute [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /api/v1/tasks/{task_id}/fork [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /api/v1/tasks/{task_id}/fork [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /api/v1/webhooks/test [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /api/v1/webhooks/test [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /api/v1/webhooks/verify [public, empty body]": {
+   "body": {
+    "message": "str"
+   },
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 200
+  },
+  "POST /auth/api-keys [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /auth/api-keys [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /auth/mark-welcome-seen [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /auth/mark-welcome-seen [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /auth/sync-user [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /auth/sync-user [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "POST /public/waitlist [public, empty body]": {
+   "body": {
+    "detail": [
+     {
+      "input": {},
+      "loc": [
+       "str"
+      ],
+      "msg": "str",
+      "type": "str"
+     }
+    ]
+   },
+   "error": {
+    "loc": [
+     "body",
+     "email"
+    ],
+    "type": "missing"
+   },
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 422
+  },
+  "PUT /api/v1/tasks/{task_id} [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "PUT /api/v1/tasks/{task_id} [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "PUT /api/v1/webhooks/config [invalid token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Token verification failed: Token is invalid and could not be verified.",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "PUT /api/v1/webhooks/config [no token]": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not authenticated",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 401
+  },
+  "app: CORS preflight": {
+   "headers": {
+    "access-control-allow-credentials": "true",
+    "access-control-allow-methods": "DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT, QUERY",
+    "access-control-allow-origin": "https://webwhen.ai",
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "text/plain",
+   "status": 200
+  },
+  "app: bad query parameter (limit on GET /api/v1/public/feed)": {
+   "body": {
+    "detail": [
+     {
+      "input": "str",
+      "loc": [
+       "str"
+      ],
+      "msg": "str",
+      "type": "str"
+     }
+    ]
+   },
+   "error": {
+    "loc": [
+     "query",
+     "limit"
+    ],
+    "type": "int_parsing"
+   },
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 422
+  },
+  "app: rate limit (10 per 1 minute on GET /api/v1/api/v1/og/tasks/00000000-0000-4000-8000-000000000000.jpg)": {
+   "body": {
+    "error": "str"
+   },
+   "error": "Rate limit exceeded: 10 per 1 minute",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 429
+  },
+  "app: unknown path": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Not Found",
+   "headers": {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 404
+  },
+  "app: wrong method": {
+   "body": {
+    "detail": "str"
+   },
+   "error": "Method Not Allowed",
+   "headers": {
+    "allow": "GET",
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.webwhen.ai; frame-ancestors 'none'; object-src 'none'; base-uri 'self';",
+    "permissions-policy": "geolocation=(), microphone=(), camera=()",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
+    "x-content-type-options": "nosniff"
+   },
+   "media": "application/json",
+   "status": 405
+  }
+ },
+ "source": {
+  "base": "http://127.0.0.1:8765",
+  "kind": "probe",
+  "label": "1b34da8, local, production auth mode",
+  "local": true
+ }
+}
