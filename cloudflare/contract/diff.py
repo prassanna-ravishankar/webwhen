@@ -16,12 +16,15 @@ probe.py (observed behaviour). What both sides have is compared:
   text.
 
 A difference is printed as `<section> <key> <field>: baseline -> candidate`.
---accept takes a JSON object mapping a difference's `<section> <key> <field>`
-to the reason it is accepted; accepted differences are listed but do not fail.
+--accept takes a JSON object mapping a pattern to the reason it is accepted.
+A pattern is matched (fnmatch, `*` and `?` only) against a difference's
+`<section> <key> <field>`, so one entry can cover a change that shows up in
+routes, OpenAPI and probes. Accepted differences are listed but do not fail.
 The exit status is 1 if any difference is not accepted.
 """
 
 import argparse
+import fnmatch
 import json
 import sys
 from pathlib import Path
@@ -136,6 +139,11 @@ def compare(baseline: dict, candidate: dict) -> tuple[list[tuple[str, object, ob
     return diffs, skipped
 
 
+def accepts(pattern: str, where: str) -> bool:
+    # Square brackets are literal: probe keys contain them ("[no token]").
+    return fnmatch.fnmatchcase(where, pattern.replace("[", "[[]"))
+
+
 def short(value) -> str:
     text = json.dumps(value, sort_keys=True) if not isinstance(value, str) else value
     return text if len(text) <= 120 else text[:117] + "..."
@@ -151,7 +159,7 @@ def main() -> int:
     diffs, skipped = compare(load(args.baseline), load(args.candidate))
     failing = 0
     for where, a, b in diffs:
-        reason = accepted.get(where)
+        reason = next((r for pattern, r in accepted.items() if accepts(pattern, where)), None)
         if reason is None:
             failing += 1
         mark = f"  [accepted: {reason}]" if reason is not None else ""

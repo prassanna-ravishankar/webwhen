@@ -177,3 +177,17 @@ def test_probe_keeps_shapes_and_error_text_not_values():
 def test_local_probes_refuse_a_remote_host():
     with pytest.raises(SystemExit, match="refusing"):
         probe.probe(BASE, "https://api.example.test", local=True)
+
+
+def test_one_accept_pattern_covers_a_route_move_across_sections():
+    c = copy.deepcopy(BASE)
+    moved = "/api/v1/stuff/{thing_id}"
+    c["routes"][0]["path"] = moved
+    c["openapi"]["paths"] = {moved: c["openapi"]["paths"].pop("/api/v1/things/{thing_id}")}
+    c["probes"] = {
+        f"GET {moved} [no token]": c["probes"].pop("GET /api/v1/things/{thing_id} [no token]")
+    }
+    found = [where for where, _, _ in diff.compare(BASE, c)[0]]
+    assert len(found) == 6
+    assert all(diff.accepts("*GET /api/v1/*/{thing_id}*", where) for where in found)
+    assert not diff.accepts("*GET /api/v1/*/{thing_id}*", "routes POST /public/signup")
