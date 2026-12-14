@@ -12,5 +12,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "agents": "0.36.2"
   }
 }

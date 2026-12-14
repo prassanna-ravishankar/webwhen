@@ -1,10 +1,17 @@
-// Test-only Worker: the Deliver Workflow with its ports replaced by FakeWorld.
+// Test-only Worker: the Deliver Workflow with its ports replaced by FakeWorld,
+// and the watch runtime with a scripted turn.
 {
-  "name": "webwhen-deliver-test",
+  "name": "webwhen-test",
   "main": "entry.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "workflows": [{ "name": "deliver-test", "binding": "DELIVER", "class_name": "TestDeliverWorkflow" }],
-  "durable_objects": { "bindings": [{ "name": "WORLD", "class_name": "FakeWorld" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FakeWorld"] }]
+  "durable_objects": {
+    "bindings": [
+      { "name": "WORLD", "class_name": "FakeWorld" },
+      { "name": "WATCH", "class_name": "TestWatch" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FakeWorld", "TestWatch"] }],
+  "d1_databases": [{ "binding": "DB", "database_name": "webwhen-test", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../migrations" }]
 }
