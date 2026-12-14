@@ -4,21 +4,19 @@ import { MarketingLayout } from '../_components/MarketingLayout'
 import { cn } from '@/lib/utils'
 import landingStyles from '@/components/landing/Landing.module.css'
 import marketingStyles from '@/components/marketing/marketing.module.css'
-import { siteUrl } from '../../../lib/api/origin'
+import { openGraph } from '../../../lib/seo/openGraph'
 
 export const metadata: Metadata = {
   title: 'Privacy — webwhen',
   description:
     "How webwhen handles your data, why we collect what we do, and what we don't do with it.",
   alternates: { canonical: '/privacy' },
-  openGraph: {
-    type: 'website',
-    url: siteUrl('/privacy'),
+  openGraph: openGraph({
     title: 'Privacy — webwhen',
     description:
       "How webwhen handles your data, why we collect what we do, and what we don't do with it.",
-    images: [siteUrl('/og-image.webp')],
-  },
+    path: '/privacy',
+  }),
 }
 
 export default function PrivacyPage() {

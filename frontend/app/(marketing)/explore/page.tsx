@@ -17,6 +17,7 @@ import { MarketingLayout } from '../_components/MarketingLayout'
 import { SCHEMA_CONTEXT } from '../../../lib/seo/jsonLd'
 import { JsonLd } from '../../../lib/seo/jsonLdComponent'
 import { makeConstrainedMarkdown } from '../../../lib/seo/constrainedMarkdown'
+import { openGraph } from '../../../lib/seo/openGraph'
 
 /**
  * /explore — public feed of recent triggered moments across all public
@@ -32,12 +33,11 @@ export const metadata: Metadata = {
   alternates: {
     canonical: '/explore',
   },
-  openGraph: {
+  openGraph: openGraph({
     title: 'Explore — webwhen',
     description: 'Public watches and recent triggers across the open web.',
-    url: '/explore',
-    type: 'website',
-  },
+    path: '/explore',
+  }),
 }
 
 // Constrained markdown map — same rules as MomentBlock. Inline `<a>` is

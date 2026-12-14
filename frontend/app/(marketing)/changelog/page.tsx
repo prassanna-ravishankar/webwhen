@@ -8,6 +8,7 @@ import type { ChangelogEntry } from '@/types/changelog'
 import { apiUrl, getSiteOrigin } from '../../../lib/api/origin'
 import { SCHEMA_CONTEXT } from '../../../lib/seo/jsonLd'
 import { JsonLd } from '../../../lib/seo/jsonLdComponent'
+import { openGraph } from '../../../lib/seo/openGraph'
 
 const SITE_ORIGIN = getSiteOrigin()
 
@@ -28,19 +29,11 @@ export const metadata: Metadata = {
       'application/rss+xml': `${SITE_ORIGIN}/changelog.xml`,
     },
   },
-  openGraph: {
-    type: 'website',
-    url: `${SITE_ORIGIN}/changelog`,
+  openGraph: openGraph({
     title: 'Changelog — webwhen',
     description: 'What webwhen has been up to. Built in the open.',
-    images: [`${SITE_ORIGIN}/og-image.webp`],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Changelog — webwhen',
-    description: 'What webwhen has been up to. Built in the open.',
-    images: [`${SITE_ORIGIN}/og-image.webp`],
-  },
+    path: '/changelog',
+  }),
 }
 
 // Fetched server-side with ISR (10min). The emitted JSON-LD is the #261
