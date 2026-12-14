@@ -26,6 +26,7 @@ from models import (
     FetchResult,
     MonitoringDeps,
     ParallelSearchResult,
+    ToolError,
     PerplexitySearchResult,
     TwitterSearchResult,
 )
@@ -65,10 +66,20 @@ def _trim(content: object) -> object:
 
 def _acted(message: ModelMessage) -> bool:
     """A request carrying a tool result that ran: the model read what came before
-    and acted on it. Retries (invalid arguments, a rejected answer) don't count."""
+    and acted on it. Retries (invalid arguments, a rejected answer), errors and
+    budget refusals don't count."""
     return isinstance(message, ModelRequest) and any(
-        isinstance(part, ToolReturnPart) and part.outcome != "retried"
+        isinstance(part, ToolReturnPart)
+        and part.outcome != "retried"
+        and not _failed(part.content)
         for part in message.parts
+    )
+
+
+def _failed(content: object) -> bool:
+    """An error or refusal brought nothing new; the model still needs what came before."""
+    return isinstance(content, ToolError) or (
+        isinstance(content, FetchResult) and content.error is not None
     )
 
 

@@ -226,3 +226,4 @@ class MonitoringDeps(BaseModel):
     # Web searches this run may make (None: no budget) and has made.
     search_budget: int | None = None
     searches: int = 0
+    searches_in_flight: int = 0

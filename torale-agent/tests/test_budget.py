@@ -4,8 +4,9 @@ These run the production monitoring agent (its tools, instructions and history
 processing) with a scripted model and fake search clients. All data is synthetic.
 """
 
+import asyncio
 import json
-from typing import Any
+from typing import Any, Literal, cast
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -24,6 +25,7 @@ from pydantic_ai.messages import (
     ToolReturnPart,
     UserPromptPart,
 )
+from pydantic_ai import RunContext
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.usage import UsageLimits
 
@@ -43,7 +45,7 @@ from runtime import SEARCH_BUDGET, SEARCH_NUDGE_AT, TRIMMED_RESULT_CHARS
 from server import ToraleAgentExecutor
 from tests.test_salvage import salvage_agent
 from tests.test_server import RecordingQueue, make_context
-from tools import SEARCH_BUDGET_SPENT
+from tools import SEARCH_BUDGET_BUSY, SEARCH_BUDGET_SPENT, _SearchSlot
 
 SEARCH_TOOLS = ("parallel_search", "perplexity_search", "twitter_search")
 PROVIDER_REQUEST = httpx.Request("POST", "https://provider.example/search")
@@ -55,8 +57,12 @@ def url(n: int) -> str:
     return f"https://example.org/notes-{n}"
 
 
-def clients(fail: bool = False) -> Clients:
-    """Every search tool returns one long, distinct result per call, or fails."""
+Failure = Literal["api", "unreadable"] | None
+
+
+def clients(fail: Failure = None) -> Clients:
+    """Every search tool returns one long, distinct result per call, or fails:
+    "api" with the provider's error, "unreadable" with a body the SDK can't read."""
     calls = 0
 
     def next_n() -> int:
@@ -65,8 +71,10 @@ def clients(fail: bool = False) -> Clients:
         return calls
 
     async def parallel_search(**_):
-        if fail:
+        if fail == "api":
             raise parallel.APIError("down", request=PROVIDER_REQUEST, body=None)
+        if fail == "unreadable":
+            json.loads("<html>")
         n = next_n()
         return SimpleNamespace(
             results=[
@@ -77,8 +85,10 @@ def clients(fail: bool = False) -> Clients:
         )
 
     async def perplexity_search(**_):
-        if fail:
+        if fail == "api":
             raise perplexity.APIError("down", request=PROVIDER_REQUEST, body=None)
+        if fail == "unreadable":
+            json.loads("<html>")
         n = next_n()
         return SimpleNamespace(
             results=[
@@ -93,8 +103,12 @@ def clients(fail: bool = False) -> Clients:
         )
 
     async def twitter_get(*_, **__):
-        if fail:
+        if fail == "api":
             raise httpx.ConnectError("down")
+        if fail == "unreadable":
+            return httpx.Response(
+                200, json=["not", "an", "object"], request=PROVIDER_REQUEST
+            )
         n = next_n()
         tweet = {"text": f"[{n}] {LONG}", "url": url(n), "author": {"userName": "a"}}
         return httpx.Response(200, json={"tweets": [tweet]}, request=PROVIDER_REQUEST)
@@ -169,7 +183,7 @@ async def run(
     searches: int,
     budget: int | None = SEARCH_BUDGET,
     tool: str = "parallel_search",
-    fail: bool = False,
+    fail: Failure = None,
 ):
     model = Searcher(searches, tool)
     agent = create_monitoring_agent()
@@ -193,10 +207,13 @@ async def test_searches_past_the_budget_are_refused_without_calling_the_provider
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("tool", SEARCH_TOOLS)
-async def test_a_search_the_provider_failed_does_not_spend_the_budget(tool):
-    _, deps = await run(SEARCH_BUDGET + 2, tool=tool, fail=True)
+@pytest.mark.parametrize("fail", ["api", "unreadable"])
+async def test_a_search_that_returned_nothing_does_not_spend_the_budget(tool, fail):
+    model, deps = await run(SEARCH_BUDGET + 2, tool=tool, fail=fail)
     assert provider(deps, tool).await_count == SEARCH_BUDGET + 2
-    assert deps.searches == 0
+    assert deps.searches == deps.searches_in_flight == 0
+    # Each failure came back to the model as an error; the run finished normally.
+    assert all(not isinstance(p.content, list) for p in returns(model.seen[-1], tool))
 
 
 @pytest.mark.asyncio
@@ -455,3 +472,75 @@ def test_results_stay_whole_until_the_model_acts_on_them():
     acted = trim_seen_results([result_request, called(), ran()])[0]
     assert isinstance(acted, ModelRequest)
     assert len(result(acted.parts[0]).excerpts[0]) <= TRIMMED_RESULT_CHARS + 1  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_a_slot_held_by_a_running_search_is_not_reported_as_spent():
+    """The last slot is held by a slow search that then fails: the sibling refused
+    meanwhile is told to wait, not that the budget is spent, and gets the slot after."""
+
+    async def slow_failure(**_):
+        await asyncio.sleep(0.05)
+        raise parallel.APIError("down", request=PROVIDER_REQUEST, body=None)
+
+    def script(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        turn = sum(isinstance(m, ModelResponse) for m in messages)
+        if turn == 0:
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(tool_name="parallel_search", args={"query": "a"}),
+                    ToolCallPart(tool_name="perplexity_search", args={"query": "b"}),
+                ]
+            )
+        if turn == 1:
+            return ModelResponse(
+                parts=[ToolCallPart(tool_name="perplexity_search", args={"query": "b"})]
+            )
+        return ModelResponse(
+            parts=[
+                ToolCallPart(
+                    tool_name=info.output_tools[0].name,
+                    args={"evidence": "done", "sources": [], "confidence": 50},
+                )
+            ]
+        )
+
+    agent = create_monitoring_agent()
+    deps = MonitoringDeps(
+        clients=clients(), search_budget=SEARCH_BUDGET, searches=SEARCH_BUDGET - 1
+    )
+    provider(deps, "parallel_search").side_effect = slow_failure
+    with agent.override(model=FunctionModel(script)):
+        result = await agent.run("Tell me when version 2 ships.", deps=deps)
+    first, second = returns(result.all_messages(), "perplexity_search")
+    assert isinstance(first.content, ToolError)
+    assert first.content.error == SEARCH_BUDGET_BUSY
+    assert isinstance(second.content, list)  # the refunded slot was used
+    assert deps.searches == SEARCH_BUDGET and deps.searches_in_flight == 0
+
+
+@pytest.mark.asyncio
+async def test_an_exception_inside_a_search_gives_its_slot_back():
+    deps = MonitoringDeps(search_budget=SEARCH_BUDGET)
+    ctx = cast(RunContext[MonitoringDeps], SimpleNamespace(deps=deps))
+    with pytest.raises(RuntimeError):
+        async with _SearchSlot(ctx):
+            raise RuntimeError("provider client bug")
+    assert deps.searches == deps.searches_in_flight == 0
+
+
+@pytest.mark.parametrize(
+    "content",
+    [ToolError(error=SEARCH_BUDGET_SPENT), FetchResult(url=url(2), error="timed out")],
+)
+def test_a_refusal_or_error_does_not_count_as_acting_on_earlier_results(content):
+    earlier = request_with(
+        tool_return(
+            "parallel_search",
+            [ParallelSearchResult(title="t", url=url(1), excerpts=[LONG])],
+        )
+    )
+    failed = request_with(tool_return("parallel_search", content, "c2"))
+    first = trim_seen_results([earlier, called(), failed])[0]
+    assert isinstance(first, ModelRequest)
+    assert result(first.parts[0]).excerpts == [LONG]  # type: ignore[arg-type]
