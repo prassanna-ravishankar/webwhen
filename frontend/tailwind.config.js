@@ -6,7 +6,6 @@ export default {
     "./components/**/*.{js,ts,jsx,tsx}",
     "./lib/**/*.{js,ts,jsx,tsx}",
     "./src/**/*.{js,ts,jsx,tsx}",
-    "./node_modules/neocron/dist/**/*.{js,mjs}",
   ],
   theme: {
     container: {
