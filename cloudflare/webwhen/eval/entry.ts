@@ -10,8 +10,8 @@ import { plainFetcher, type FetchResult } from "../src/agent/tools";
 
 /** The only gateway eval traffic may use. A config naming another is refused. */
 export const EVAL_GATEWAY = "webwhen-dev";
-/** The harness's own weekly cap, below the gateway's $15. */
-export const WEEKLY_CAP_USD = 12;
+/** The harness's own weekly cap, below the gateway's $5. */
+export const WEEKLY_CAP_USD = 4;
 /** Conservative prices (USD per million tokens), above Gemini flash-lite's, so the ledger errs high. */
 export const PRICE_PER_M = { input: 0.5, output: 3.0 };
 /**

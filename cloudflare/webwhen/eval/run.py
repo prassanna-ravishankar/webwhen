@@ -20,7 +20,7 @@ Spend is capped twice:
   WEEKLY_CAP_USD; the reserve is replaced by the request's cost once its usage
   is known. The week starts from the larger of the ledger file and the
   gateway's own logs, and only one run.py runs at a time;
-- the gateway: its $15/week spend limit (Terraform, clusterkit).
+- the gateway: its $5/week spend limit (Terraform, clusterkit).
 """
 
 import argparse
@@ -53,7 +53,7 @@ PROBE = STATE / "probe.json"
 
 ACCOUNT_ID = "44de3741e899093fa63d8486dd17bf6d"
 GATEWAY_ID = "webwhen-dev"
-WEEKLY_CAP_USD = 12.0
+WEEKLY_CAP_USD = 4.0
 # Must match eval/entry.ts PRICE_PER_M: used only when a log has no cost.
 PRICE_PER_M = {"input": 0.5, "output": 3.0}
 DEFAULT_MODEL = "gemini-3.5-flash-lite"

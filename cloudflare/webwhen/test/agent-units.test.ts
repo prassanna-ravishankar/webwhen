@@ -171,10 +171,10 @@ describe("plain fetcher text", () => {
 });
 
 describe("eval spend cap", () => {
-  it("clears a request only while it fits under $12 for the week", () => {
+  it("clears a request only while it fits under $4 for the week", () => {
     expect(() => clearRequest(0)).not.toThrow();
-    expect(() => clearRequest(11.9)).not.toThrow();
-    expect(() => clearRequest(11.96)).toThrow(SpendCapReached);
+    expect(() => clearRequest(3.9)).not.toThrow();
+    expect(() => clearRequest(3.91)).toThrow(SpendCapReached);
     expect(() => clearRequest(30)).toThrow(SpendCapReached);
   });
 
