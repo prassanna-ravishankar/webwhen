@@ -11,6 +11,7 @@
   },
   "scripts": {
     "test": "vitest run",
+    "sim": "SIM=1 vitest run",
     "typecheck": "tsc -p ."
   },
   "dependencies": {
