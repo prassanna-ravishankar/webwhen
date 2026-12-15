@@ -297,6 +297,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 GATEWAY_OPENER = urllib.request.build_opener(NoRedirect)
+# Cloudflare refuses urllib's default User-Agent on the gateway (error 1010).
+GATEWAY_OPENER.addheaders = [("user-agent", "webwhen-eval/1")]
 
 
 def usage_of(body: bytes) -> tuple[int, int]:
