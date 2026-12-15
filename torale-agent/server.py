@@ -345,8 +345,8 @@ class ToraleAgentExecutor(AgentExecutor):
                         usage_limits=MONITORING_USAGE_LIMITS,
                     )
             except FallbackExceptionGroup as group:
-                # Both Gemini keys were out of capacity: report the paid key's
-                # error, as the backend's whole-run fallback expects.
+                # The model and its cheap fallback were both out of capacity:
+                # report the last error, as the backend's whole-run fallback expects.
                 raise group.exceptions[-1] from group
             except UsageLimitExceeded as limit:
                 response = await self._salvage(

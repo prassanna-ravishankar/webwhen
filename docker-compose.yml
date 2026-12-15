@@ -88,7 +88,7 @@ services:
   # Torale Agent (Local Development)
   # ============================================
   # Gemini-powered monitoring agent (A2A JSON-RPC).
-  # Retries a single model request on the paid key when the free key is out of capacity.
+  # Uses one Gemini key, the paid one, as production does.
 
   agent-free:
     build:
@@ -98,8 +98,7 @@ services:
       - "8001:8000"
     environment:
       - AGENT_URL=http://agent-free:8000
-      - GEMINI_API_KEY=${GEMINI_API_KEY_FREE:-${GEMINI_API_KEY}}
-      - GEMINI_FALLBACK_API_KEY=${GEMINI_API_KEY_PAID:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY_PAID:-${GEMINI_API_KEY}}
       - PERPLEXITY_API_KEY=${PERPLEXITY_API_KEY}
       - PARALLEL_API_KEY=${PARALLEL_API_KEY}
       - MEM0_API_KEY=${MEM0_API_KEY}
