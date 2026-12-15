@@ -23,6 +23,20 @@ import { normalize, verdictSchema, type ActivityStep, type Verdict } from "./ver
 export const MEMORY_MAX_TOKENS = 1_500;
 /** Arm B compacts once the session's estimate passes this many tokens. */
 export const COMPACT_AFTER_TOKENS = 60_000;
+/**
+ * Arm B retention: raw turns a compaction already summarised are dropped once
+ * their run is older than RETAIN_DAYS or more than RETAIN_RUNS runs back,
+ * whichever comes first. The summary stays. RETAIN_RUNS is set by the eval.
+ */
+export const RETAIN_DAYS = 90;
+export const RETAIN_RUNS = 30;
+const RUNS_KEY = "judge:runs";
+
+interface RunRows {
+  atMs: number;
+  ids: string[];
+}
+
 const SALVAGE_MAX_STEPS = 4;
 const SEED_KEY = "judge:seed";
 const SEED_NOTE =
@@ -113,12 +127,60 @@ export abstract class WatchJudge<E extends Cloudflare.Env = Cloudflare.Env> exte
       const { text } = await generateText({ model, prompt, maxRetries: 0 });
       return text;
     };
-    return session.onCompaction(createCompactFunction({ summarize })).compactAfter(this.compactAfterTokens());
+    const threshold = this.compactAfterTokens();
+    // The recent tail kept verbatim must be well under the threshold, or there is nothing older to summarise.
+    const keepRecentTokens = Math.min(20_000, Math.floor(threshold / 3));
+    return session.onCompaction(createCompactFunction({ summarize, keepRecentTokens })).compactAfter(threshold);
   }
 
   /** Arm B's compaction threshold. Evals lower it to reach compaction in a few runs. */
   protected compactAfterTokens(): number {
     return COMPACT_AFTER_TOKENS;
+  }
+
+  /** Arm B's retention by run count (the 90-day rule always applies); null keeps every raw turn. */
+  protected retainRuns(): number | null {
+    return RETAIN_RUNS;
+  }
+
+  /** Remember which session rows this run added, to age them out later. */
+  private async noteRunRows(atMs: number): Promise<void> {
+    const runs = (await this.ctx.storage.get<RunRows[]>(RUNS_KEY)) ?? [];
+    const known = new Set(runs.flatMap((r) => r.ids));
+    const rows = await this.session.getHistoryRowStats();
+    const ids = rows.map((r) => r.id).filter((id) => !known.has(id) && !id.startsWith("compaction_"));
+    runs.push({ atMs, ids });
+    await this.ctx.storage.put(RUNS_KEY, runs);
+  }
+
+  /**
+   * Drop raw rows that a compaction summarised, for runs past the retention
+   * rule. Each compaction's first and last rows are kept: the overlay is
+   * anchored on them. Returns the number of rows deleted.
+   */
+  async retain(nowMs: number): Promise<number> {
+    const keepRuns = this.retainRuns();
+    const runs = (await this.ctx.storage.get<RunRows[]>(RUNS_KEY)) ?? [];
+    const compactions = await this.session.getCompactions();
+    if (compactions.length === 0 || runs.length === 0) return 0;
+    const path = (await this.session.getHistoryRowStats()).map((r) => r.id);
+    const at = new Map(path.map((id, i) => [id, i]));
+    const covered = new Set<string>();
+    for (const c of compactions) {
+      const from = at.get(c.fromMessageId);
+      const to = at.get(c.toMessageId);
+      if (from === undefined || to === undefined) continue;
+      for (let i = from + 1; i < to; i++) covered.add(path[i]);
+    }
+    const old = (r: RunRows, i: number) =>
+      nowMs - r.atMs > RETAIN_DAYS * 86_400_000 || (keepRuns !== null && i < runs.length - keepRuns);
+    const drop = runs.flatMap((r, i) => (old(r, i) ? r.ids.filter((id) => covered.has(id)) : []));
+    if (drop.length === 0) return 0;
+    await this.session.deleteMessages(drop);
+    const dropped = new Set(drop);
+    const left = runs.map((r) => ({ ...r, ids: r.ids.filter((id) => !dropped.has(id)) })).filter((r) => r.ids.length > 0);
+    await this.ctx.storage.put(RUNS_KEY, left);
+    return drop.length;
   }
 
   getTools(): ToolSet {
@@ -222,6 +284,11 @@ export abstract class WatchJudge<E extends Cloudflare.Env = Cloudflare.Env> exte
           : checkSalvaged({ evidence: "The salvage request gave no answer.", sources: [], confidence: 0, notification: null }, citable);
         verdict = checked.verdict;
         salvage = { outcome: checked.outcome, limit };
+      }
+      if (arm === "B") {
+        const nowMs = Date.parse(state.now);
+        await this.noteRunRows(nowMs);
+        await this.retain(nowMs);
       }
       return {
         verdict,

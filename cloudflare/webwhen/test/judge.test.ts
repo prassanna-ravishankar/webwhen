@@ -17,6 +17,10 @@ const judge = (name: string) => {
     script: (steps: ModelStep[], statuses?: Record<string, number>) => stub.script(steps, statuses),
     check: async (s: RunState) => (await stub.check(s)) as unknown as JudgeResult,
     seed: (notes: string) => stub.seedNotes(notes),
+    simulate: (o: Parameters<typeof stub.simulate>[0]) => stub.simulate(o),
+    simRun: (s: RunState) => stub.simRun(s),
+    storageStats: async () =>
+      (await stub.storageStats()) as unknown as { dbBytes: number; rows: number; rowBytes: number; compactions: number; visible: number },
     seenCalls: async () => (await stub.seenCalls()) as unknown as SeenCall[],
     providerHits: async () => (await stub.providerHits()) as unknown as ProviderHit[],
     memory: async () => (await stub.memory()) as unknown as string | null,
@@ -233,5 +237,41 @@ describe("limits and salvage", () => {
     const r = await j.check(state());
     expect(r.salvage?.limit).toBe("request_limit of 20");
     expect(r.usage.requests).toBe(21); // 20, then the salvage request
+  });
+});
+
+describe("arm B compaction and retention", () => {
+  const day = (n: number) => new Date(Date.parse("2030-01-07T09:00:00Z") + n * 86_400_000).toISOString();
+  const loop: ModelStep[] = [call("perplexity_search", { query: "widget" }), final()];
+
+  async function runDays(name: string, keepRuns: number | null, days: number) {
+    const j = judge(name);
+    await j.simulate({ shape: { results: 4, chars: 1000 }, keepRuns, loop });
+    for (let d = 0; d < days; d++) await j.simRun(state({ now: day(d) }));
+    return j;
+  }
+
+  it("compacts, and the model then sees the summary and the latest run", async () => {
+    const j = await runDays("B:sim-compact", null, 8);
+    const stats = await j.storageStats();
+    expect(stats.compactions).toBeGreaterThan(0);
+    await j.script([final()]);
+    await j.check(state({ now: day(8) }));
+    const [seen] = await j.seenCalls();
+    const text = JSON.stringify(seen.messages);
+    expect(text).toContain("Summary of earlier runs");
+    expect(text).toContain(day(8));
+    // Sessions keeps the first 3 messages verbatim (PROTECT_HEAD): run 1's input stays in context.
+    expect(text).toContain(day(0));
+    expect(text).not.toContain(day(3)); // middle runs are summarised away
+  });
+
+  it("retention drops summarised raw rows past N runs; without it they stay", async () => {
+    const kept = await (await runDays("B:sim-keep-all", null, 12)).storageStats();
+    const pruned = await (await runDays("B:sim-keep-2", 2, 12)).storageStats();
+    expect(pruned.compactions).toBeGreaterThan(0);
+    expect(pruned.rows).toBeLessThan(kept.rows);
+    expect(pruned.rowBytes).toBeLessThan(kept.rowBytes);
+    expect(pruned.visible).toBe(kept.visible); // what the model sees is unchanged
   });
 });
