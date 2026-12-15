@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { clearRequest, costOf, gatewayConfig, SpendCapReached, startSpend } from "../eval/entry";
 
-import { gatewayBase, gatewayFetch, GatewayRefused, lastUsage, type GatewayConfig, type RunCapacity, type SpendGuard } from "../src/agent/model";
+import { gatewayBase, gatewayFetch, GatewayRefused, lastUsage, type GatewayConfig, type RunCapacity, type SpendGuard, type Usage } from "../src/agent/model";
 import { canonical, checkSalvaged, evidenceDigest } from "../src/agent/salvage";
 import { htmlToText } from "../src/agent/tools";
 
@@ -18,30 +18,33 @@ const url = `${base}/v1beta/models/gemini-3.5-flash-lite:generateContent`;
 const ok = (body: unknown = { usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 7, thoughtsTokenCount: 3 }, modelVersion: "m1" }) =>
   Response.json(body, { headers: { "cf-aig-log-id": "log-1" } });
 
-function harness(statuses: number[] = [], guardError?: Error) {
-  const sent: { url: string; headers: Headers }[] = [];
+function harness(statuses: number[] = [], guardError?: Error, reply: () => Response = () => ok()) {
+  const sent: { url: string; headers: Headers; redirect: RequestInit["redirect"] }[] = [];
   const events: string[] = [];
-  const reports: Parameters<SpendGuard["after"]>[0][] = [];
+  const reports: Usage[] = [];
   const guard: SpendGuard = {
-    before: async () => {
-      events.push("before");
+    reserve: async () => {
+      events.push("reserve");
       if (guardError) throw guardError;
     },
-    after: async (u) => {
-      events.push("after");
+    settle: async (u) => {
+      events.push("settle");
       reports.push(u);
     },
   };
   const capacity: RunCapacity = { primaryExhausted: false, quotaHits: 0 };
   const http: typeof fetch = async (input, init) => {
     const req = new Request(input, init);
-    sent.push({ url: req.url, headers: req.headers });
+    sent.push({ url: req.url, headers: req.headers, redirect: init?.redirect });
     events.push("http");
     const status = statuses.shift() ?? 200;
-    return status === 200 ? ok() : new Response("busy", { status });
+    if (status === 200) return reply();
+    if (status === 302) return new Response(null, { status, headers: { location: "https://elsewhere.test/" } });
+    return new Response("busy", { status });
   };
   const f = gatewayFetch(config, guard, capacity, http, async () => {});
-  return { f, sent, events, reports, capacity };
+  const settled = () => new Promise((r) => setTimeout(r, 20));
+  return { f, sent, events, reports, capacity, settled };
 }
 
 describe("gateway fetch", () => {
@@ -53,14 +56,22 @@ describe("gateway fetch", () => {
     expect(sent).toHaveLength(0);
   });
 
-  it("sends the primary key, the gateway token and the labels; reports usage", async () => {
-    const { f, sent, reports } = harness();
+  it("sends the primary key, the gateway token and the labels; settles usage", async () => {
+    const { f, sent, reports, settled } = harness();
     await (await f(url, { method: "POST", body: "{}", headers: { "x-goog-api-key": "placeholder" } })).text();
-    await f(url, { method: "POST", body: "{}" }); // waits for the first report
+    await settled();
     expect(sent[0].headers.get("x-goog-api-key")).toBe("key-primary");
     expect(sent[0].headers.get("cf-aig-authorization")).toBe("Bearer gw-token");
     expect(JSON.parse(sent[0].headers.get("cf-aig-metadata")!)).toEqual({ env: "dev", lane: "phase2", arm: "A" });
     expect(reports[0]).toEqual({ model: "m1", inputTokens: 100, outputTokens: 10, logId: "log-1" });
+  });
+
+  it("refuses a redirect instead of following it with the keys", async () => {
+    const { f, sent, reports } = harness([302]);
+    await expect(f(url, { method: "POST", body: "{}" })).rejects.toThrow(GatewayRefused);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].redirect).toBe("manual");
+    expect(reports).toHaveLength(0); // its reserve stays booked
   });
 
   it("asks the guard before every request and makes none it refuses", async () => {
@@ -69,12 +80,23 @@ describe("gateway fetch", () => {
     expect(sent).toHaveLength(0);
   });
 
-  it("a request waits until the previous response's usage is reported", async () => {
-    const { f, events } = harness();
-    const first = await f(url, { method: "POST", body: "{}" });
+  it("books a reserve before every send, so an unread response is never unbooked", async () => {
+    const { f, events, settled } = harness();
     await f(url, { method: "POST", body: "{}" });
-    await first.text();
-    expect(events.slice(0, 5)).toEqual(["before", "http", "after", "before", "http"]);
+    await f(url, { method: "POST", body: "{}" });
+    await settled();
+    expect(events.filter((e) => e !== "settle")).toEqual(["reserve", "http", "reserve", "http"]);
+    expect(events.filter((e) => e === "settle")).toHaveLength(2);
+  });
+
+  it("an error answer settles at zero; a reply without usage keeps its reserve", async () => {
+    const errored = harness([400]);
+    await errored.f(url, { method: "POST", body: "{}" });
+    expect(errored.reports).toEqual([{ model: "none", inputTokens: 0, outputTokens: 0, logId: null }]);
+    const bare = harness([], undefined, () => Response.json({ candidates: [] }));
+    await (await bare.f(url, { method: "POST", body: "{}" })).text();
+    await bare.settled();
+    expect(bare.events).toEqual(["reserve", "http"]);
   });
 
   it("moves to the fallback key after a 429 and stays there for the run", async () => {
@@ -105,6 +127,13 @@ describe("gateway fetch", () => {
       `data: {"usageMetadata":{"promptTokenCount":50,"candidatesTokenCount":9,"thoughtsTokenCount":2}}`,
     ].join("\n\n");
     expect(lastUsage(sse)).toEqual({ input: 50, output: 11, model: "m2" });
+  });
+
+  it("reads a JSON reply as JSON even when its text contains 'data:', and throws without usage", () => {
+    const json = JSON.stringify({ candidates: [{ content: { parts: [{ text: "Metadata:\ndata: x" }] } }], usageMetadata: { promptTokenCount: 9, candidatesTokenCount: 4 } });
+    expect(lastUsage(json)).toEqual({ input: 9, output: 4, model: null });
+    expect(() => lastUsage(JSON.stringify({ candidates: [] }))).toThrow(/no usageMetadata/);
+    expect(() => lastUsage("data: {}\n\n")).toThrow(/no usageMetadata/);
   });
 });
 

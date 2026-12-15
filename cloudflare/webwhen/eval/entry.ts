@@ -14,8 +14,12 @@ export const EVAL_GATEWAY = "webwhen-dev";
 export const WEEKLY_CAP_USD = 12;
 /** Conservative prices (USD per million tokens), above Gemini flash-lite's, so the ledger errs high. */
 export const PRICE_PER_M = { input: 0.5, output: 3.0 };
-/** Headroom kept for the request about to be sent. */
-const NEXT_REQUEST_USD = 0.05;
+/**
+ * Booked for each request before it is sent, and replaced by its cost once its
+ * usage is known. A request at the 128k per-request input limit with a few
+ * thousand output tokens costs about $0.08 at PRICE_PER_M.
+ */
+export const RESERVE_USD = 0.1;
 
 export interface EvalEnv {
   JUDGE: DurableObjectNamespace<EvalJudge>;
@@ -63,38 +67,54 @@ export function startSpend(raw: string | undefined): number {
   return spent;
 }
 
-/** Throws unless one more request fits under the weekly cap. */
+/** Throws unless one more reserve fits under the weekly cap. */
 export function clearRequest(spent: number): void {
-  if (spent + NEXT_REQUEST_USD > WEEKLY_CAP_USD) {
+  if (spent + RESERVE_USD > WEEKLY_CAP_USD) {
     throw new SpendCapReached(`weekly eval cap: $${spent.toFixed(4)} spent of $${WEEKLY_CAP_USD}`);
   }
 }
 
+interface LedgerState {
+  /** This week's spend, open reserves included. */
+  spent: number;
+  requests: number;
+  /** Reserves booked and not yet settled. */
+  open: number;
+}
+
 /**
- * One ledger per eval process: what this week has spent, checked before every
- * request. Kept in the object's storage, so an eviction cannot reset it.
+ * One ledger per eval process: this week's spend. Every request books a
+ * reserve before it is sent, so nothing is ever unbooked, even when a usage
+ * report arrives late or never. Kept in the object's storage, so an eviction
+ * cannot reset it.
  */
 export class SpendLedger extends DurableObject<EvalEnv> {
-  private async total(): Promise<{ spent: number; requests: number }> {
-    const kept = await this.ctx.storage.get<{ spent: number; requests: number }>("ledger");
+  private async total(): Promise<LedgerState> {
+    const kept = await this.ctx.storage.get<LedgerState>("ledger");
     if (kept) return kept;
-    return { spent: startSpend(this.env.WEEK_SPENT_USD), requests: 0 };
+    return { spent: startSpend(this.env.WEEK_SPENT_USD), requests: 0, open: 0 };
   }
 
-  async clear(): Promise<void> {
-    clearRequest((await this.total()).spent);
-  }
-
-  async add(inputTokens: number, outputTokens: number): Promise<number> {
-    const t = await this.total();
-    const next = { spent: t.spent + costOf(inputTokens, outputTokens), requests: t.requests + 1 };
+  private async save(next: LedgerState, detail: Record<string, unknown>): Promise<void> {
     await this.ctx.storage.put("ledger", next);
     // run.py reads these lines and keeps the ledger file.
-    console.log(`EVAL_SPEND ${JSON.stringify({ ...next, inputTokens, outputTokens })}`);
-    return next.spent;
+    console.log(`EVAL_SPEND ${JSON.stringify({ ...next, ...detail })}`);
   }
 
-  async status(): Promise<{ spent: number; requests: number }> {
+  async reserve(): Promise<void> {
+    const t = await this.total();
+    clearRequest(t.spent);
+    await this.save({ spent: t.spent + RESERVE_USD, requests: t.requests + 1, open: t.open + 1 }, { reserved: RESERVE_USD });
+  }
+
+  async settle(inputTokens: number, outputTokens: number): Promise<void> {
+    const t = await this.total();
+    if (t.open < 1) throw new Error("settle without a reserve");
+    const cost = costOf(inputTokens, outputTokens);
+    await this.save({ spent: t.spent - RESERVE_USD + cost, requests: t.requests, open: t.open - 1 }, { inputTokens, outputTokens, cost });
+  }
+
+  async status(): Promise<LedgerState> {
     return this.total();
   }
 }
@@ -102,10 +122,8 @@ export class SpendLedger extends DurableObject<EvalEnv> {
 export function ledgerGuard(env: EvalEnv): SpendGuard {
   const ledger = env.LEDGER.get(env.LEDGER.idFromName("week"));
   return {
-    before: () => ledger.clear(),
-    after: async (u) => {
-      await ledger.add(u.inputTokens, u.outputTokens);
-    },
+    reserve: () => ledger.reserve(),
+    settle: (u) => ledger.settle(u.inputTokens, u.outputTokens),
   };
 }
 

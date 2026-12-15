@@ -15,15 +15,18 @@ only) and passed to the vitest child through its environment. No value is
 printed or written.
 
 Spend is capped twice:
-- the harness: before every model request, the eval worker's ledger refuses
-  once this UTC week (Monday 00:00) reaches WEEKLY_CAP_USD. The week starts
-  from the larger of the ledger file and the gateway's own logs;
+- the harness: before every model request, the ledger books a worst-case
+  reserve (RESERVE_USD), or refuses once this UTC week (Monday 00:00) would pass
+  WEEKLY_CAP_USD; the reserve is replaced by the request's cost once its usage
+  is known. The week starts from the larger of the ledger file and the
+  gateway's own logs, and only one run.py runs at a time;
 - the gateway: its $15/week spend limit (Terraform, clusterkit).
 """
 
 import argparse
 import asyncio
 import datetime as dt
+import fcntl
 import json
 import os
 import re
@@ -214,7 +217,17 @@ GEMINI_PATH = re.compile(
 )
 # Placeholder keys the Python agent is given; the proxy swaps in the real ones.
 PY_KEYS = {"pyref-primary": "GEMINI_PRIMARY", "pyref-fallback": "GEMINI_FALLBACK"}
-NEXT_REQUEST_USD = 0.05  # as eval/entry.ts
+RESERVE_USD = 0.1  # as eval/entry.ts: booked before each request, replaced by its cost
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would carry the keys to another host: answer it as an error instead."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+GATEWAY_OPENER = urllib.request.build_opener(NoRedirect)
 
 
 def usage_of(body: bytes) -> tuple[int, int]:
@@ -281,10 +294,15 @@ class GuardedProxy:
         if not key_name or not self.keys.get(key_name):
             return self.refuse(h, "pyref proxy: unknown key")
         with self.lock:
-            if self.spent + NEXT_REQUEST_USD > WEEKLY_CAP_USD:
+            if self.spent + RESERVE_USD > WEEKLY_CAP_USD:
                 return self.refuse(
                     h, f"weekly eval cap: ${self.spent:.4f} spent of ${WEEKLY_CAP_USD}"
                 )
+            # Booked before sending: a request that fails or never reports its
+            # usage keeps the reserve.
+            self.spent += RESERVE_USD
+            self.requests += 1
+            write_ledger(self.spent, ledger_requests() + 1)
             req = urllib.request.Request(
                 self.base + h.path,
                 data=payload,
@@ -297,7 +315,7 @@ class GuardedProxy:
                 },
             )
             try:
-                with urllib.request.urlopen(req, timeout=300) as res:
+                with GATEWAY_OPENER.open(req, timeout=300) as res:
                     status, ctype, body = (
                         res.status,
                         res.headers.get("content-type", ""),
@@ -309,18 +327,22 @@ class GuardedProxy:
                     e.headers.get("content-type", ""),
                     e.read(),
                 )
+            except OSError as e:
+                return self.refuse(h, f"pyref proxy: gateway unreachable: {e}"[:200])
+            cost = None
             if status == 200:
                 try:
                     tin, tout = usage_of(body)
+                    cost = (
+                        tin * PRICE_PER_M["input"] + tout * PRICE_PER_M["output"]
+                    ) / 1_000_000
                 except ValueError:
-                    # Unknown spend: book the per-request reserve and stop further requests.
-                    tin, tout = 0, 0
-                    self.spent = WEEKLY_CAP_USD
-                self.spent += (
-                    tin * PRICE_PER_M["input"] + tout * PRICE_PER_M["output"]
-                ) / 1_000_000
-                self.requests += 1
-                write_ledger(self.spent, ledger_requests() + 1)
+                    pass  # unknown usage: the reserve stays
+            elif not 300 <= status < 400:
+                cost = 0.0  # Gemini bills no tokens for an error answer
+            if cost is not None:
+                self.spent += cost - RESERVE_USD
+                write_ledger(self.spent, ledger_requests())
         h.send_response(status)
         h.send_header("content-type", ctype or "application/json")
         h.send_header("content-length", str(len(body)))
@@ -408,6 +430,13 @@ def main() -> None:
         print(f"week {week_key()}: ledger ${ledger_spent():.4f} of ${WEEKLY_CAP_USD}")
         return
 
+    # One run at a time: two would each start from the same week and keep separate tallies.
+    STATE.mkdir(parents=True, exist_ok=True)
+    lock = (STATE / "run.lock").open("w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        sys.exit("another eval run is in progress")
     keys = asyncio.run(read_keys())
     spent = start_spend(keys)
     run_id = uuid.uuid4().hex[:12]

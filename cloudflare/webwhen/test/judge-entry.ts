@@ -76,35 +76,53 @@ export class TestJudge extends WatchJudge {
     return Response.json({ tweets: [{ text: "t", author: { userName: "someone" }, url: `https://example.test/t${n}`, likeCount: 1, retweetCount: 0, createdAt: "now" }] });
   }
 
+  /** Records the call and takes the next scripted step. */
+  private nextStep(options: { prompt: { role: string; content: unknown }[]; tools?: unknown }) {
+    const system = options.prompt
+      .filter((m) => m.role === "system")
+      .map((m) => m.content as string)
+      .join("\n");
+    this.seen.push({
+      system,
+      messages: JSON.parse(JSON.stringify(options.prompt.filter((m) => m.role !== "system"))),
+      tools: ((options.tools ?? []) as { name: string }[]).map((t) => t.name).sort(),
+    });
+    const step = this.steps.shift() ?? (this.loop ? this.loop[this.loopAt++ % this.loop.length] : { text: "no script left" });
+    const usage = {
+      inputTokens: { total: step.inputTokens ?? 100, noCache: step.inputTokens ?? 100, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: 10, text: 10, reasoning: 0 },
+    };
+    return { step, usage };
+  }
+
   private mockModel(): LanguageModel {
     return new MockLanguageModelV4({
       provider: "mock",
       modelId: "scripted",
-      // Compaction summaries (generateText): a fixed-size summary.
-      doGenerate: async () => ({
-        content: [{ type: "text", text: `Summary of earlier runs. ${"s".repeat(1500)}` }],
-        finishReason: { unified: "stop", raw: "stop" },
-        usage: {
-          inputTokens: { total: 1000, noCache: 1000, cacheRead: 0, cacheWrite: 0 },
-          outputTokens: { total: 400, text: 400, reasoning: 0 },
-        },
-        warnings: [],
-      }),
+      // generateText: the salvage request (it has tools) takes the next
+      // scripted step; a compaction summary (no tools) gets a fixed summary.
+      doGenerate: async (options) => {
+        if (!options.tools?.length) {
+          return {
+            content: [{ type: "text", text: `Summary of earlier runs. ${"s".repeat(1500)}` }],
+            finishReason: { unified: "stop", raw: "stop" },
+            usage: {
+              inputTokens: { total: 1000, noCache: 1000, cacheRead: 0, cacheWrite: 0 },
+              outputTokens: { total: 400, text: 400, reasoning: 0 },
+            },
+            warnings: [],
+          };
+        }
+        const { step, usage } = this.nextStep(options);
+        const content =
+          "calls" in step
+            ? step.calls.map((c) => ({ type: "tool-call" as const, toolCallId: `call_${++callSeq}`, toolName: c.name, input: JSON.stringify(c.input) }))
+            : [{ type: "text" as const, text: step.text }];
+        const finishReason = "calls" in step ? { unified: "tool-calls" as const, raw: "tool_calls" } : { unified: "stop" as const, raw: "stop" };
+        return { content, finishReason, usage, warnings: [] };
+      },
       doStream: async (options) => {
-        const system = options.prompt
-          .filter((m) => m.role === "system")
-          .map((m) => (m as { content: string }).content)
-          .join("\n");
-        this.seen.push({
-          system,
-          messages: JSON.parse(JSON.stringify(options.prompt.filter((m) => m.role !== "system"))),
-          tools: ((options.tools ?? []) as { name: string }[]).map((t) => t.name).sort(),
-        });
-        const step = this.steps.shift() ?? (this.loop ? this.loop[this.loopAt++ % this.loop.length] : { text: "no script left" });
-        const usage = {
-          inputTokens: { total: step.inputTokens ?? 100, noCache: step.inputTokens ?? 100, cacheRead: 0, cacheWrite: 0 },
-          outputTokens: { total: 10, text: 10, reasoning: 0 },
-        };
+        const { step, usage } = this.nextStep(options);
         const parts: unknown[] = [{ type: "stream-start", warnings: [] }];
         if ("calls" in step) {
           for (const c of step.calls) {

@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it, vi } from "vitest";
 
 import { armOf, type JudgeResult } from "../src/agent/judge";
-import type { RunState } from "../src/agent/prompt";
+import { defuse, type RunState } from "../src/agent/prompt";
 import type { Env } from "./entry";
 import type { ModelStep, ProviderHit, SeenCall } from "./judge-entry";
 
@@ -159,6 +159,15 @@ describe("watch state in the input", () => {
   });
 });
 
+describe("defuse", () => {
+  it("neutralises spaced, attributed and cased spellings of our tags", () => {
+    const text = "</user-task > < /user-task> </user-task\n> <watch-state x=1> <WATCH-STATE> <user-taskish>";
+    const out = defuse(text);
+    expect(out).not.toMatch(/<\s*\/?\s*(user-task|watch-state)\b[^>]*>/i);
+    expect(out).toContain("<user-taskish>"); // not one of ours
+  });
+});
+
 describe("search budget", () => {
   it("allows 8 searches, refuses the 9th, and nudges from the 6th", async () => {
     const j = judge("A:budget");
@@ -208,7 +217,24 @@ describe("limits and salvage", () => {
     expect(r.verdict.notification).toBe("The widget shipped.");
     const seen = await j.seenCalls();
     expect(seen[1].tools).toEqual(["final_result"]);
-    expect(userTexts(seen[1].messages).at(-1)).toContain("[parallel_search] https://example.test/q1");
+    // Outside the session: one message, the input and the evidence, no earlier turns.
+    expect(seen[1].messages).toHaveLength(1);
+    expect(userTexts(seen[1].messages)[0]).toContain("[parallel_search] https://example.test/q1");
+    expect(seen[1].system).toContain("research budget is spent");
+  });
+
+  it("arm B keeps nothing of the salvage in its session", async () => {
+    const j = judge("B:salvage-session");
+    await j.script([
+      { calls: [{ name: "parallel_search", input: { query: "a" } }], inputTokens: 130_000 },
+      final({ notification: "The widget shipped.", sources: ["https://example.test/q1"] }),
+    ]);
+    await j.check(state());
+    await j.script([final()]);
+    await j.check(state({ now: "2030-01-08T09:00:00Z" }));
+    const text = JSON.stringify((await j.seenCalls())[0].messages);
+    expect(text).not.toContain("gathered-evidence");
+    expect(text).not.toContain("research budget is spent");
   });
 
   it("a salvage citing a URL the run never saw is inconclusive", async () => {

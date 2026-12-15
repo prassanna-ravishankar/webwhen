@@ -13,15 +13,15 @@ it("probe: one priced request through webwhen-dev", async () => {
   const ledger = ledgerGuard(E);
   let logId: string | null = null;
   const guard: SpendGuard = {
-    before: ledger.before,
-    after: async (u) => {
+    reserve: ledger.reserve,
+    settle: async (u) => {
       logId = u.logId;
-      await ledger.after(u);
+      await ledger.settle(u);
     },
   };
   const model = gatewayModel(gatewayConfig(E, { purpose: "probe" }), guard, { primaryExhausted: false, quotaHits: 0 }, E.MODEL_ID);
   const { text } = await generateText({ model, prompt: "Reply with the single word: ok", maxRetries: 0, maxOutputTokens: 16 });
-  // The usage report is read from a copy of the response, so it can land just after.
+  // Usage is settled from a copy of the response, so it can land just after.
   for (let i = 0; i < 50 && logId === null; i++) await new Promise((r) => setTimeout(r, 100));
   console.log(`EVAL_PROBE ${JSON.stringify({ logId, replied: text.length > 0 })}`);
   expect(logId).not.toBeNull();

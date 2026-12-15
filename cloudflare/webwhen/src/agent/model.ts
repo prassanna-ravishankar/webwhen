@@ -2,7 +2,10 @@
 // gatewayFetch, which:
 // - refuses any URL outside https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/google-ai-studio/,
 //   so a request can never reach Google directly or another gateway;
-// - asks the spend guard before each request and reports each response's usage to it;
+// - books a worst-case reserve with the spend guard before each request, and
+//   replaces it with the real cost once the response's usage is read. A request
+//   whose usage is never known keeps its reserve: the cap errs high, never low;
+// - never follows a redirect (the keys would go with it);
 // - adds the gateway token and the cf-aig-metadata labels;
 // - uses the primary key until it answers 429, then the fallback key for the
 //   rest of the run, retrying the fallback with backoff (torale-agent/agent.py).
@@ -22,10 +25,22 @@ export interface GatewayConfig {
   metadata: Record<string, string | number | boolean>;
 }
 
-/** Called before every model request (throw to refuse it) and after every response. */
+export interface Usage {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  logId: string | null;
+}
+
+/**
+ * Spend accounting around every model request. reserve() runs before the
+ * request is sent and books a worst-case amount (throw to refuse the request).
+ * settle() replaces one reserve with what the request used; it is not called
+ * when that is unknown, so the reserve stays booked.
+ */
 export interface SpendGuard {
-  before(): Promise<void>;
-  after(usage: { model: string; inputTokens: number; outputTokens: number; logId: string | null }): Promise<void>;
+  reserve(): Promise<void>;
+  settle(usage: Usage): Promise<void>;
 }
 
 export class GatewayRefused extends Error {}
@@ -51,44 +66,39 @@ export function gatewayFetch(
 ): typeof fetch {
   const prefix = `${gatewayBase(c)}/`;
   const metadata = JSON.stringify(c.metadata);
-  // Usage reports still being read. The next request waits for them, so the
-  // guard always decides on every earlier response; a failed report fails closed.
-  const pending = new Set<Promise<void>>();
-  let reportError: unknown = null;
   return async (input, init) => {
     const req = new Request(input, init);
     if (!req.url.startsWith(prefix)) throw new GatewayRefused(`model request outside ${prefix}: refused`);
     const body = await req.arrayBuffer();
     const send = async (key: string) => {
-      await Promise.all(pending);
-      if (reportError) throw reportError;
-      await guard.before();
+      await guard.reserve();
       const headers = new Headers(req.headers);
       headers.delete("authorization");
       headers.set("x-goog-api-key", key);
       headers.set("cf-aig-authorization", `Bearer ${c.token}`);
       headers.set("cf-aig-metadata", metadata);
-      const res = await http(req.url, { method: req.method, headers, body, signal: req.signal });
-      if (res.ok) {
-        const p = report(res)
-          .catch((e) => {
-            reportError = e;
-          })
-          .finally(() => pending.delete(p));
-        pending.add(p);
+      const res = await http(req.url, { method: req.method, headers, body, signal: req.signal, redirect: "manual" });
+      const logId = res.headers.get("cf-aig-log-id");
+      if (res.status >= 300 && res.status < 400) {
+        await res.body?.cancel();
+        throw new GatewayRefused(`the gateway answered ${res.status}: redirects are not followed`);
       }
+      if (!res.ok) {
+        // Gemini bills no tokens for an error answer.
+        await guard.settle({ model: "none", inputTokens: 0, outputTokens: 0, logId });
+        return res;
+      }
+      // Usage is read from a copy, so the SDK still gets the whole stream. If
+      // it cannot be read, the reserve stays booked.
+      res
+        .clone()
+        .text()
+        .then((text) => {
+          const u = lastUsage(text);
+          return guard.settle({ model: u.model ?? "unknown", inputTokens: u.input, outputTokens: u.output, logId });
+        })
+        .catch(() => {});
       return res;
-    };
-    const report = async (res: Response) => {
-      // Usage is read from a copy, so the SDK still gets the whole stream.
-      const text = await res.clone().text();
-      const usage = lastUsage(text);
-      await guard.after({
-        model: usage.model ?? "unknown",
-        inputTokens: usage.input,
-        outputTokens: usage.output,
-        logId: res.headers.get("cf-aig-log-id"),
-      });
     };
 
     if (!capacity.primaryExhausted) {
@@ -111,12 +121,14 @@ export function gatewayFetch(
   };
 }
 
-/** Token usage from a Gemini response, JSON or SSE: the last usageMetadata seen. */
+/** Token usage from a Gemini response, JSON or SSE: the last usageMetadata seen. Throws if there is none. */
 export function lastUsage(text: string): { input: number; output: number; model: string | null } {
   let input = 0;
   let output = 0;
   let model: string | null = null;
-  const chunks = text.includes("data:") ? text.split(/\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5)) : [text];
+  let seen = false;
+  const body = text.trim();
+  const chunks = body.startsWith("data:") ? body.split(/\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5)) : [body];
   for (const chunk of chunks) {
     try {
       const j = JSON.parse(chunk) as {
@@ -124,6 +136,7 @@ export function lastUsage(text: string): { input: number; output: number; model:
         modelVersion?: string;
       };
       if (j.usageMetadata) {
+        seen = true;
         input = j.usageMetadata.promptTokenCount ?? input;
         output = (j.usageMetadata.candidatesTokenCount ?? 0) + (j.usageMetadata.thoughtsTokenCount ?? 0);
       }
@@ -132,6 +145,7 @@ export function lastUsage(text: string): { input: number; output: number; model:
       // not JSON: ignore
     }
   }
+  if (!seen) throw new Error("no usageMetadata in the response");
   return { input, output, model };
 }
 
