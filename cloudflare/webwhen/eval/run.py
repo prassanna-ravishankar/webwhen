@@ -133,8 +133,12 @@ def api(token: str, path: str, params: dict | None = None) -> dict:
     if params:
         url += "?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"})
-    with urllib.request.urlopen(req, timeout=30) as res:
-        return json.load(res)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as res:
+            return json.load(res)
+    except urllib.error.HTTPError as e:
+        errors = json.loads(e.read() or b"{}").get("errors")
+        sys.exit(f"gateway API {path}: HTTP {e.code} {errors}")
 
 
 def log_cost(log: dict) -> float:
@@ -153,7 +157,11 @@ def gateway_week_spend(token: str) -> float:
         body = api(
             token,
             "/logs",
-            {"start_date": week_start().isoformat(), "per_page": 50, "page": page},
+            {
+                "start_date": week_start().strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "per_page": 50,
+                "page": page,
+            },
         )
         logs = body.get("result") or []
         total += sum(log_cost(log) for log in logs)
