@@ -1,15 +1,21 @@
 // Test Worker: the Deliver Workflow wired to FakeWorld, one Durable Object
 // that plays the record store, Novu and the webhook receiver, and injects faults.
 
+import type { D1Migration } from "cloudflare:test";
 import { DurableObject } from "cloudflare:workers";
 
 import type { DeliveryRecords, EmailIntent, EmailSendStatus, Ports, WebhookConfig } from "../src/deliver/ports";
 import type { WebhookEvent } from "../src/deliver/webhook";
 import { type DeliverEnv, DeliverWorkflow } from "../src/deliver/workflow";
+import { type TurnResult, type WakePayload, WatchAgent } from "../src/watch/agent";
+import type { WatchStore } from "../src/watch/store";
 
 export interface Env extends DeliverEnv {
   WORLD: DurableObjectNamespace<FakeWorld>;
   DELIVER: Workflow;
+  WATCH: DurableObjectNamespace<TestWatch>;
+  DB: D1Database;
+  TEST_MIGRATIONS: D1Migration[];
 }
 
 export const NOVU_URL = "https://novu.fake";
@@ -198,3 +204,86 @@ export default {
     return new Response("test worker");
   },
 } satisfies ExportedHandler<Env>;
+
+// --- Watch runtime ---------------------------------------------------------
+
+// One scripted turn: a result, an error, or a turn that never returns (to be
+// cut off by eviction). An empty script returns { nextRun: null }.
+export type TurnStep = TurnResult | "throw" | "hang";
+
+export interface Faults {
+  storeDown?: boolean; // every D1 call fails
+  storeDelayMs?: number; // the kill-switch read is slow
+  pendingWakesFails?: boolean; // the health check cannot ask this object
+}
+
+export class TestWatch extends WatchAgent<Env> {
+  private faults: Faults = {};
+
+  async script(steps: TurnStep[]): Promise<void> {
+    await this.ctx.storage.put("script", steps);
+  }
+
+  // Every turn started, with the run it was for.
+  async turns(): Promise<{ dueAtMs: number; startedAtMs: number }[]> {
+    return (await this.ctx.storage.get("turns")) ?? [];
+  }
+
+  async armed(): Promise<{ id: string; dueAtMs: number; atMs: number } | undefined> {
+    return this.ctx.storage.get("armed");
+  }
+
+  // Deliver a wake directly, as the scheduler would: for duplicates.
+  async deliver(p: WakePayload, scheduleId: string): Promise<void> {
+    await this.wake(p, { id: scheduleId } as Parameters<WatchAgent["wake"]>[1]);
+  }
+
+  // A second schedule row for the same run, as a duplicate alarm would be.
+  async scheduleDuplicate(p: WakePayload): Promise<string> {
+    return (await this.schedule(new Date(p.atMs), "wake", p)).id;
+  }
+
+  async setFaults(faults: Faults): Promise<void> {
+    this.faults = faults;
+  }
+
+  // The state an eviction between recording a finished run and arming its
+  // successor leaves behind.
+  async cutAfterFinish(): Promise<void> {
+    const armed = await this.armed();
+    await this.ctx.storage.put("lastDueAtMs", armed!.dueAtMs);
+    await this.ctx.storage.delete("inTurn");
+  }
+
+  async pendingWakes(): Promise<WakePayload[]> {
+    if (this.faults.pendingWakesFails) throw new Error("injected: object unavailable");
+    return super.pendingWakes();
+  }
+
+  protected store(): WatchStore {
+    const real = super.store();
+    const f = this.faults;
+    if (f.storeDown) {
+      const down = () => Promise.reject(new Error("injected: D1 unreachable"));
+      return { paused: down, mirrorNextRun: down };
+    }
+    return {
+      paused: async () => {
+        if (f.storeDelayMs) await new Promise((r) => setTimeout(r, f.storeDelayMs));
+        return real.paused();
+      },
+      mirrorNextRun: (id, at) => real.mirrorNextRun(id, at),
+    };
+  }
+
+  protected async turn(_taskId: string, dueAtMs: number): Promise<TurnResult> {
+    const turns = await this.turns();
+    turns.push({ dueAtMs, startedAtMs: Date.now() });
+    await this.ctx.storage.put("turns", turns);
+    const [step, ...rest] = (await this.ctx.storage.get<TurnStep[]>("script")) ?? [];
+    await this.ctx.storage.put("script", rest);
+    if (step === "hang") return new Promise<never>(() => {});
+    if (step === "throw") throw new Error("injected: turn failed");
+    return step ?? { nextRun: null };
+  }
+}

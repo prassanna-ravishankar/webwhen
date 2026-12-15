@@ -6,6 +6,11 @@
   // global_fetch_strictly_public: webhook URLs cannot reach private addresses.
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workflows": [{ "name": "webwhen-deliver", "binding": "DELIVER", "class_name": "DeliverWorkflow" }],
+  // One object per watch, named by task id.
+  "durable_objects": { "bindings": [{ "name": "WATCH", "class_name": "WatchAgent" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WatchAgent"] }],
+  // The watch health check (detects only).
+  "triggers": { "crons": ["*/15 * * * *"] },
   "d1_databases": [
     {
       "binding": "DB",
