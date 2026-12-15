@@ -128,7 +128,7 @@ async def main() -> None:
                         return
                     continue
                 out = result.output
-                usage = result.usage()
+                usage = result.usage
                 notified = bool(out.notification)
                 line |= {
                     "notified": notified,
