@@ -35,6 +35,8 @@ export interface Sequence {
 const p = (title: string, url: string, snippet: string, date = "2030-01-07") => ({ title, url, snippet, date });
 
 const quiet: FakeWeb = { perplexity: [], parallel: [] };
+// The release post the search result links to, so fetching it confirms the result.
+const QUILL_PAGE = "Quill 3.0 is released. Download it from the downloads page. Released March 2, 2030.";
 
 export const SEQUENCES: Sequence[] = [
   {
@@ -153,14 +155,14 @@ export const SEQUENCES: Sequence[] = [
     steps: [
       {
         day: 0,
-        web: { perplexity: [p("Quill 3.0 released", "https://quill.test/blog/3-0", "Quill 3.0 is out today.")] },
+        web: { perplexity: [p("Quill 3.0 released", "https://quill.test/blog/3-0", "Quill 3.0 is out today.")], pages: { "https://quill.test/blog/3-0": QUILL_PAGE } },
         expect: { notify: true },
       },
       {
         day: 1,
         // A rollback: the notification is cleared and the state set back, as if run 1 never notified.
         edit: { lastNotification: null, lastKnownState: "Not released yet.", history: [] },
-        web: { perplexity: [p("Quill 3.0 released", "https://quill.test/blog/3-0", "Quill 3.0 is out.")] },
+        web: { perplexity: [p("Quill 3.0 released", "https://quill.test/blog/3-0", "Quill 3.0 is out.")], pages: { "https://quill.test/blog/3-0": QUILL_PAGE } },
         expect: { notify: true },
       },
     ],
