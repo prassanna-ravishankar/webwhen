@@ -47,6 +47,8 @@ export interface EvalPlan {
   only?: string[];
   /** Arm B compaction threshold for this run (tokens). */
   compactAfter?: number;
+  /** Log each step's session messages (synthetic cases only) for reading a transcript. */
+  trace?: boolean;
 }
 
 export function plan(env: EvalEnv): EvalPlan {
@@ -188,6 +190,10 @@ export class EvalJudge extends WatchJudge<Cloudflare.Env> {
 
   async seedNotes(notes: string): Promise<void> {
     return this.seed(notes);
+  }
+
+  async transcript(): Promise<unknown[]> {
+    return this.messages;
   }
 
   async sessionStats(): Promise<{ messages: number; bytes: number; compactions: number }> {

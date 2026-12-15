@@ -226,6 +226,9 @@ def spawn(
             elif "EVAL_RESULT " in line:
                 out.write(line.split("EVAL_RESULT ", 1)[1].strip() + "\n")
                 out.flush()
+            elif "EVAL_TRACE " in line:
+                with (out_dir / "trace.jsonl").open("a") as trace:
+                    trace.write(line.split("EVAL_TRACE ", 1)[1].strip() + "\n")
             elif "EVAL_PROBE " in line:
                 probes.append(json.loads(line.split("EVAL_PROBE ", 1)[1]))
             elif "Sourcemap" not in line:

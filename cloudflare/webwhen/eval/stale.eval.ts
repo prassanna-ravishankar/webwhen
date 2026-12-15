@@ -61,6 +61,7 @@ async function runSequence(seq: Sequence, arm: "A" | "B", repeat: number): Promi
         session,
       })}`,
     );
+    if (P.trace) console.log(`EVAL_TRACE ${JSON.stringify({ arm, seq: seq.id, step: i, messages: await stub.transcript() })}`);
     // The records production would keep after this run.
     const rec: RunRecord = {
       completedAt: now,
