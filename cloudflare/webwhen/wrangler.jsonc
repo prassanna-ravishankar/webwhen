@@ -1,7 +1,11 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "webwhen",
+  "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
+  // global_fetch_strictly_public: webhook URLs cannot reach private addresses.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workflows": [{ "name": "webwhen-deliver", "binding": "DELIVER", "class_name": "DeliverWorkflow" }],
   "d1_databases": [
     {
       "binding": "DB",
