@@ -172,8 +172,10 @@ export class EvalJudge extends WatchJudge<Cloudflare.Env> {
     if (this.web) {
       const web = this.web;
       rt.http = async (input, init) => fakeProvider(web, new Request(input, init));
-      rt.fetcher = async (url): Promise<FetchResult> =>
-        web.pages?.[url] ? { url, content: web.pages[url], content_length: web.pages[url].length, truncated: false } : { url, error: "HTTP 404" };
+      rt.fetcher = async (url): Promise<FetchResult> => {
+        const content = fakePage(web, url);
+        return content === null ? { url, error: "HTTP 404" } : { url, content, content_length: content.length, truncated: false };
+      };
     }
     return rt;
   }
@@ -225,6 +227,15 @@ export function searchProxy(base: string | undefined, http: typeof fetch = fetch
     const body = req.method === "GET" ? undefined : await req.arrayBuffer();
     return http(`${base}${name}${url.pathname}${url.search}`, { method: req.method, headers, body, signal: req.signal, redirect: "manual" });
   };
+}
+
+/** A scripted page, or else the text of the search result that links to it: a result's own page agrees with it. */
+export function fakePage(web: FakeWeb, url: string): string | null {
+  if (web.pages?.[url] !== undefined) return web.pages[url];
+  const hit = web.perplexity?.find((r) => r.url === url);
+  if (hit) return `${hit.title}\n${hit.snippet}`;
+  const par = web.parallel?.find((r) => r.url === url);
+  return par ? `${par.title}\n${par.excerpts.join("\n")}` : null;
 }
 
 function fakeProvider(web: FakeWeb, req: Request): Response {

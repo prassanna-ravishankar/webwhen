@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clearRequest, costOf, gatewayConfig, searchProxy, SpendCapReached, startSpend } from "../eval/entry";
+import { clearRequest, costOf, fakePage, gatewayConfig, searchProxy, SpendCapReached, startSpend } from "../eval/entry";
 
 import { gatewayBase, gatewayFetch, GatewayRefused, lastUsage, type GatewayConfig, type RunCapacity, type SpendGuard, type Usage } from "../src/agent/model";
 import { canonical, checkSalvaged, evidenceDigest } from "../src/agent/salvage";
@@ -239,5 +239,19 @@ describe("eval search proxy routing", () => {
       await expect(searchProxy(bad, http)("https://api.perplexity.ai/search")).rejects.toThrow(/local search proxy/);
     }
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe("scripted web pages", () => {
+  it("serves a scripted page first, then the text of the result that links to the URL, else nothing", () => {
+    const web = {
+      perplexity: [{ title: "Sale", url: "https://shop.test/sale", snippet: "40% off today." }],
+      parallel: [{ title: "News", url: "https://news.test/a", excerpts: ["one", "two"] }],
+      pages: { "https://shop.test/": "Home" },
+    };
+    expect(fakePage(web, "https://shop.test/")).toBe("Home");
+    expect(fakePage(web, "https://shop.test/sale")).toBe("Sale\n40% off today.");
+    expect(fakePage(web, "https://news.test/a")).toBe("News\none\ntwo");
+    expect(fakePage(web, "https://other.test/")).toBeNull();
   });
 });
