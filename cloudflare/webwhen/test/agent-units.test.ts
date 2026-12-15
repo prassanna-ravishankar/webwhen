@@ -168,6 +168,12 @@ describe("plain fetcher text", () => {
     const html = `<html><head><style>p{}</style><script>var a=1</script></head><body><h1>Title</h1><p>One &amp; two</p><div>three<br>four</div></body></html>`;
     expect(htmlToText(html)).toBe("Title\nOne & two\nthree\nfour");
   });
+
+  it("leaves no tag behind when removals nest", () => {
+    expect(htmlToText("a<scr<script>x</script>ipt>alert(1)</script>b")).not.toMatch(/<script/i);
+    expect(htmlToText("a<!<!--x-->--><b>c</b>")).not.toMatch(/<!--|<b>/);
+    expect(htmlToText("<p>1 &lt;script&gt; 2</p>")).toBe("1 <script> 2"); // decoded text is plain text, decoded once
+  });
 });
 
 describe("eval spend cap", () => {

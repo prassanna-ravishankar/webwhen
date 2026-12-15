@@ -251,12 +251,22 @@ export function plainFetcher(http: typeof fetch = fetch): Fetcher {
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", nbsp: " " };
 
+/** Applies a removal until the text stops changing, so a removal cannot leave a new match behind. */
+function stripAll(text: string, re: RegExp, by = ""): string {
+  for (let prev = ""; prev !== text; ) {
+    prev = text;
+    text = text.replace(re, by);
+  }
+  return text;
+}
+
+/** Page text for the model (never rendered as HTML). Entities are decoded last, once, so decoded text is never re-parsed. */
 export function htmlToText(html: string): string {
-  return html
-    .replace(/<(script|style|noscript|svg|template)\b[\s\S]*?<\/\1>/gi, "")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<\/?(p|div|section|article|li|ul|ol|tr|h[1-6]|br|header|footer|main|table)\b[^>]*>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
+  let text = stripAll(html, /<(script|style|noscript|svg|template)\b[\s\S]*?<\/\1\s*>/gi);
+  text = stripAll(text, /<!--[\s\S]*?-->/g);
+  text = text.replace(/<\/?(p|div|section|article|li|ul|ol|tr|h[1-6]|br|header|footer|main|table)\b[^>]*>/gi, "\n");
+  text = stripAll(text, /<[^>]*>/g);
+  return text
     .replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (_, e: string) => ENTITIES[e])
     .split("\n")
     .map((l) => l.replace(/[ \t]+/g, " ").trim())
