@@ -58,15 +58,17 @@ WEEKLY_CAP_USD = 12.0
 PRICE_PER_M = {"input": 0.5, "output": 3.0}
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
-VAULT = "Hermes"
-ITEMS = {
-    "GATEWAY_TOKEN": "cloudflare-tf webwhen-dev-ai-gateway",
-    "GEMINI_PRIMARY": "torale GEMINI_API_KEY_FREE (from GKE)",
-    "GEMINI_FALLBACK": "torale GEMINI_API_KEY_PAID (from GKE)",
-    "PERPLEXITY_KEY": "torale PERPLEXITY_API_KEY (from GKE)",
-    "PARALLEL_KEY": "torale PARALLEL_API_KEY (from GKE)",
-    "TWITTER_KEY": "torale TWITTERIO_API_KEY (from GKE)",
-}
+# Where the keys live: a local file, not in the repo.
+# {"vault": "<1Password vault>", "items": {"<name below>": "<item title>", ...}}
+KEYS_CONFIG = Path.home() / ".config" / "webwhen-eval" / "keys.json"
+KEY_NAMES = (
+    "GATEWAY_TOKEN",
+    "GEMINI_PRIMARY",
+    "GEMINI_FALLBACK",
+    "PERPLEXITY_KEY",
+    "PARALLEL_KEY",
+    "TWITTER_KEY",
+)
 
 
 def week_start(now: dt.datetime | None = None) -> dt.datetime:
@@ -110,13 +112,15 @@ async def read_keys() -> dict[str, str]:
         integration_name="webwhen-eval",
         integration_version="v1",
     )
-    (vault,) = [v for v in await op.vaults.list() if v.title == VAULT]
+    cfg = json.loads(KEYS_CONFIG.read_text())
+    items = {name: cfg["items"][name] for name in KEY_NAMES}
+    (vault,) = [v for v in await op.vaults.list() if v.title == cfg["vault"]]
     ids = {i.title: i.id for i in await op.items.list(vault.id)}
-    missing = [t for t in ITEMS.values() if t not in ids]
+    missing = [t for t in items.values() if t not in ids]
     if missing:
-        sys.exit(f"missing in {VAULT}: {', '.join(missing)}")
+        sys.exit(f"missing in the vault: {', '.join(missing)}")
     keys = {}
-    for name, title in ITEMS.items():
+    for name, title in items.items():
         item = await op.items.get(vault.id, ids[title])
         keys[name] = next(
             f.value for f in item.fields if f.id in ("password", "credential")
