@@ -6,6 +6,7 @@
 
     uv run eval/run.py probe            # one priced request; required before any eval
     uv run eval/run.py run <suite.eval.ts> [--model gemini-3.5-flash-lite]
+    uv run eval/run.py pyref [--plan]   # the Python agent on the parity cases, same gateway and cap
     uv run eval/run.py status           # this week's spend, no requests
 
 Run from cloudflare/webwhen. Keys are read with the 1Password SDK
@@ -25,12 +26,16 @@ import asyncio
 import datetime as dt
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
+import threading
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import yaml
@@ -204,6 +209,176 @@ def start_spend(keys: dict[str, str]) -> float:
     return spent
 
 
+GEMINI_PATH = re.compile(
+    r"^/v1beta/models/[\w.\-]+:(generateContent|streamGenerateContent)(\?alt=sse)?$"
+)
+# Placeholder keys the Python agent is given; the proxy swaps in the real ones.
+PY_KEYS = {"pyref-primary": "GEMINI_PRIMARY", "pyref-fallback": "GEMINI_FALLBACK"}
+NEXT_REQUEST_USD = 0.05  # as eval/entry.ts
+
+
+def usage_of(body: bytes) -> tuple[int, int]:
+    """Input and output tokens (thoughts count as output) from a JSON or SSE Gemini response."""
+    text = body.decode("utf-8", "replace").strip()
+    chunks = [
+        line[5:].strip() for line in text.splitlines() if line.startswith("data:")
+    ] or [text]
+    for chunk in reversed(chunks):
+        try:
+            meta = json.loads(chunk).get("usageMetadata") or {}
+        except (ValueError, AttributeError):
+            continue
+        if meta:
+            out = (meta.get("candidatesTokenCount") or 0) + (
+                meta.get("thoughtsTokenCount") or 0
+            )
+            return meta.get("promptTokenCount") or 0, out
+    raise ValueError("no usageMetadata in the response")
+
+
+class GuardedProxy:
+    """Gemini for the Python agent: one request at a time, each cleared against the
+    week's ledger first and booked after, sent only to the webwhen-dev gateway."""
+
+    def __init__(self, keys: dict[str, str], spent: float, run_id: str, model: str):
+        self.keys, self.spent, self.requests = keys, spent, 0
+        self.lock = threading.Lock()
+        self.base = f"https://gateway.ai.cloudflare.com/v1/{ACCOUNT_ID}/{GATEWAY_ID}/google-ai-studio"
+        self.meta = json.dumps(
+            {"env": "dev", "lane": "phase2", "run": run_id, "arm": "py", "model": model}
+        )
+        proxy = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                proxy.handle(self)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def refuse(self, h: BaseHTTPRequestHandler, why: str) -> None:
+        body = json.dumps(
+            {"error": {"code": 400, "status": "INVALID_ARGUMENT", "message": why}}
+        ).encode()
+        h.send_response(400)
+        h.send_header("content-type", "application/json")
+        h.send_header("content-length", str(len(body)))
+        h.end_headers()
+        h.wfile.write(body)
+
+    def handle(self, h: BaseHTTPRequestHandler) -> None:
+        payload = h.rfile.read(int(h.headers.get("content-length") or 0))
+        if not GEMINI_PATH.match(h.path):
+            return self.refuse(h, f"pyref proxy: path not allowed: {h.path[:80]}")
+        key_name = PY_KEYS.get(h.headers.get("x-goog-api-key", ""))
+        if not key_name or not self.keys.get(key_name):
+            return self.refuse(h, "pyref proxy: unknown key")
+        with self.lock:
+            if self.spent + NEXT_REQUEST_USD > WEEKLY_CAP_USD:
+                return self.refuse(
+                    h, f"weekly eval cap: ${self.spent:.4f} spent of ${WEEKLY_CAP_USD}"
+                )
+            req = urllib.request.Request(
+                self.base + h.path,
+                data=payload,
+                method="POST",
+                headers={
+                    "content-type": "application/json",
+                    "x-goog-api-key": self.keys[key_name],
+                    "cf-aig-authorization": f"Bearer {self.keys['GATEWAY_TOKEN']}",
+                    "cf-aig-metadata": self.meta,
+                },
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=300) as res:
+                    status, ctype, body = (
+                        res.status,
+                        res.headers.get("content-type", ""),
+                        res.read(),
+                    )
+            except urllib.error.HTTPError as e:
+                status, ctype, body = (
+                    e.code,
+                    e.headers.get("content-type", ""),
+                    e.read(),
+                )
+            if status == 200:
+                try:
+                    tin, tout = usage_of(body)
+                except ValueError:
+                    # Unknown spend: book the per-request reserve and stop further requests.
+                    tin, tout = 0, 0
+                    self.spent = WEEKLY_CAP_USD
+                self.spent += (
+                    tin * PRICE_PER_M["input"] + tout * PRICE_PER_M["output"]
+                ) / 1_000_000
+                self.requests += 1
+                write_ledger(self.spent, ledger_requests() + 1)
+        h.send_response(status)
+        h.send_header("content-type", ctype or "application/json")
+        h.send_header("content-length", str(len(body)))
+        h.end_headers()
+        h.wfile.write(body)
+
+
+def ledger_requests() -> int:
+    if not LEDGER.exists():
+        return 0
+    return int(json.loads(LEDGER.read_text()).get(week_key(), {}).get("requests", 0))
+
+
+def run_pyref(keys: dict[str, str], extra: dict[str, str], spent: float) -> int:
+    proxy = GuardedProxy(keys, spent, extra["EVAL_RUN_ID"], extra["MODEL_ID"])
+    out_dir = STATE / "runs" / extra["EVAL_RUN_ID"]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": os.environ["HOME"],
+        "WEBWHEN_SHADOW": "true",
+        "GOOGLE_GEMINI_BASE_URL": proxy.url,
+        "GEMINI_API_KEY": "pyref-primary",
+        "GEMINI_FALLBACK_API_KEY": "pyref-fallback",
+        "PERPLEXITY_API_KEY": keys["PERPLEXITY_KEY"],
+        "PARALLEL_API_KEY": keys["PARALLEL_KEY"],
+        "TWITTERIO_API_KEY": keys["TWITTER_KEY"],
+        "LOGFIRE_SEND_TO_LOGFIRE": "false",
+        "EVAL_RUN_ID": extra["EVAL_RUN_ID"],
+        "EVAL_CASES": extra["EVAL_CASES"],
+        "EVAL_PLAN": extra["EVAL_PLAN"],
+        "MODEL_ID": extra["MODEL_ID"],
+    }
+    agent_dir = REPO / "torale-agent"
+    proc = subprocess.Popen(
+        ["uv", "run", "--project", str(agent_dir), "python", str(HERE / "pyref.py")],
+        cwd=agent_dir,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    results = out_dir / "results.jsonl"
+    assert proc.stdout is not None
+    with results.open("a") as out:
+        for line in proc.stdout:
+            if "EVAL_RESULT " in line:
+                out.write(line.split("EVAL_RESULT ", 1)[1].strip() + "\n")
+                out.flush()
+            sys.stdout.write(line)
+    code = proc.wait()
+    proxy.server.shutdown()
+    print(
+        f"pyref: {proxy.requests} requests, week now ${proxy.spent:.4f}; results: {results}"
+    )
+    return code
+
+
 def cases_json() -> str:
     data = yaml.safe_load((REPO / "torale-agent" / "evals" / "cases.yaml").read_text())
     return json.dumps(data["cases"])
@@ -214,6 +389,11 @@ def main() -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("probe")
     sub.add_parser("status")
+    py = sub.add_parser("pyref")
+    py.add_argument("--model", default=DEFAULT_MODEL)
+    py.add_argument(
+        "--plan", default="{}", help="suite options as JSON: repeats, only (case names)"
+    )
     r = sub.add_parser("run")
     r.add_argument("suite")
     r.add_argument("--model", default=DEFAULT_MODEL)
@@ -274,6 +454,8 @@ def main() -> None:
     probe = json.loads(PROBE.read_text()) if PROBE.exists() else {}
     if not (probe.get("priced") and probe.get("model") == model):
         sys.exit(f"run the probe for {model} first")
+    if args.cmd == "pyref":
+        sys.exit(run_pyref(keys, extra, spent))
     code, _ = spawn(keys, args.suite, extra)
     sys.exit(code)
 
