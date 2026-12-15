@@ -98,7 +98,7 @@ services:
       - "8001:8000"
     environment:
       - AGENT_URL=http://agent-free:8000
-      - GEMINI_API_KEY=${GEMINI_API_KEY_PAID:-${GEMINI_API_KEY}}
+      - GEMINI_API_KEY=${GEMINI_API_KEY_PAID}
       - PERPLEXITY_API_KEY=${PERPLEXITY_API_KEY}
       - PARALLEL_API_KEY=${PARALLEL_API_KEY}
       - MEM0_API_KEY=${MEM0_API_KEY}

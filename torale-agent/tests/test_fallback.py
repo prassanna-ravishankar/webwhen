@@ -45,7 +45,7 @@ def run_chain(main: list[int], cheap: list[int]):
     calls: list[str] = []
     model = with_fallback(
         RetryModel(answering(calls, "main", main)),
-        answering(calls, "cheap", cheap),
+        RetryModel(answering(calls, "cheap", cheap), retries={}),
     )
     with counting_quota_hits("test") as capacity:
         output = Agent(model).run_sync("watch").output
@@ -94,6 +94,26 @@ def test_both_out_of_capacity_raises_a_group_ending_with_the_cheap_models_error(
     ]
 
 
+def test_every_429_is_counted_once_on_a_chain_and_on_a_bare_model(pauses):
+    calls: list[str] = []
+    with counting_quota_hits("test") as chained:
+        with pytest.raises(FallbackExceptionGroup):
+            Agent(
+                with_fallback(
+                    RetryModel(answering(calls, "main", [429, 429, 429])),
+                    RetryModel(answering(calls, "cheap", [429]), retries={}),
+                )
+            ).run_sync("watch")
+    assert chained.quota_hits == 4
+
+    with counting_quota_hits("test") as bare:
+        with pytest.raises(ModelHTTPError):
+            Agent(RetryModel(answering(calls, "main", [429, 429, 429]))).run_sync(
+                "watch"
+            )
+    assert bare.quota_hits == 3
+
+
 def test_capacity_error_midway_retries_only_that_request(pauses):
     """A run keeps its progress: only the failed request is sent again."""
     calls: list[str] = []
@@ -121,9 +141,10 @@ def test_capacity_error_midway_retries_only_that_request(pauses):
 
 
 def key_of(model: object) -> str | None:
-    """The API key a Gemini model sends."""
+    """The API key a Gemini model sends, from its request headers."""
     assert isinstance(model, GoogleModel)
-    return model.client.models._api_client.api_key
+    headers = model.client.models._api_client._http_options.headers or {}
+    return headers.get("x-goog-api-key")
 
 
 def test_without_a_key_the_model_stays_a_name(monkeypatch):
@@ -136,7 +157,9 @@ def test_without_a_key_the_model_stays_a_name(monkeypatch):
 
 def test_the_cheap_model_is_retried_on_the_one_key(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "paid-key")
-    monkeypatch.setenv("GEMINI_FALLBACK_API_KEY", "free-key")  # no longer read
+    # Decoys: neither is ever sent.
+    monkeypatch.setenv("GOOGLE_API_KEY", "decoy-key")
+    monkeypatch.setenv("GEMINI_FALLBACK_API_KEY", "free-key")
 
     agent = create_monitoring_agent("google:gemini-3.5-flash-lite")
 
@@ -149,15 +172,17 @@ def test_research_retries_then_falls_back_to_the_cheap_model_on_the_same_key(
     monkeypatch,
 ):
     monkeypatch.setenv("GEMINI_API_KEY", "paid-key")
+    monkeypatch.setenv("GOOGLE_API_KEY", "decoy-key")
 
     agent = create_research_agent()
 
     assert isinstance(agent.model, FallbackModel)
     first, cheap = agent.model.models
-    assert isinstance(first, RetryModel)
+    assert isinstance(first, RetryModel) and isinstance(cheap, RetryModel)
+    assert cheap.retries == {}
     assert [first.model_name, cheap.model_name] == [
         "gemini-3.5-flash",
         "gemini-3.5-flash-lite",
     ]
     assert key_of(first.wrapped) == "paid-key"
-    assert key_of(cheap) == "paid-key"
+    assert key_of(cheap.wrapped) == "paid-key"

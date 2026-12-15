@@ -92,12 +92,23 @@ def _note_quota_hit(exc: Exception) -> None:
 
 
 def is_capacity_error(exc: Exception) -> bool:
-    _note_quota_hit(exc)
     return _status(exc) in CAPACITY_STATUS_CODES
 
 
 class RetryModel(WrapperModel):
-    """Retry a request Gemini has no capacity for, with jittered backoff."""
+    """Retry a request Gemini has no capacity for, with jittered backoff.
+
+    Every 429 is counted here (counting_quota_hits), the last one included, so
+    each Gemini model in a chain is wrapped, the cheap fallback with no retries.
+    """
+
+    def __init__(
+        self,
+        wrapped: Model,
+        retries: dict[int, tuple[int, float]] = CAPACITY_RETRIES,
+    ):
+        super().__init__(wrapped)
+        self.retries = retries
 
     async def request(
         self,
@@ -112,10 +123,10 @@ class RetryModel(WrapperModel):
                     messages, model_settings, model_request_parameters
                 )
             except ModelHTTPError as e:
-                retries, delay = CAPACITY_RETRIES.get(e.status_code, (0, 0.0))
+                _note_quota_hit(e)
+                retries, delay = self.retries.get(e.status_code, (0, 0.0))
                 if retry >= retries:
                     raise
-                _note_quota_hit(e)
                 retry += 1
                 await asyncio.sleep(delay * 2 ** (retry - 1) * random.uniform(0.5, 1.5))
 
@@ -169,7 +180,8 @@ def _model_and_settings(
         model = RetryModel(GoogleModel(model_id.partition(":")[2], provider=provider))
         cheap_name = DEFAULT_MODEL.partition(":")[2]
         if model_name != cheap_name:
-            model = with_fallback(model, GoogleModel(cheap_name, provider=provider))
+            cheap = RetryModel(GoogleModel(cheap_name, provider=provider), retries={})
+            model = with_fallback(model, cheap)
     return model, model_settings, model_profile
 
 

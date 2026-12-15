@@ -135,14 +135,14 @@ async def test_model_http_error_preserves_fallback_details(status_code):
 
 
 @pytest.mark.asyncio
-async def test_both_gemini_keys_out_of_capacity_reports_paid_error():
+async def test_model_and_cheap_fallback_out_of_capacity_reports_the_last_error():
     queue = RecordingQueue()
     agent = MagicMock()
     agent.run = AsyncMock(
         side_effect=FallbackExceptionGroup(
             "All models from FallbackModel failed",
             [
-                ModelHTTPError(429, "gemini", "free quota"),
+                ModelHTTPError(429, "gemini", "quota"),
                 ModelHTTPError(503, "gemini", "high demand"),
             ],
         )

@@ -120,7 +120,7 @@ async def call_agent(
 ) -> MonitoringResponse:
     """Send a watch run to the agent and return its structured response.
 
-    The agent retries a failed model request on the paid Gemini key itself.
+    The agent retries a model request that hits a capacity error itself.
     mcp_servers is a list of `{toolkit, url}` dicts; forwarded in A2A metadata
     so the agent can wire per-run MCP tools. Omit or empty for the common
     no-connectors path.
