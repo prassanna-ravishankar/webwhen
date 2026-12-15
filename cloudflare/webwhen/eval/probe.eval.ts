@@ -14,9 +14,9 @@ it("probe: one priced request through webwhen-dev", async () => {
   let logId: string | null = null;
   const guard: SpendGuard = {
     reserve: ledger.reserve,
-    settle: async (u) => {
+    settle: async (u, held) => {
       logId = u.logId;
-      await ledger.settle(u);
+      await ledger.settle(u, held);
     },
   };
   const model = gatewayModel(gatewayConfig(E, { purpose: "probe" }), guard, { primaryExhausted: false, quotaHits: 0 }, E.MODEL_ID);

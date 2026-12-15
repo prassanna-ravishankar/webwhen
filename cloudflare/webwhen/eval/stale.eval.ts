@@ -39,7 +39,6 @@ async function runSequence(seq: Sequence, repeat: number): Promise<void> {
     await stub.prepare(seq.id, step.web);
     const r = (await stub.evalJudge({ taskId: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, now, ...records })) as JudgeResult;
     const verdict = judged(step.expect, r);
-    const session = await stub.sessionStats();
     console.log(
       `EVAL_RESULT ${JSON.stringify({
         suite: "stale",
@@ -57,7 +56,6 @@ async function runSequence(seq: Sequence, repeat: number): Promise<void> {
         salvage: r.salvage,
         usage: r.usage,
         tools: r.activity.map((a) => a.tool),
-        session,
       })}`,
     );
     if (P.trace) console.log(`EVAL_TRACE ${JSON.stringify({ seq: seq.id, step: i, messages: await stub.transcript() })}`);

@@ -16,7 +16,8 @@ stay in this process, in the search proxy. No value is printed or written.
 
 Spend is capped twice:
 - the harness: before every model request, the ledger books a worst-case
-  reserve (RESERVE_USD), or refuses once this UTC week (Monday 00:00) would pass
+  reserve (its body's size at a token per two bytes, plus the most output the
+  model can return; never under RESERVE_USD), or refuses once this UTC week (Monday 00:00) would pass
   WEEKLY_CAP_USD; the reserve is replaced by the request's cost once its usage
   is known. The week starts from the larger of the ledger file and the
   gateway's own logs, and only one run.py runs at a time;
@@ -87,33 +88,48 @@ def week_key() -> str:
     return week_start().date().isoformat()
 
 
+# Every read-modify-write of the ledger file holds this lock, and writes are
+# atomic (a whole new file renamed over the old), so the Gemini line and the
+# search line, written from different threads, never lose each other's update
+# and a reader never sees a half-written file.
+LEDGER_LOCK = threading.RLock()
+
+
+def _read_ledger() -> dict:
+    return json.loads(LEDGER.read_text()) if LEDGER.exists() else {}
+
+
+def _write_ledger_file(data: dict) -> None:
+    STATE.mkdir(parents=True, exist_ok=True)
+    tmp = LEDGER.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2))
+    os.replace(tmp, LEDGER)
+
+
 def ledger_spent() -> float:
-    if not LEDGER.exists():
-        return 0.0
-    data = json.loads(LEDGER.read_text())
-    return float(data.get(week_key(), {}).get("spent", 0.0))
+    with LEDGER_LOCK:
+        return float(_read_ledger().get(week_key(), {}).get("spent", 0.0))
 
 
 def write_ledger(spent: float, requests: int) -> None:
-    STATE.mkdir(parents=True, exist_ok=True)
-    data = json.loads(LEDGER.read_text()) if LEDGER.exists() else {}
-    data.setdefault(week_key(), {}).update(spent=spent, requests=requests)
-    LEDGER.write_text(json.dumps(data, indent=2))
+    with LEDGER_LOCK:
+        data = _read_ledger()
+        data.setdefault(week_key(), {}).update(spent=spent, requests=requests)
+        _write_ledger_file(data)
 
 
 def search_ledger() -> dict:
     """This week's search line: spent (booked at SEARCH_PRICE_USD a live call), live calls, cache hits."""
-    if not LEDGER.exists():
-        return {"spent": 0.0, "live": 0, "hits": 0}
-    week = json.loads(LEDGER.read_text()).get(week_key(), {})
+    with LEDGER_LOCK:
+        week = _read_ledger().get(week_key(), {})
     return {"spent": 0.0, "live": 0, "hits": 0, **week.get("search", {})}
 
 
 def write_search_ledger(line: dict) -> None:
-    STATE.mkdir(parents=True, exist_ok=True)
-    data = json.loads(LEDGER.read_text()) if LEDGER.exists() else {}
-    data.setdefault(week_key(), {"spent": 0.0, "requests": 0})["search"] = line
-    LEDGER.write_text(json.dumps(data, indent=2))
+    with LEDGER_LOCK:
+        data = _read_ledger()
+        data.setdefault(week_key(), {"spent": 0.0, "requests": 0})["search"] = line
+        _write_ledger_file(data)
 
 
 def service_account_token() -> str:
@@ -193,10 +209,13 @@ def gateway_week_spend(token: str) -> float:
 
 
 def spawn(
-    keys: dict[str, str], suite: str, env_extra: dict[str, str]
+    keys: dict[str, str],
+    suite: str,
+    env_extra: dict[str, str],
+    out_root: Path = STATE / "runs",
 ) -> tuple[int, list[dict]]:
     run_id = env_extra["EVAL_RUN_ID"]
-    out_dir = STATE / "runs" / run_id
+    out_dir = out_root / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
     env = {
         "PATH": os.environ["PATH"],
@@ -255,7 +274,21 @@ GEMINI_PATH = re.compile(
 )
 # Placeholder keys the Python agent is given; the proxy swaps in the real ones.
 PY_KEYS = {"pyref-primary": "GEMINI_PRIMARY", "pyref-fallback": "GEMINI_FALLBACK"}
-RESERVE_USD = 0.1  # as eval/entry.ts: booked before each request, replaced by its cost
+RESERVE_USD = (
+    0.1  # as eval/entry.ts: the least booked before a request, replaced by its cost
+)
+# The Python agent runs as production does, with no output cap, so its worst
+# case is Gemini's own output ceiling.
+PY_MAX_OUTPUT_TOKENS = 65_536
+
+
+def reserve_for(request_bytes: int) -> float:
+    worst = (
+        -(-request_bytes // 2) * PRICE_PER_M["input"]
+        + PY_MAX_OUTPUT_TOKENS * PRICE_PER_M["output"]
+    ) / 1_000_000
+    return max(RESERVE_USD, worst)
+
 
 # Paid search, outside the gateway: its own weekly cap, a flat price per live
 # call (above each provider's list price), and a record-and-replay cache so a
@@ -263,6 +296,9 @@ RESERVE_USD = 0.1  # as eval/entry.ts: booked before each request, replaced by i
 SEARCH_CAP_USD = 2.0
 SEARCH_PRICE_USD = 0.01
 SEARCH_CACHE = STATE / "search-cache"
+# Real watch inputs (run.py --inputs), their results and their search cache all
+# live here, outside every repo, and are deleted together after the report.
+PRIVATE_DIR = STATE / "real-inputs"
 SEARCH = {
     # name: (origin, allowed paths, key name, auth header, auth value prefix)
     "perplexity": (
@@ -327,8 +363,16 @@ class GuardedProxy:
     """Gemini for the Python agent: one request at a time, each cleared against the
     week's ledger first and booked after, sent only to the webwhen-dev gateway."""
 
-    def __init__(self, keys: dict[str, str], spent: float, run_id: str, model: str):
+    def __init__(
+        self,
+        keys: dict[str, str],
+        spent: float,
+        run_id: str,
+        model: str,
+        private: bool = False,
+    ):
         self.keys, self.spent, self.requests = keys, spent, 0
+        self.private = private
         self.lock = threading.Lock()
         self.base = f"https://gateway.ai.cloudflare.com/v1/{ACCOUNT_ID}/{GATEWAY_ID}/google-ai-studio"
         self.meta = json.dumps(
@@ -368,13 +412,14 @@ class GuardedProxy:
         if not key_name or not self.keys.get(key_name):
             return self.refuse(h, "pyref proxy: unknown key")
         with self.lock:
-            if self.spent + RESERVE_USD > WEEKLY_CAP_USD:
+            held = reserve_for(len(payload))
+            if self.spent + held > WEEKLY_CAP_USD:
                 return self.refuse(
                     h, f"weekly eval cap: ${self.spent:.4f} spent of ${WEEKLY_CAP_USD}"
                 )
             # Booked before sending: a request that fails or never reports its
             # usage keeps the reserve.
-            self.spent += RESERVE_USD
+            self.spent += held
             self.requests += 1
             write_ledger(self.spent, ledger_requests() + 1)
             req = urllib.request.Request(
@@ -386,6 +431,8 @@ class GuardedProxy:
                     "x-goog-api-key": self.keys[key_name],
                     "cf-aig-authorization": f"Bearer {self.keys['GATEWAY_TOKEN']}",
                     "cf-aig-metadata": self.meta,
+                    # Real inputs: the gateway logs metadata only, never bodies.
+                    **({"cf-aig-collect-log-payload": "false"} if self.private else {}),
                 },
             )
             try:
@@ -415,7 +462,7 @@ class GuardedProxy:
             elif not 300 <= status < 400:
                 cost = 0.0  # Gemini bills no tokens for an error answer
             if cost is not None:
-                self.spent += cost - RESERVE_USD
+                self.spent += cost - held
                 write_ledger(self.spent, ledger_requests())
         h.send_response(status)
         h.send_header("content-type", ctype or "application/json")
@@ -429,8 +476,8 @@ class SearchProxy:
     keys; each distinct request is sent live once, booked against the weekly
     search cap first, and its answer replayed from the cache after that."""
 
-    def __init__(self, keys: dict[str, str]):
-        self.keys = keys
+    def __init__(self, keys: dict[str, str], cache: Path = SEARCH_CACHE):
+        self.keys, self.cache = keys, cache
         self.lock = threading.Lock()
         self.live = self.hits = self.refused = 0
         proxy = self
@@ -485,7 +532,7 @@ class SearchProxy:
             return self.refuse(h, 400, f"search proxy: path not allowed: {h.path[:80]}")
         origin, _, key_name, auth_header, auth_prefix = target
         key = self.cache_key(name, h.command, path, body)
-        cached = SEARCH_CACHE / f"{key}.json"
+        cached = self.cache / f"{key}.json"
         with self.lock:
             line = search_ledger()
             if cached.exists():
@@ -522,7 +569,7 @@ class SearchProxy:
         except OSError as e:
             return self.refuse(h, 502, f"search proxy: {name} unreachable: {e}"[:200])
         if status == 200:
-            SEARCH_CACHE.mkdir(parents=True, exist_ok=True)
+            self.cache.mkdir(parents=True, exist_ok=True)
             cached.write_text(
                 json.dumps(
                     {
@@ -543,16 +590,22 @@ class SearchProxy:
 
 
 def ledger_requests() -> int:
-    if not LEDGER.exists():
-        return 0
-    return int(json.loads(LEDGER.read_text()).get(week_key(), {}).get("requests", 0))
+    with LEDGER_LOCK:
+        return int(_read_ledger().get(week_key(), {}).get("requests", 0))
 
 
 def run_pyref(
-    keys: dict[str, str], extra: dict[str, str], spent: float, search: SearchProxy
+    keys: dict[str, str],
+    extra: dict[str, str],
+    spent: float,
+    search: SearchProxy,
+    inputs: Path | None = None,
 ) -> int:
-    proxy = GuardedProxy(keys, spent, extra["EVAL_RUN_ID"], extra["MODEL_ID"])
-    out_dir = STATE / "runs" / extra["EVAL_RUN_ID"]
+    private = inputs is not None
+    proxy = GuardedProxy(
+        keys, spent, extra["EVAL_RUN_ID"], extra["MODEL_ID"], private=private
+    )
+    out_dir = (PRIVATE_DIR if private else STATE) / "runs" / extra["EVAL_RUN_ID"]
     out_dir.mkdir(parents=True, exist_ok=True)
     env = {
         "PATH": os.environ["PATH"],
@@ -572,6 +625,7 @@ def run_pyref(
         "EVAL_CASES": extra["EVAL_CASES"],
         "EVAL_PLAN": extra["EVAL_PLAN"],
         "MODEL_ID": extra["MODEL_ID"],
+        **({"EVAL_INPUTS_PATH": str(inputs)} if private else {}),
     }
     agent_dir = REPO / "torale-agent"
     proc = subprocess.Popen(
@@ -604,6 +658,25 @@ def cases_json() -> str:
     return json.dumps(data["cases"])
 
 
+def private_inputs(args: argparse.Namespace) -> Path | None:
+    """The real-inputs file, checked: inside PRIVATE_DIR, readable by its owner only,
+    and given only to the suites that expect it."""
+    inputs = getattr(args, "inputs", None)
+    suite = getattr(args, "suite", None)
+    if inputs is None:
+        if suite == "real.eval.ts":
+            sys.exit("real.eval.ts needs --inputs")
+        return None
+    inputs = inputs.resolve()
+    if PRIVATE_DIR.resolve() not in inputs.parents:
+        sys.exit(f"--inputs must be inside {PRIVATE_DIR}")
+    if inputs.stat().st_mode & 0o077:
+        sys.exit("--inputs must be readable by its owner only (chmod 600)")
+    if args.cmd == "run" and suite != "real.eval.ts":
+        sys.exit("--inputs is for real.eval.ts or pyref")
+    return inputs
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -614,6 +687,7 @@ def main() -> None:
     py.add_argument(
         "--plan", default="{}", help="suite options as JSON: repeats, only (case names)"
     )
+    py.add_argument("--inputs", type=Path, help="real watch inputs (private mode)")
     r = sub.add_parser("run")
     r.add_argument("suite")
     r.add_argument("--model", default=DEFAULT_MODEL)
@@ -622,7 +696,10 @@ def main() -> None:
         default="{}",
         help="suite options as JSON: repeats, only (case names or sequence ids), trace",
     )
+    r.add_argument("--inputs", type=Path, help="real watch inputs (private mode)")
     args = p.parse_args()
+
+    inputs = private_inputs(args)
 
     if args.cmd == "status":
         print(f"week {week_key()}: ledger ${ledger_spent():.4f} of ${WEEKLY_CAP_USD}")
@@ -636,6 +713,13 @@ def main() -> None:
     except BlockingIOError:
         sys.exit("another eval run is in progress")
     keys = asyncio.run(read_keys())
+    if inputs is not None:
+        # The paid key only: the free key is not passed on at all.
+        keys = {
+            **keys,
+            "GEMINI_PRIMARY": keys["GEMINI_FALLBACK"],
+            "GEMINI_FALLBACK": "",
+        }
     spent = start_spend(keys)
     run_id = uuid.uuid4().hex[:12]
     model = getattr(args, "model", DEFAULT_MODEL)
@@ -681,12 +765,23 @@ def main() -> None:
     probe = json.loads(PROBE.read_text()) if PROBE.exists() else {}
     if not (probe.get("priced") and probe.get("model") == model):
         sys.exit(f"run the probe for {model} first")
-    search = SearchProxy(keys)
+    private = inputs is not None
+    search = SearchProxy(
+        keys, PRIVATE_DIR / "search-cache" if private else SEARCH_CACHE
+    )
     print(search.report())
     if args.cmd == "pyref":
-        code = run_pyref(keys, extra, spent, search)
+        code = run_pyref(keys, extra, spent, search, inputs)
     else:
-        code, _ = spawn(keys, args.suite, {**extra, "SEARCH_PROXY": search.url("")})
+        env_extra = {**extra, "SEARCH_PROXY": search.url("")}
+        if private:
+            env_extra |= {"EVAL_PRIVATE": "1", "EVAL_INPUTS": inputs.read_text()}
+        code, _ = spawn(
+            keys,
+            args.suite,
+            env_extra,
+            PRIVATE_DIR / "runs" if private else STATE / "runs",
+        )
         print(search.report())
     search.server.shutdown()
     sys.exit(code)

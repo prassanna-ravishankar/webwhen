@@ -63,7 +63,8 @@ export class RunTools {
   private async json(provider: string, req: Request): Promise<unknown | ToolError> {
     let res: Response;
     try {
-      res = await this.http(req, { signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS) });
+      // The provider keys travel in headers: never follow a redirect with them.
+      res = await this.http(req, { signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS), redirect: "manual" });
     } catch (e) {
       return providerError(provider, e instanceof Error ? e.name : "network error");
     }

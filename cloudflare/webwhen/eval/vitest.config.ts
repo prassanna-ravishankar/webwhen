@@ -11,6 +11,8 @@ const PASSED = [
   "SEARCH_PROXY",
   "WEEK_SPENT_USD",
   "EVAL_RUN_ID",
+  "EVAL_PRIVATE",
+  "EVAL_INPUTS",
   "MODEL_ID",
   "EVAL_CASES",
   "EVAL_PLAN",

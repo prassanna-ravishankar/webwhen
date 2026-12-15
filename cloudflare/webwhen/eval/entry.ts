@@ -5,7 +5,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 import { WatchJudge, type JudgeRuntime } from "../src/agent/judge";
-import { gatewayModel, type GatewayConfig, type SpendGuard } from "../src/agent/model";
+import { gatewayModel, MAX_OUTPUT_TOKENS, type GatewayConfig, type SpendGuard } from "../src/agent/model";
 import { plainFetcher, type FetchResult } from "../src/agent/tools";
 
 /** The only gateway eval traffic may use. A config naming another is refused. */
@@ -14,12 +14,16 @@ export const EVAL_GATEWAY = "webwhen-dev";
 export const WEEKLY_CAP_USD = 4;
 /** Conservative prices (USD per million tokens), above Gemini flash-lite's, so the ledger errs high. */
 export const PRICE_PER_M = { input: 0.5, output: 3.0 };
-/**
- * Booked for each request before it is sent, and replaced by its cost once its
- * usage is known. A request at the 128k per-request input limit with a few
- * thousand output tokens costs about $0.08 at PRICE_PER_M.
- */
+/** The least booked for a request before it is sent; reserveFor() books more for a larger one. */
 export const RESERVE_USD = 0.1;
+
+/**
+ * A request's worst case: every two body bytes a token (JSON and prose run
+ * nearer four), and the full MAX_OUTPUT_TOKENS that gatewayFetch caps it at.
+ */
+export function reserveFor(requestBytes: number): number {
+  return Math.max(RESERVE_USD, costOf(Math.ceil(requestBytes / 2), MAX_OUTPUT_TOKENS));
+}
 
 export interface EvalEnv {
   JUDGE: DurableObjectNamespace<EvalJudge>;
@@ -34,6 +38,10 @@ export interface EvalEnv {
   /** Spend already counted this UTC week (max of the ledger file and the gateway logs), from run.py. */
   WEEK_SPENT_USD: string;
   EVAL_RUN_ID: string;
+  /** "1" for runs on real watch inputs: paid key only (run.py passes no free key) and no payloads in gateway logs. */
+  EVAL_PRIVATE: string;
+  /** Real watch inputs (RealWatch[] as JSON), private runs only. */
+  EVAL_INPUTS: string;
   MODEL_ID: string;
   /** Suite options as JSON, from run.py --plan. */
   EVAL_PLAN: string;
@@ -65,9 +73,9 @@ export function startSpend(raw: string | undefined): number {
   return spent;
 }
 
-/** Throws unless one more reserve fits under the weekly cap. */
-export function clearRequest(spent: number): void {
-  if (spent + RESERVE_USD > WEEKLY_CAP_USD) {
+/** Throws unless this reserve fits under the weekly cap. */
+export function clearRequest(spent: number, held = RESERVE_USD): void {
+  if (spent + held > WEEKLY_CAP_USD) {
     throw new SpendCapReached(`weekly eval cap: $${spent.toFixed(4)} spent of $${WEEKLY_CAP_USD}`);
   }
 }
@@ -99,17 +107,19 @@ export class SpendLedger extends DurableObject<EvalEnv> {
     console.log(`EVAL_SPEND ${JSON.stringify({ ...next, ...detail })}`);
   }
 
-  async reserve(): Promise<void> {
+  async reserve(requestBytes: number): Promise<number> {
     const t = await this.total();
-    clearRequest(t.spent);
-    await this.save({ spent: t.spent + RESERVE_USD, requests: t.requests + 1, open: t.open + 1 }, { reserved: RESERVE_USD });
+    const held = reserveFor(requestBytes);
+    clearRequest(t.spent, held);
+    await this.save({ spent: t.spent + held, requests: t.requests + 1, open: t.open + 1 }, { reserved: held });
+    return held;
   }
 
-  async settle(inputTokens: number, outputTokens: number): Promise<void> {
+  async settle(inputTokens: number, outputTokens: number, held: number): Promise<void> {
     const t = await this.total();
     if (t.open < 1) throw new Error("settle without a reserve");
     const cost = costOf(inputTokens, outputTokens);
-    await this.save({ spent: t.spent - RESERVE_USD + cost, requests: t.requests, open: t.open - 1 }, { inputTokens, outputTokens, cost });
+    await this.save({ spent: t.spent - held + cost, requests: t.requests, open: t.open - 1 }, { inputTokens, outputTokens, cost });
   }
 
   async status(): Promise<LedgerState> {
@@ -120,19 +130,22 @@ export class SpendLedger extends DurableObject<EvalEnv> {
 export function ledgerGuard(env: EvalEnv): SpendGuard {
   const ledger = env.LEDGER.get(env.LEDGER.idFromName("week"));
   return {
-    reserve: () => ledger.reserve(),
-    settle: (u) => ledger.settle(u.inputTokens, u.outputTokens),
+    reserve: (bytes) => ledger.reserve(bytes),
+    settle: (u, held) => ledger.settle(u.inputTokens, u.outputTokens, held),
   };
 }
 
 export function gatewayConfig(env: EvalEnv, metadata: GatewayConfig["metadata"]): GatewayConfig {
   if (env.GATEWAY_ID !== EVAL_GATEWAY) throw new Error(`eval traffic may only use ${EVAL_GATEWAY}, got ${env.GATEWAY_ID}`);
+  const priv = env.EVAL_PRIVATE === "1";
+  if (priv && env.GEMINI_FALLBACK) throw new Error("private runs use one key, the paid one");
   return {
     accountId: env.ACCOUNT_ID,
     gatewayId: EVAL_GATEWAY,
     token: env.GATEWAY_TOKEN,
     keys: { primary: env.GEMINI_PRIMARY, fallback: env.GEMINI_FALLBACK || undefined },
     metadata: { env: "dev", lane: "phase2", run: env.EVAL_RUN_ID, ...metadata },
+    ...(priv ? { logPayload: false } : {}),
   };
 }
 
@@ -189,11 +202,6 @@ export class EvalJudge extends WatchJudge<Cloudflare.Env> {
 
   async transcript(): Promise<unknown[]> {
     return this.messages;
-  }
-
-  async sessionStats(): Promise<{ messages: number; bytes: number }> {
-    const rows = this.messages;
-    return { messages: rows.length, bytes: JSON.stringify(rows).length };
   }
 }
 

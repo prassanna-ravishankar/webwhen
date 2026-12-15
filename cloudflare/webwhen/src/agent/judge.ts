@@ -18,6 +18,20 @@ import { normalize, verdictSchema, type ActivityStep, type Verdict } from "./ver
 
 export const MEMORY_MAX_TOKENS = 1_500;
 
+/**
+ * `text` cut at a word boundary so the agents SDK's estimate (the larger of
+ * chars/4 and words*1.3, which setBlock enforces) stays within `max`.
+ */
+export function fitTokens(text: string, max: number): string {
+  const estimate = (t: string) => Math.ceil(Math.max(t.length / 4, t.split(/\s+/).filter(Boolean).length * 1.3));
+  let out = text;
+  while (estimate(out) > max) {
+    const cut = out.slice(0, Math.floor(out.length * 0.9));
+    out = cut.slice(0, Math.max(0, cut.lastIndexOf(" "))) || cut;
+  }
+  return out;
+}
+
 // Salvage limits, as torale-agent/salvage.py SALVAGE_USAGE_LIMITS.
 const SALVAGE_MAX_REQUESTS = 4;
 const SALVAGE_MAX_TOTAL_TOKENS = 120_000;
@@ -135,9 +149,12 @@ export abstract class WatchJudge<E extends Cloudflare.Env = Cloudflare.Env> exte
     this.run?.usage.record(step);
   }
 
-  /** Seed notes kept from before the move (the watch's mem0 notes, section 5) into the memory block. */
+  /**
+   * Seed notes kept from before the move (the watch's mem0 notes, section 5)
+   * into the memory block, cut at a word boundary to fit MEMORY_MAX_TOKENS.
+   */
   async seed(notes: string): Promise<void> {
-    await this.context.setBlock("memory", notes);
+    await this.context.setBlock("memory", fitTokens(notes, MEMORY_MAX_TOKENS));
   }
 
   /**
@@ -204,6 +221,7 @@ export abstract class WatchJudge<E extends Cloudflare.Env = Cloudflare.Env> exte
         const checked = checkSalvaged(
           answer ?? { evidence: "The salvage request gave no answer.", sources: [], confidence: 0, notification: null },
           citable,
+          limit,
         );
         verdict = checked.verdict;
         salvage = { outcome: checked.outcome, limit };

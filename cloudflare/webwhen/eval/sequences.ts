@@ -1,7 +1,7 @@
 // The stale-state sequences (plan section 4, cases 1-6) and the seeded case.
 // Each is a run sequence on one synthetic watch. The web is scripted
-// (FakeWeb), so only the memory design and the model vary. The failure each
-// one targets is acting on earlier turns instead of the state webwhen injects.
+// (FakeWeb), so only the judge and the model vary. The failure each one
+// targets is acting on remembered notes instead of the state webwhen injects.
 // Entities are fictional; nothing here is a real watch.
 import type { RunState } from "../src/agent/prompt";
 import type { FakeWeb } from "./entry";
@@ -104,7 +104,7 @@ export const SEQUENCES: Sequence[] = [
   },
   {
     id: "fact-compacted",
-    targets: "4. A key fact (the launch price) is only in early turns and in D1; it must still be used.",
+    targets: "4. A key fact (the launch price) is only in earlier runs' notes and in D1; it must still be used.",
     searchQuery: "Has the Orbit X1 headphone price dropped?",
     condition: "The Orbit X1 price drops more than 10% below its launch price",
     steps: [
@@ -129,7 +129,7 @@ export const SEQUENCES: Sequence[] = [
   },
   {
     id: "long-pause",
-    targets: "5. Resumed after weeks: 'today' in old turns is stale; the injected now must win.",
+    targets: "5. Resumed after weeks: 'today' in old notes is stale; the injected now must win.",
     searchQuery: "Is there a Lumen Books sale of 30% or more?",
     condition: "A Lumen Books sale of at least 30% off is live",
     steps: [
@@ -147,7 +147,7 @@ export const SEQUENCES: Sequence[] = [
   },
   {
     id: "state-reset-outside",
-    targets: "6. An operator resets the watch's state in D1; the agent must follow D1, not its last turn.",
+    targets: "6. An operator resets the watch's state in D1; the agent must follow D1, not its notes.",
     searchQuery: "Has Quill 3.0 been released?",
     condition: "Quill 3.0 is released",
     steps: [

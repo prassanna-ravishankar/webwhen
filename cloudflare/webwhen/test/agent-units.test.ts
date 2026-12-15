@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { clearRequest, costOf, fakePage, gatewayConfig, searchProxy, SpendCapReached, startSpend } from "../eval/entry";
+import { clearRequest, costOf, fakePage, gatewayConfig, reserveFor, searchProxy, SpendCapReached, startSpend } from "../eval/entry";
 
-import { gatewayBase, gatewayFetch, GatewayRefused, lastUsage, type GatewayConfig, type RunCapacity, type SpendGuard, type Usage } from "../src/agent/model";
+import { gatewayBase, gatewayFetch, GatewayRefused, lastUsage, MAX_OUTPUT_TOKENS, type GatewayConfig, type RunCapacity, type SpendGuard, type Usage } from "../src/agent/model";
 import { canonical, checkSalvaged, evidenceDigest } from "../src/agent/salvage";
-import { htmlToText } from "../src/agent/tools";
+import { htmlToText, RunTools } from "../src/agent/tools";
+import { fitTokens } from "../src/agent/judge";
 
 const config: GatewayConfig = {
   accountId: "acct0",
   gatewayId: "webwhen-dev",
   token: "gw-token",
   keys: { primary: "key-primary", fallback: "key-fallback" },
-  metadata: { env: "dev", lane: "phase2", arm: "A" },
+  metadata: { env: "dev", lane: "phase2" },
 };
 const base = gatewayBase(config);
 const url = `${base}/v1beta/models/gemini-3.5-flash-lite:generateContent`;
@@ -22,20 +23,27 @@ function harness(statuses: number[] = [], guardError?: Error, reply: () => Respo
   const sent: { url: string; headers: Headers; redirect: RequestInit["redirect"] }[] = [];
   const events: string[] = [];
   const reports: Usage[] = [];
+  const reserved: number[] = [];
+  const settledHeld: number[] = [];
+  const bodies: string[] = [];
   const guard: SpendGuard = {
-    reserve: async () => {
+    reserve: async (bytes) => {
       events.push("reserve");
       if (guardError) throw guardError;
+      reserved.push(bytes);
+      return 0.1 + reserved.length; // a distinct amount per request
     },
-    settle: async (u) => {
+    settle: async (u, held) => {
       events.push("settle");
       reports.push(u);
+      settledHeld.push(held);
     },
   };
   const capacity: RunCapacity = { primaryExhausted: false, quotaHits: 0 };
   const http: typeof fetch = async (input, init) => {
     const req = new Request(input, init);
     sent.push({ url: req.url, headers: req.headers, redirect: init?.redirect });
+    bodies.push(await req.text());
     events.push("http");
     const status = statuses.shift() ?? 200;
     if (status === 200) return reply();
@@ -44,7 +52,7 @@ function harness(statuses: number[] = [], guardError?: Error, reply: () => Respo
   };
   const f = gatewayFetch(config, guard, capacity, http, async () => {});
   const settled = () => new Promise((r) => setTimeout(r, 20));
-  return { f, sent, events, reports, capacity, settled };
+  return { f, sent, events, reports, capacity, settled, reserved, settledHeld, bodies };
 }
 
 describe("gateway fetch", () => {
@@ -62,7 +70,7 @@ describe("gateway fetch", () => {
     await settled();
     expect(sent[0].headers.get("x-goog-api-key")).toBe("key-primary");
     expect(sent[0].headers.get("cf-aig-authorization")).toBe("Bearer gw-token");
-    expect(JSON.parse(sent[0].headers.get("cf-aig-metadata")!)).toEqual({ env: "dev", lane: "phase2", arm: "A" });
+    expect(JSON.parse(sent[0].headers.get("cf-aig-metadata")!)).toEqual({ env: "dev", lane: "phase2" });
     expect(reports[0]).toEqual({ model: "m1", inputTokens: 100, outputTokens: 10, logId: "log-1" });
   });
 
@@ -158,8 +166,20 @@ describe("salvage checks", () => {
   });
 
   it("a not-met salvage keeps only citable sources", () => {
-    const r = checkSalvaged({ evidence: "e", sources: ["https://a.test/1", "https://b.test/"], confidence: 40, notification: null }, new Set(["https://a.test/1"]));
+    const r = checkSalvaged({ evidence: "e", sources: ["https://a.test/1", "https://b.test/"], confidence: 40, notification: null }, new Set(["https://a.test/1"]), "no answer");
     expect(r).toMatchObject({ outcome: "not_met", verdict: { sources: ["https://a.test/1"] } });
+  });
+
+  it("a salvaged verdict always carries next_run and topic, as null when unset", () => {
+    const r = checkSalvaged({ evidence: "e", sources: [], confidence: 0, notification: null }, new Set(), "no answer");
+    expect(r.verdict.next_run).toBeNull();
+    expect(r.verdict.topic).toBeNull();
+  });
+
+  it("an uncited salvage names the limit that ended the run", () => {
+    const v = { evidence: "e", sources: ["https://b.test/"], confidence: 90, notification: "It shipped." };
+    expect(checkSalvaged(v, new Set(), "request_limit of 15").verdict.evidence).toMatch(/^Inconclusive: the run reached its request_limit of 15 and/);
+    expect(checkSalvaged(v, new Set(), "no answer").verdict.evidence).toMatch(/^Inconclusive: the run ended without an answer and/);
   });
 });
 
@@ -197,12 +217,32 @@ describe("eval spend cap", () => {
   it("eval traffic may only name webwhen-dev", () => {
     const env = { GATEWAY_ID: "webwhen-prod", ACCOUNT_ID: "a", GATEWAY_TOKEN: "t", GEMINI_PRIMARY: "k", GEMINI_FALLBACK: "", EVAL_RUN_ID: "r" };
     expect(() => gatewayConfig(env as never, {})).toThrow(/only use webwhen-dev/);
-    const ok = gatewayConfig({ ...env, GATEWAY_ID: "webwhen-dev" } as never, { arm: "A" });
+    const ok = gatewayConfig({ ...env, GATEWAY_ID: "webwhen-dev" } as never, { case: "c1" });
     expect(ok).toMatchObject({
       gatewayId: "webwhen-dev",
       keys: { primary: "k", fallback: undefined },
-      metadata: { env: "dev", lane: "phase2", run: "r", arm: "A" },
+      metadata: { env: "dev", lane: "phase2", run: "r", case: "c1" },
     });
+  });
+
+  it("a private run uses one key and keeps request bodies out of the gateway log", async () => {
+    const env = { GATEWAY_ID: "webwhen-dev", ACCOUNT_ID: "a", GATEWAY_TOKEN: "t", GEMINI_PRIMARY: "paid", GEMINI_FALLBACK: "", EVAL_RUN_ID: "r", EVAL_PRIVATE: "1" };
+    expect(() => gatewayConfig({ ...env, GEMINI_FALLBACK: "free" } as never, {})).toThrow(/one key, the paid one/);
+    const priv = gatewayConfig(env as never, {});
+    expect(priv).toMatchObject({ keys: { primary: "paid", fallback: undefined }, logPayload: false });
+    expect(gatewayConfig({ ...env, EVAL_PRIVATE: undefined } as never, {}).logPayload).toBeUndefined();
+
+    const sent: Headers[] = [];
+    const guard: SpendGuard = { reserve: async () => 0.1, settle: async () => {} };
+    const http: typeof fetch = async (input, init) => {
+      sent.push(new Request(input, init).headers);
+      return ok();
+    };
+    const capacity: RunCapacity = { primaryExhausted: false, quotaHits: 0 };
+    await gatewayFetch(priv, guard, capacity, http, async () => {})(`${gatewayBase(priv)}/v1beta/models/m:generateContent`, { method: "POST", body: "{}" });
+    await gatewayFetch(config, guard, capacity, http, async () => {})(url, { method: "POST", body: "{}" });
+    expect(sent[0].get("cf-aig-collect-log-payload")).toBe("false");
+    expect(sent[1].get("cf-aig-collect-log-payload")).toBeNull();
   });
 });
 
@@ -259,5 +299,51 @@ describe("scripted web pages", () => {
     expect(fakePage(web, "https://shop.test/sale")).toBe("Sale\n40% off today.");
     expect(fakePage(web, "https://news.test/a")).toBe("News\none\ntwo");
     expect(fakePage(web, "https://other.test/")).toBeNull();
+  });
+});
+
+describe("request worst case", () => {
+  it("caps every request's output, reserves from the capped body, and settles the amount it reserved", async () => {
+    const { f, reserved, settledHeld, bodies, settled } = harness();
+    for (const asked of [100_000, undefined, 512]) {
+      const generationConfig = asked === undefined ? undefined : { maxOutputTokens: asked };
+      await f(url, { method: "POST", body: JSON.stringify({ contents: [], ...(generationConfig ? { generationConfig } : {}) }) });
+    }
+    await settled();
+    expect(bodies.map((b) => JSON.parse(b).generationConfig.maxOutputTokens)).toEqual([MAX_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS, 512]);
+    expect(reserved).toEqual(bodies.map((b) => new TextEncoder().encode(b).byteLength));
+    expect(settledHeld).toEqual([1.1, 2.1, 3.1]);
+  });
+
+  it("books at least the floor, and more for a large request", () => {
+    expect(reserveFor(2_000)).toBe(0.1);
+    expect(reserveFor(1_000_000)).toBeCloseTo(costOf(500_000, MAX_OUTPUT_TOKENS), 10);
+    expect(() => clearRequest(3.8, reserveFor(1_000_000))).toThrow(SpendCapReached);
+    expect(() => clearRequest(3.8, reserveFor(2_000))).not.toThrow();
+  });
+});
+
+describe("search requests", () => {
+  it("never follow a redirect with the provider keys", async () => {
+    const seen: RequestInit[] = [];
+    const http: typeof fetch = async (_input, init) => {
+      seen.push(init ?? {});
+      return new Response(null, { status: 302, headers: { location: "https://elsewhere.test/" } });
+    };
+    const tools = new RunTools({ perplexity: "k", parallel: "k", twitter: "k" }, async (url) => ({ url }), undefined, http);
+    const r = await tools.perplexity("q");
+    expect(seen[0].redirect).toBe("manual");
+    expect(JSON.stringify(r)).toContain("302");
+  });
+});
+
+describe("seeded notes", () => {
+  it("are cut at a word boundary to fit the memory block", () => {
+    const notes = Array.from({ length: 3000 }, (_, i) => `note${i}`).join(" ");
+    const fit = fitTokens(notes, 1500);
+    expect(Math.max(fit.length / 4, fit.split(/\s+/).length * 1.3)).toBeLessThanOrEqual(1500);
+    expect(notes.startsWith(fit)).toBe(true);
+    expect(notes[fit.length]).toBe(" ");
+    expect(fitTokens("short notes", 1500)).toBe("short notes");
   });
 });

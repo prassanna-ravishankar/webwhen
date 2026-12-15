@@ -48,7 +48,7 @@ const final = (over: Record<string, unknown> = {}) => call("final_result", verdi
 
 describe("watch judge: one run", () => {
   it("searches, then returns the final_result verdict", async () => {
-    const j = judge("A:smoke");
+    const j = judge("smoke");
     await j.script([search("widget ga 2030"), final({ notification: "The widget shipped.", sources: ["https://example.test/q1"] })]);
     const r = await j.check(state());
     expect(r.verdict).toMatchObject({ notification: "The widget shipped.", sources: ["https://example.test/q1"], confidence: 80 });
@@ -75,7 +75,7 @@ const toolOutputs = (messages: unknown[]) =>
 
 describe("memory", () => {
   it("starts each run fresh and keeps notes in the memory block", async () => {
-    const j = judge("A:memory");
+    const j = judge("memory");
     await j.script([call("set_context", { label: "memory", content: "parallel_search finds the maker's newsroom" }), final()]);
     await j.check(state());
     expect(await j.memory()).toBe("parallel_search finds the maker's newsroom");
@@ -91,7 +91,7 @@ describe("memory", () => {
 
 describe("seeded notes from before the move", () => {
   it("go into the memory block", async () => {
-    const j = judge("A:seed");
+    const j = judge("seed");
     await j.seed("The maker posts news on its newsroom page on Tuesdays.");
     await j.script([final()]);
     await j.check(state());
@@ -101,7 +101,7 @@ describe("seeded notes from before the move", () => {
 
 describe("watch state in the input", () => {
   it("carries the condition, last known state and last notification, and wraps user text", async () => {
-    const j = judge("A:state");
+    const j = judge("state");
     await j.script([final()]);
     await j.check(
       state({
@@ -131,7 +131,7 @@ describe("defuse", () => {
 
 describe("search budget", () => {
   it("allows 8 searches, refuses the 9th, and nudges from the 6th", async () => {
-    const j = judge("A:budget");
+    const j = judge("budget");
     const steps: ModelStep[] = Array.from({ length: 9 }, (_, i) => search(`q${i}`));
     await j.script([...steps, final()]);
     const r = await j.check(state());
@@ -145,7 +145,7 @@ describe("search budget", () => {
   });
 
   it("gives the slot back when a provider fails", async () => {
-    const j = judge("A:refund");
+    const j = judge("refund");
     await j.script([call("perplexity_search", { query: "a" }), search("b"), final()], { "api.perplexity.ai": 500 });
     const r = await j.check(state());
     expect(r.usage.searches).toBe(1);
@@ -154,7 +154,7 @@ describe("search budget", () => {
   });
 
   it("shortens results the model has acted on, and sends the newest whole", async () => {
-    const j = judge("A:trim");
+    const j = judge("trim");
     await j.script([call("perplexity_search", { query: "a" }), search("b"), final()]);
     await j.check(state());
     const seen = await j.seenCalls();
@@ -168,7 +168,7 @@ describe("search budget", () => {
 
 describe("limits and salvage", () => {
   it("a request over 128k input tokens ends the run; a salvage citing gathered evidence stands", async () => {
-    const j = judge("A:salvage-met");
+    const j = judge("salvage-met");
     await j.script([
       { calls: [{ name: "parallel_search", input: { query: "a" } }], inputTokens: 130_000 },
       final({ notification: "The widget shipped.", sources: ["https://example.test/q1"] }),
@@ -185,7 +185,7 @@ describe("limits and salvage", () => {
   });
 
   it("a salvage citing a URL the run never saw is inconclusive", async () => {
-    const j = judge("A:salvage-uncited");
+    const j = judge("salvage-uncited");
     await j.script([
       { calls: [{ name: "parallel_search", input: { query: "a" } }], inputTokens: 130_000 },
       final({ notification: "The widget shipped.", sources: ["https://elsewhere.test/x"] }),
@@ -196,7 +196,7 @@ describe("limits and salvage", () => {
   });
 
   it("a salvaged notification that could carry a link is inconclusive", async () => {
-    const j = judge("A:salvage-link");
+    const j = judge("salvage-link");
     await j.script([
       { calls: [{ name: "parallel_search", input: { query: "a" } }], inputTokens: 130_000 },
       final({ notification: "Shipped, see example.test/q1", sources: ["https://example.test/q1"] }),
@@ -205,7 +205,7 @@ describe("limits and salvage", () => {
   });
 
   it("twenty requests without an answer end the run", async () => {
-    const j = judge("A:requests");
+    const j = judge("requests");
     await j.script([...Array.from({ length: 20 }, () => call("fetch_url", { url: "https://example.test/x" })), final()]);
     const r = await j.check(state());
     expect(r.salvage?.limit).toBe("request_limit of 20");

@@ -30,7 +30,7 @@ export interface RunState {
 const INPUT_FORMAT = `## Input Format
 
 Each run's message holds:
-- <watch-state>: the current time and webwhen's records for this watch. It is authoritative: where anything else disagrees with it, including earlier turns of this conversation, it wins.
+- <watch-state>: the current time and webwhen's records for this watch. It is authoritative: where anything else disagrees with it, including your notes, it wins.
 - <user-task>: The monitoring task/query from the user
 - <user-context>: Optional additional context from the user
 - <execution-history>: Historical execution results

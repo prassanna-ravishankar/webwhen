@@ -3,7 +3,7 @@
 // available. A "met" answer stands only when every source it cites is the URL
 // of a result in that request, and its notification is plain prose.
 import type { Evidence } from "./tools";
-import type { Verdict } from "./verdict";
+import { normalize, type Verdict } from "./verdict";
 
 export const SALVAGE_EVIDENCE_CHARS = 60_000;
 
@@ -52,16 +52,18 @@ export function evidenceDigest(evidence: Evidence[], maxChars = SALVAGE_EVIDENCE
   return { digest: blocks.join("\n\n"), citable };
 }
 
-export function checkSalvaged(v: Verdict, citable: Set<string>): { verdict: Verdict; outcome: Outcome } {
+/** `limit` is the limit that ended the run (budget.ts limitReached), or "no answer". */
+export function checkSalvaged(v: Verdict, citable: Set<string>, limit: string): { verdict: Verdict; outcome: Outcome } {
   const cited = v.sources.map(canonical);
   const kept = cited.filter((s): s is string => s !== null && citable.has(s));
-  if (!v.notification) return { verdict: { ...v, sources: kept }, outcome: "not_met" };
+  if (!v.notification) return { verdict: normalize({ ...v, sources: kept }), outcome: "not_met" };
   if (cited.length > 0 && kept.length === cited.length && !NOT_PROSE.test(v.notification)) {
-    return { verdict: { ...v, sources: kept }, outcome: "met" };
+    return { verdict: normalize({ ...v, sources: kept }), outcome: "met" };
   }
+  const ended = limit === "no answer" ? "ended without an answer" : `reached its ${limit}`;
   return {
     verdict: {
-      evidence: `Inconclusive: the run reached its token budget and the salvaged answer did not cite evidence gathered in the run. Salvaged reasoning: ${v.evidence}`,
+      evidence: `Inconclusive: the run ${ended} and the salvaged answer did not cite evidence gathered in the run. Salvaged reasoning: ${v.evidence}`,
       sources: kept,
       confidence: 0,
       next_run: null,

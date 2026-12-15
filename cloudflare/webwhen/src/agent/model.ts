@@ -2,7 +2,9 @@
 // gatewayFetch, which:
 // - refuses any URL outside https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/google-ai-studio/,
 //   so a request can never reach Google directly or another gateway;
-// - books a worst-case reserve with the spend guard before each request, and
+// - caps every request's output at MAX_OUTPUT_TOKENS, so its cost is bounded
+//   by its body size and that cap;
+// - books that worst case with the spend guard before each request, and
 //   replaces it with the real cost once the response's usage is read. A request
 //   whose usage is never known keeps its reserve: the cap errs high, never low;
 // - never follows a redirect (the keys would go with it);
@@ -10,6 +12,9 @@
 // - uses the primary key until it answers 429, then the fallback key for the
 //   rest of the run, retrying the fallback with backoff (torale-agent/agent.py).
 import { createGoogle } from "@ai-sdk/google";
+
+/** Output cap set on every request; a verdict and its reasoning fit far inside it. */
+export const MAX_OUTPUT_TOKENS = 8_192;
 import type { LanguageModel } from "ai";
 
 export const DEFAULT_MODEL = "gemini-3.5-flash-lite";
@@ -21,8 +26,10 @@ export interface GatewayConfig {
   token: string;
   /** Primary and fallback Gemini keys. */
   keys: { primary: string; fallback?: string };
-  /** Flat labels for cf-aig-metadata, e.g. { env: "dev", lane: "phase2", arm: "A" }. */
+  /** Flat labels for cf-aig-metadata, e.g. { env: "dev", lane: "phase2" }. */
   metadata: Record<string, string | number | boolean>;
+  /** false: the gateway logs metadata only (tokens, cost, status), never the request or response bodies. */
+  logPayload?: boolean;
 }
 
 export interface Usage {
@@ -34,13 +41,22 @@ export interface Usage {
 
 /**
  * Spend accounting around every model request. reserve() runs before the
- * request is sent and books a worst-case amount (throw to refuse the request).
- * settle() replaces one reserve with what the request used; it is not called
+ * request is sent and books its worst case, from the body's size and
+ * MAX_OUTPUT_TOKENS (throw to refuse the request); it returns the amount held.
+ * settle() replaces that amount with what the request used; it is not called
  * when that is unknown, so the reserve stays booked.
  */
 export interface SpendGuard {
-  reserve(): Promise<void>;
-  settle(usage: Usage): Promise<void>;
+  reserve(requestBytes: number): Promise<number>;
+  settle(usage: Usage, held: number): Promise<void>;
+}
+
+/** The request body with its output capped at MAX_OUTPUT_TOKENS. */
+export function capOutput(body: ArrayBuffer): ArrayBuffer {
+  const json = JSON.parse(new TextDecoder().decode(body)) as { generationConfig?: { maxOutputTokens?: number } };
+  const asked = json.generationConfig?.maxOutputTokens;
+  json.generationConfig = { ...json.generationConfig, maxOutputTokens: Math.min(asked ?? MAX_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS) };
+  return new TextEncoder().encode(JSON.stringify(json)).buffer as ArrayBuffer;
 }
 
 export class GatewayRefused extends Error {}
@@ -69,14 +85,15 @@ export function gatewayFetch(
   return async (input, init) => {
     const req = new Request(input, init);
     if (!req.url.startsWith(prefix)) throw new GatewayRefused(`model request outside ${prefix}: refused`);
-    const body = await req.arrayBuffer();
+    const body = capOutput(await req.arrayBuffer());
     const send = async (key: string) => {
-      await guard.reserve();
+      const held = await guard.reserve(body.byteLength);
       const headers = new Headers(req.headers);
       headers.delete("authorization");
       headers.set("x-goog-api-key", key);
       headers.set("cf-aig-authorization", `Bearer ${c.token}`);
       headers.set("cf-aig-metadata", metadata);
+      if (c.logPayload === false) headers.set("cf-aig-collect-log-payload", "false");
       const res = await http(req.url, { method: req.method, headers, body, signal: req.signal, redirect: "manual" });
       const logId = res.headers.get("cf-aig-log-id");
       if (res.status >= 300 && res.status < 400) {
@@ -85,7 +102,7 @@ export function gatewayFetch(
       }
       if (!res.ok) {
         // Gemini bills no tokens for an error answer.
-        await guard.settle({ model: "none", inputTokens: 0, outputTokens: 0, logId });
+        await guard.settle({ model: "none", inputTokens: 0, outputTokens: 0, logId }, held);
         return res;
       }
       // Usage is read from a copy, so the SDK still gets the whole stream. If
@@ -95,7 +112,7 @@ export function gatewayFetch(
         .text()
         .then((text) => {
           const u = lastUsage(text);
-          return guard.settle({ model: u.model ?? "unknown", inputTokens: u.input, outputTokens: u.output, logId });
+          return guard.settle({ model: u.model ?? "unknown", inputTokens: u.input, outputTokens: u.output, logId }, held);
         })
         .catch(() => {});
       return res;
