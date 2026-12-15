@@ -9,9 +9,13 @@
   "durable_objects": {
     "bindings": [
       { "name": "WORLD", "class_name": "FakeWorld" },
-      { "name": "WATCH", "class_name": "TestWatch" }
+      { "name": "WATCH", "class_name": "TestWatch" },
+      { "name": "JUDGE", "class_name": "TestJudge" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["FakeWorld", "TestWatch"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["FakeWorld", "TestWatch"] },
+    { "tag": "v2", "new_sqlite_classes": ["TestJudge"] }
+  ],
   "d1_databases": [{ "binding": "DB", "database_name": "webwhen-test", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../migrations" }]
 }

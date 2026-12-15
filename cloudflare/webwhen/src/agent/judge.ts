@@ -1,0 +1,220 @@
+// The watch agent's judgement, on Think: one run reads the watch's state,
+// searches, and returns a verdict. Judge only: no delivery, no scheduling.
+//
+// Two memory designs share this class (plan section 4, Phase 2 decides):
+// - arm A: each run starts a fresh session; notes live in the "memory"
+//   context block (about 1.5k tokens), written with set_context.
+// - arm B: one continuous session per watch, bounded by Think compaction; no
+//   memory block.
+// The arm is fixed per object and taken from its name ("A:<id>" / "B:<id>").
+import { Think } from "@cloudflare/think";
+import type { Session, StepConfig, StepContext, TurnConfig, TurnContext } from "@cloudflare/think";
+import type { ContextConfig } from "agents/context";
+import { createCompactFunction } from "agents/sessions";
+import { generateText, hasToolCall, tool, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
+
+import { limitReached, RunUsage, trimSeenResults } from "./budget";
+import type { RunCapacity } from "./model";
+import { defuse, runInput, SALVAGE_PROMPT, systemPrompt, type Arm, type RunState } from "./prompt";
+import { checkSalvaged, evidenceDigest, type Outcome } from "./salvage";
+import { RunTools, type Fetcher, type ToolKeys } from "./tools";
+import { normalize, verdictSchema, type ActivityStep, type Verdict } from "./verdict";
+
+export const MEMORY_MAX_TOKENS = 1_500;
+/** Arm B compacts once the session's estimate passes this many tokens. */
+export const COMPACT_AFTER_TOKENS = 60_000;
+const SALVAGE_MAX_STEPS = 4;
+const CAPABILITY_HEADING = "You are running inside a Think agent.";
+
+const WEB_TOOLS = ["perplexity_search", "parallel_search", "twitter_search", "fetch_url"];
+
+export interface JudgeResult {
+  verdict: Verdict;
+  /** Set when the run hit a limit and was answered from its evidence. */
+  salvage: { outcome: Outcome; limit: string } | null;
+  activity: ActivityStep[];
+  usage: {
+    requests: number;
+    toolCalls: number;
+    inputTokens: number;
+    outputTokens: number;
+    searches: number;
+    quotaHits: number;
+  };
+}
+
+/** What one run needs from outside: the model and the tools' keys. */
+export interface JudgeRuntime {
+  model(capacity: RunCapacity): LanguageModel;
+  keys: ToolKeys;
+  fetcher: Fetcher;
+  /** HTTP for the search providers (default: global fetch). */
+  http?: typeof fetch;
+}
+
+interface Run {
+  tools: RunTools;
+  usage: RunUsage;
+  /** The limit that ended the turn, if one did. */
+  limit: string | null;
+  capacity: RunCapacity;
+  model: LanguageModel;
+  verdict: Verdict | null;
+  /** The turn's system prompt without Think's generic capability paragraph. */
+  system: string;
+  salvaging: boolean;
+}
+
+export function armOf(name: string): Arm {
+  const arm = name.split(":", 1)[0];
+  if (arm !== "A" && arm !== "B") throw new Error(`watch judge name must start with "A:" or "B:", got ${name}`);
+  return arm;
+}
+
+export abstract class WatchJudge<E extends Cloudflare.Env = Cloudflare.Env> extends Think<E> {
+  private run: Run | null = null;
+
+  /** The model and tool keys for a run. Production reads env; tests fake them. */
+  protected abstract runtime(): JudgeRuntime;
+
+  get arm(): Arm {
+    return armOf(this.name);
+  }
+
+  getSystemPrompt(): string {
+    return systemPrompt(this.name.startsWith("B:") ? "B" : "A");
+  }
+
+  getModel(): LanguageModel {
+    if (!this.run) throw new Error("no run in progress");
+    return this.run.model;
+  }
+
+  configureContext(): ContextConfig[] {
+    // A misnamed object starts without blocks; judge() then refuses it.
+    if (!this.name.startsWith("A:")) return [];
+    return [
+      {
+        label: "memory",
+        description:
+          "Your notes for this watch: sources, search tactics, timing patterns. Never findings, status or dates. Rewrite to keep it short.",
+        maxTokens: MEMORY_MAX_TOKENS,
+      },
+    ];
+  }
+
+  configureSession(session: Session): Session {
+    if (!this.name.startsWith("B:")) return session;
+    const summarize = async (prompt: string) => {
+      const model = this.run?.model ?? this.runtime().model({ primaryExhausted: false, quotaHits: 0 });
+      const { text } = await generateText({ model, prompt, maxRetries: 0 });
+      return text;
+    };
+    return session.onCompaction(createCompactFunction({ summarize })).compactAfter(COMPACT_AFTER_TOKENS);
+  }
+
+  getTools(): ToolSet {
+    if (!this.run) return {};
+    const run = this.run;
+    return {
+      ...run.tools.toolSet(),
+      final_result: tool({
+        description: "Return your decision for this run. Call it once, at the end.",
+        inputSchema: verdictSchema,
+        execute: async (v) => {
+          run.verdict = normalize(v);
+          return "Recorded.";
+        },
+      }),
+    };
+  }
+
+  beforeTurn(ctx: TurnContext): TurnConfig {
+    const run = this.run!;
+    run.system = ctx.system.split(`\n\n${CAPABILITY_HEADING}`)[0];
+    const memory = this.arm === "A" ? ["set_context"] : [];
+    return {
+      activeTools: run.salvaging ? ["final_result"] : [...WEB_TOOLS, ...memory, "final_result"],
+      toolChoice: run.salvaging ? { type: "tool", toolName: "final_result" } : "auto",
+      maxSteps: run.salvaging ? SALVAGE_MAX_STEPS : 40,
+      maxRetries: 0, // gatewayFetch owns retries
+      stopWhen: [
+        hasToolCall("final_result"),
+        ({ steps }) => {
+          run.limit ??= limitReached(steps);
+          return run.limit !== null;
+        },
+      ],
+      providerOptions: { google: { thinkingConfig: { thinkingLevel: "minimal" } } },
+    };
+  }
+
+  beforeStep(ctx: { messages: ModelMessage[] }): StepConfig {
+    const run = this.run!;
+    const note = run.salvaging ? "" : run.tools.budget.note();
+    return {
+      instructions: note ? `${run.system}\n\n${note}` : run.system,
+      messages: trimSeenResults(ctx.messages),
+    };
+  }
+
+  onStepFinish(step: StepContext): void {
+    this.run?.usage.record(step);
+  }
+
+  /** One run. Arm A starts from a fresh session; arm B continues its own. */
+  async judge(state: RunState): Promise<JudgeResult> {
+    if (this.run) throw new Error("a run is already in progress");
+    const arm = this.arm;
+    const rt = this.runtime();
+    const capacity: RunCapacity = { primaryExhausted: false, quotaHits: 0 };
+    const run: Run = {
+      tools: new RunTools(rt.keys, rt.fetcher, undefined, rt.http),
+      usage: new RunUsage(),
+      limit: null,
+      capacity,
+      model: rt.model(capacity),
+      verdict: null,
+      system: "",
+      salvaging: false,
+    };
+    this.run = run;
+    try {
+      if (arm === "A") await this.clearMessages();
+      const input = runInput(state);
+      const turn = await this.runTurn({ input });
+      if (turn.status === "error") throw new Error(`turn failed: ${JSON.stringify(turn)}`);
+
+      let salvage: JudgeResult["salvage"] = null;
+      let verdict = run.verdict;
+      if (verdict === null) {
+        const limit = run.limit ?? "no answer";
+        const { digest, citable } = evidenceDigest(run.tools.evidence);
+        run.salvaging = true;
+        await this.runTurn({
+          input: `${SALVAGE_PROMPT}\n\n${input}\n\n<gathered-evidence>\n${defuse(digest)}\n</gathered-evidence>`,
+        });
+        const checked = run.verdict
+          ? checkSalvaged(run.verdict, citable)
+          : checkSalvaged({ evidence: "The salvage request gave no answer.", sources: [], confidence: 0, notification: null }, citable);
+        verdict = checked.verdict;
+        salvage = { outcome: checked.outcome, limit };
+      }
+      return {
+        verdict,
+        salvage,
+        activity: run.tools.calls.map((c) => ({ tool: c.tool, detail: c.detail })),
+        usage: {
+          requests: run.usage.requests,
+          toolCalls: run.usage.toolCalls,
+          inputTokens: run.usage.inputTokens,
+          outputTokens: run.usage.outputTokens,
+          searches: run.tools.budget.used,
+          quotaHits: capacity.quotaHits,
+        },
+      };
+    } finally {
+      this.run = null;
+    }
+  }
+}

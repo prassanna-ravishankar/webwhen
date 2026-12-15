@@ -9,11 +9,15 @@ import type { WebhookEvent } from "../src/deliver/webhook";
 import { type DeliverEnv, DeliverWorkflow } from "../src/deliver/workflow";
 import { type TurnResult, type WakePayload, WatchAgent } from "../src/watch/agent";
 import type { WatchStore } from "../src/watch/store";
+import type { TestJudge } from "./judge-entry";
+
+export { TestJudge } from "./judge-entry";
 
 export interface Env extends DeliverEnv {
   WORLD: DurableObjectNamespace<FakeWorld>;
   DELIVER: Workflow;
   WATCH: DurableObjectNamespace<TestWatch>;
+  JUDGE: DurableObjectNamespace<TestJudge>;
   DB: D1Database;
   TEST_MIGRATIONS: D1Migration[];
 }
