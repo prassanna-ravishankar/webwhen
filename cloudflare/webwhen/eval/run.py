@@ -215,12 +215,14 @@ def spawn(
         text=True,
     )
     results, probes = out_dir / "results.jsonl", []
+    # The worker's ledger counts this process's requests; the week's count adds them.
+    week_requests = ledger_requests()
     assert proc.stdout is not None
     with results.open("a") as out:
         for line in proc.stdout:
             if "EVAL_SPEND " in line:
                 spend = json.loads(line.split("EVAL_SPEND ", 1)[1])
-                write_ledger(spend["spent"], spend["requests"])
+                write_ledger(spend["spent"], week_requests + spend["requests"])
             elif "EVAL_RESULT " in line:
                 out.write(line.split("EVAL_RESULT ", 1)[1].strip() + "\n")
                 out.flush()
