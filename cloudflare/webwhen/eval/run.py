@@ -25,7 +25,7 @@ Spend is capped twice:
 Paid search (Perplexity, Parallel, Twitter) goes through SearchProxy: each
 distinct request is sent once, booked first at a flat SEARCH_PRICE_USD against
 its own SEARCH_CAP_USD a week, and replayed from ~/.cache/webwhen-eval after
-that, so both arms and the Python agent see the same answer to the same query.
+that, so the judge and the Python agent see the same answer to the same query.
 """
 
 import argparse
@@ -259,7 +259,7 @@ RESERVE_USD = 0.1  # as eval/entry.ts: booked before each request, replaced by i
 
 # Paid search, outside the gateway: its own weekly cap, a flat price per live
 # call (above each provider's list price), and a record-and-replay cache so a
-# query both arms and the Python agent send is paid once and seen identically.
+# query the judge and the Python agent both send is paid once and seen identically.
 SEARCH_CAP_USD = 2.0
 SEARCH_PRICE_USD = 0.01
 SEARCH_CACHE = STATE / "search-cache"
@@ -620,7 +620,7 @@ def main() -> None:
     r.add_argument(
         "--plan",
         default="{}",
-        help="suite options as JSON: arms, repeats, only (case names or sequence ids), compactAfter",
+        help="suite options as JSON: repeats, only (case names or sequence ids), trace",
     )
     args = p.parse_args()
 

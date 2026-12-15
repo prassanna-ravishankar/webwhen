@@ -42,11 +42,8 @@ export interface EvalEnv {
 }
 
 export interface EvalPlan {
-  arms?: ("A" | "B")[];
   repeats?: number;
   only?: string[];
-  /** Arm B compaction threshold for this run (tokens). */
-  compactAfter?: number;
   /** Log each step's session messages (synthetic cases only) for reading a transcript. */
   trace?: boolean;
 }
@@ -154,14 +151,10 @@ export class EvalJudge extends WatchJudge<Cloudflare.Env> {
     return this.env as unknown as EvalEnv;
   }
 
-  protected compactAfterTokens(): number {
-    return plan(this.e).compactAfter ?? super.compactAfterTokens();
-  }
-
   protected runtime(): JudgeRuntime {
     const env = this.e;
     const guard = ledgerGuard(env);
-    const config = gatewayConfig(env, { arm: this.arm, case: this.case.slice(0, 60) });
+    const config = gatewayConfig(env, { case: this.case.slice(0, 60) });
     const rt: JudgeRuntime = {
       model: (capacity) => gatewayModel(config, guard, capacity, env.MODEL_ID),
       // The proxy adds the real keys; the worker never holds them.
@@ -198,13 +191,9 @@ export class EvalJudge extends WatchJudge<Cloudflare.Env> {
     return this.messages;
   }
 
-  async sessionStats(): Promise<{ messages: number; bytes: number; compactions: number }> {
+  async sessionStats(): Promise<{ messages: number; bytes: number }> {
     const rows = this.messages;
-    return {
-      messages: rows.length,
-      bytes: JSON.stringify(rows).length,
-      compactions: rows.filter((m) => m.id.startsWith("compaction_")).length,
-    };
+    return { messages: rows.length, bytes: JSON.stringify(rows).length };
   }
 }
 

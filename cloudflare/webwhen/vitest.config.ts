@@ -12,7 +12,6 @@ export default defineConfig(async () => {
         miniflare: { bindings: { TEST_MIGRATIONS: migrations } },
       }),
     ],
-    // SIM=1 runs only the arm B storage simulation (minutes, not part of npm test).
-    test: process.env.SIM ? { include: ["test/storage.sim.ts"], testTimeout: 1_800_000 } : { include: ["test/**/*.test.ts"] },
+    test: { include: ["test/**/*.test.ts"] },
   };
 });

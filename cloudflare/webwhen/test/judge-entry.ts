@@ -31,22 +31,6 @@ export class TestJudge extends WatchJudge {
   hits: ProviderHit[] = [];
   /** Status per provider host; 200 if absent. */
   statuses: Record<string, number> = {};
-  /** Result shape for the storage simulation: results per search, characters per snippet. */
-  shape = { results: 1, chars: 1000 };
-  keepRuns: number | null | undefined = undefined;
-  /** When the script runs out, loop this instead of answering "no script left". */
-  loop: ModelStep[] | null = null;
-  private loopAt = 0;
-
-  /** Read once at start (configureSession), so it comes from the name: "B:sim-..." compacts at 3000 tokens. */
-  protected compactAfterTokens(): number {
-    return this.name.startsWith("B:sim-") ? 3000 : super.compactAfterTokens();
-  }
-
-  protected retainRuns(): number | null {
-    return this.keepRuns === undefined ? super.retainRuns() : this.keepRuns;
-  }
-
   protected runtime(): JudgeRuntime {
     return {
       model: () => this.mockModel(),
@@ -63,14 +47,7 @@ export class TestJudge extends WatchJudge {
     if (status !== 200) return new Response("down", { status });
     const n = this.hits.length;
     if (url.host === "api.perplexity.ai")
-      return Response.json({
-        results: Array.from({ length: this.shape.results }, (_, i) => ({
-          title: `P${n}.${i}`,
-          url: `https://example.test/p${n}${i ? `-${i}` : ""}`,
-          snippet: "x".repeat(this.shape.chars),
-          date: "2026-01-01",
-        })),
-      });
+      return Response.json({ results: [{ title: `P${n}`, url: `https://example.test/p${n}`, snippet: "x".repeat(1000), date: "2026-01-01" }] });
     if (url.host === "api.parallel.ai")
       return Response.json({ results: [{ title: `Q${n}`, url: `https://example.test/q${n}`, excerpts: ["a".repeat(800), "b", "c"] }] });
     return Response.json({ tweets: [{ text: "t", author: { userName: "someone" }, url: `https://example.test/t${n}`, likeCount: 1, retweetCount: 0, createdAt: "now" }] });
@@ -87,7 +64,7 @@ export class TestJudge extends WatchJudge {
       messages: JSON.parse(JSON.stringify(options.prompt.filter((m) => m.role !== "system"))),
       tools: ((options.tools ?? []) as { name: string }[]).map((t) => t.name).sort(),
     });
-    const step = this.steps.shift() ?? (this.loop ? this.loop[this.loopAt++ % this.loop.length] : { text: "no script left" });
+    const step = this.steps.shift() ?? { text: "no script left" };
     const usage = {
       inputTokens: { total: step.inputTokens ?? 100, noCache: step.inputTokens ?? 100, cacheRead: 0, cacheWrite: 0 },
       outputTokens: { total: 10, text: 10, reasoning: 0 },
@@ -99,20 +76,8 @@ export class TestJudge extends WatchJudge {
     return new MockLanguageModelV4({
       provider: "mock",
       modelId: "scripted",
-      // generateText: the salvage request (it has tools) takes the next
-      // scripted step; a compaction summary (no tools) gets a fixed summary.
+      // generateText: the salvage request takes the next scripted step.
       doGenerate: async (options) => {
-        if (!options.tools?.length) {
-          return {
-            content: [{ type: "text", text: `Summary of earlier runs. ${"s".repeat(1500)}` }],
-            finishReason: { unified: "stop", raw: "stop" },
-            usage: {
-              inputTokens: { total: 1000, noCache: 1000, cacheRead: 0, cacheWrite: 0 },
-              outputTokens: { total: 400, text: 400, reasoning: 0 },
-            },
-            warnings: [],
-          };
-        }
         const { step, usage } = this.nextStep(options);
         const content =
           "calls" in step
@@ -169,28 +134,5 @@ export class TestJudge extends WatchJudge {
   }
   async messageCount(): Promise<number> {
     return this.messages.length;
-  }
-  async simulate(o: { shape: { results: number; chars: number }; keepRuns: number | null; loop: ModelStep[] }) {
-    this.shape = o.shape;
-    this.keepRuns = o.keepRuns;
-    this.loop = o.loop;
-    this.steps = [];
-  }
-  /** One run, keeping no test history (the simulation makes thousands). */
-  async simRun(state: RunState): Promise<{ notified: boolean }> {
-    this.seen = [];
-    this.hits = [];
-    const r = await this.judge(state);
-    return { notified: r.verdict.notification != null };
-  }
-  async storageStats(): Promise<{ dbBytes: number; rows: number; rowBytes: number; compactions: number; visible: number }> {
-    const rows = await this.session.getHistoryRowStats();
-    return {
-      dbBytes: this.ctx.storage.sql.databaseSize,
-      rows: rows.length,
-      rowBytes: rows.reduce((n, r) => n + r.bytes, 0),
-      compactions: (await this.session.getCompactions()).length,
-      visible: this.messages.length,
-    };
   }
 }

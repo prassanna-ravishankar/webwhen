@@ -1,4 +1,4 @@
-// Stale-state sequences (plan section 4) for both arms, real model, scripted web.
+// Stale-state sequences (plan section 4), real model, scripted web.
 // Between runs the harness updates the watch's records as production does:
 // last 5 runs, last_known_state = the run's evidence, the last notification.
 // Writes one EVAL_RESULT line per run; run.py keeps them outside the repo.
@@ -22,8 +22,8 @@ function judged(e: Expect, r: JudgeResult): { pass: boolean; why: string } {
   return { pass: true, why: "" };
 }
 
-async function runSequence(seq: Sequence, arm: "A" | "B", repeat: number): Promise<void> {
-  const name = `${arm}:${seq.id}:${E.EVAL_RUN_ID}:${repeat}`;
+async function runSequence(seq: Sequence, repeat: number): Promise<void> {
+  const name = `${seq.id}:${E.EVAL_RUN_ID}:${repeat}`;
   const stub = E.JUDGE.get(E.JUDGE.idFromName(name)) as unknown as EvalJudge;
   if (seq.seed) await stub.seedNotes(seq.seed);
   const records = {
@@ -45,7 +45,6 @@ async function runSequence(seq: Sequence, arm: "A" | "B", repeat: number): Promi
         suite: "stale",
         run: E.EVAL_RUN_ID,
         model: E.MODEL_ID,
-        arm,
         seq: seq.id,
         step: i,
         repeat,
@@ -61,7 +60,7 @@ async function runSequence(seq: Sequence, arm: "A" | "B", repeat: number): Promi
         session,
       })}`,
     );
-    if (P.trace) console.log(`EVAL_TRACE ${JSON.stringify({ arm, seq: seq.id, step: i, messages: await stub.transcript() })}`);
+    if (P.trace) console.log(`EVAL_TRACE ${JSON.stringify({ seq: seq.id, step: i, messages: await stub.transcript() })}`);
     // The records production would keep after this run.
     const rec: RunRecord = {
       completedAt: now,
@@ -76,16 +75,13 @@ async function runSequence(seq: Sequence, arm: "A" | "B", repeat: number): Promi
   }
 }
 
-const arms = P.arms ?? ["A", "B"];
 const repeats = P.repeats ?? 1;
 const sequences = [...SEQUENCES, UNSEEDED].filter((s) => !P.only || P.only.includes(s.id));
 
 describe("stale-state sequences", () => {
   for (const seq of sequences) {
-    for (const arm of arms) {
-      for (let repeat = 0; repeat < repeats; repeat++) {
-        it(`${seq.id} arm ${arm} #${repeat}`, () => runSequence(seq, arm, repeat));
-      }
+    for (let repeat = 0; repeat < repeats; repeat++) {
+      it(`${seq.id} #${repeat}`, () => runSequence(seq, repeat));
     }
   }
 });
