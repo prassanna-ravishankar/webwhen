@@ -218,7 +218,9 @@ def main() -> None:
     r.add_argument("suite")
     r.add_argument("--model", default=DEFAULT_MODEL)
     r.add_argument(
-        "--plan", default="{}", help="suite options as JSON (arms, repeats, cases)"
+        "--plan",
+        default="{}",
+        help="suite options as JSON: arms, repeats, only (case names or sequence ids), compactAfter",
     )
     args = p.parse_args()
 
