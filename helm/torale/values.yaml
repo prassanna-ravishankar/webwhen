@@ -204,13 +204,11 @@ docs:
     targetCPUUtilizationPercentage: 70
 
 # Agent deployment. The k8s name stays "free" so the service the API calls
-# does not change.
+# does not change. The agent uses the paid Gemini key only, so user content is
+# never processed under free-tier terms.
 agents:
   - name: free
-    secretKey: GEMINI_API_KEY_FREE
-    # Retries a single request on this key when the free key returns 429/503.
-    # Remove to switch the in-agent fallback off.
-    fallbackSecretKey: GEMINI_API_KEY_PAID
+    secretKey: GEMINI_API_KEY_PAID
     replicaCount: 1
 
 # Shared agent configuration
@@ -331,7 +329,7 @@ secrets:
   # Create secrets using: just k8s-secrets
   # Or manually with kubectl:
   #   kubectl create secret generic torale-secrets -n torale \
-  #     --from-literal=GEMINI_API_KEY="..." \
+  #     --from-literal=GEMINI_API_KEY_PAID="..." \
   #     --from-literal=PERPLEXITY_API_KEY="..." \
   #     --from-literal=SECRET_KEY="..." \
   #     --from-literal=DB_PASSWORD="..." \

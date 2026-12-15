@@ -43,25 +43,23 @@ from tools import register_tools
 
 OutputMode = Literal["tool", "native"]
 
-# Free-tier Gemini is out of capacity: rate limited or "high demand".
+# Gemini is out of capacity: rate limited or "high demand".
 CAPACITY_STATUS_CODES = frozenset({429, 503})
 # A consolidation answer refused by check_summaries is sent back this many times.
 CONSOLIDATION_RETRIES = 2
 
 
-# The paid key's retries per capacity status, and the base pause before the
-# first one: an exceeded quota backs off longer than a brief "high demand".
-PAID_RETRIES = {429: (2, 4.0), 503: (1, 1.0)}
+# Retries per capacity status, and the base pause before the first one: an
+# exceeded quota backs off longer than a brief "high demand".
+CAPACITY_RETRIES = {429: (2, 4.0), 503: (1, 1.0)}
 
 
 @dataclass
 class RunCapacity:
     """What one run has learned about Gemini capacity; see counting_quota_hits."""
 
-    # 429 answers seen, on either key.
+    # 429 answers seen.
     quota_hits: int = 0
-    # The free key answered 429: the rest of the run goes straight to paid.
-    free_exhausted: bool = False
 
 
 _capacity: ContextVar[RunCapacity | None] = ContextVar("capacity", default=None)
@@ -84,10 +82,6 @@ def counting_quota_hits(run: str) -> Iterator[RunCapacity]:
             )
 
 
-class FreeKeyExhausted(Exception):
-    """The free key already answered 429 in this run, so it is not asked again."""
-
-
 def _status(exc: Exception) -> int | None:
     return exc.status_code if isinstance(exc, ModelHTTPError) else None
 
@@ -98,38 +92,23 @@ def _note_quota_hit(exc: Exception) -> None:
 
 
 def is_capacity_error(exc: Exception) -> bool:
-    _note_quota_hit(exc)
-    return isinstance(exc, FreeKeyExhausted) or _status(exc) in CAPACITY_STATUS_CODES
+    return _status(exc) in CAPACITY_STATUS_CODES
 
 
-class FreeKeyModel(WrapperModel):
-    """The free key, skipped for the rest of a run once it answers 429."""
+class RetryModel(WrapperModel):
+    """Retry a request Gemini has no capacity for, with jittered backoff.
 
-    async def request(
-        self,
-        messages: list[ModelMessage],
-        model_settings: ModelSettings | None,
-        model_request_parameters: ModelRequestParameters,
-    ) -> ModelResponse:
-        capacity = _capacity.get()
-        if capacity is not None and capacity.free_exhausted:
-            raise FreeKeyExhausted("free key out of quota for this run")
-        try:
-            return await self.wrapped.request(
-                messages, model_settings, model_request_parameters
-            )
-        except ModelHTTPError as e:
-            if e.status_code == 429 and capacity is not None:
-                capacity.free_exhausted = True
-            raise
-
-
-class PaidRetryModel(WrapperModel):
-    """Retry a request the paid key has no capacity for, with jittered backoff.
-
-    The free key gets one try per request (FallbackModel moves on at once); the
-    paid key is the last full-strength answer, so it waits and tries again.
+    Every 429 is counted here (counting_quota_hits), the last one included, so
+    each Gemini model in a chain is wrapped, the cheap fallback with no retries.
     """
+
+    def __init__(
+        self,
+        wrapped: Model,
+        retries: dict[int, tuple[int, float]] = CAPACITY_RETRIES,
+    ):
+        super().__init__(wrapped)
+        self.retries = retries
 
     async def request(
         self,
@@ -144,10 +123,10 @@ class PaidRetryModel(WrapperModel):
                     messages, model_settings, model_request_parameters
                 )
             except ModelHTTPError as e:
-                retries, delay = PAID_RETRIES.get(e.status_code, (0, 0.0))
+                _note_quota_hit(e)
+                retries, delay = self.retries.get(e.status_code, (0, 0.0))
                 if retry >= retries:
                     raise
-                _note_quota_hit(e)
                 retry += 1
                 await asyncio.sleep(delay * 2 ** (retry - 1) * random.uniform(0.5, 1.5))
 
@@ -160,7 +139,7 @@ def with_fallback(primary: Model | str, *fallbacks: Model) -> FallbackModel:
 def _model_and_settings(
     model_id: str, thinking_level: str | None
 ) -> tuple[Model | str, GoogleModelSettings | None, ModelProfile | None]:
-    """Resolve the model (with paid fallback), its thinking settings and profile."""
+    """Resolve the model (with retries and the cheap fallback), its thinking settings and profile."""
     model_settings = None
     model_lower = model_id.lower()
     model_name = model_lower.partition(":")[2]
@@ -191,17 +170,18 @@ def _model_and_settings(
         model_profile = openai_model_profile(model_name)
 
     model: Model | str = model_id
-    # The paid Gemini key answers any request the free key has no capacity for,
-    # retrying with backoff; if it still has none, the cheap model answers.
-    fallback_api_key = os.getenv("GEMINI_FALLBACK_API_KEY")
-    if fallback_api_key and model_lower.startswith("google:"):
-        paid = GoogleProvider(api_key=fallback_api_key)
-        same = model_id.partition(":")[2]
-        fallbacks: list[Model] = [PaidRetryModel(GoogleModel(same, provider=paid))]
+    # One Gemini key, the paid one: user content is never sent under free-tier
+    # terms. A request with no capacity is retried with backoff; if there is
+    # still none, the cheap model answers. Without a key (tests, CI imports)
+    # the model stays a name, resolved at run time.
+    api_key = os.getenv("GEMINI_API_KEY")
+    if api_key and model_lower.startswith("google:"):
+        provider = GoogleProvider(api_key=api_key)
+        model = RetryModel(GoogleModel(model_id.partition(":")[2], provider=provider))
         cheap_name = DEFAULT_MODEL.partition(":")[2]
         if model_name != cheap_name:
-            fallbacks.append(GoogleModel(cheap_name, provider=paid))
-        model = with_fallback(FreeKeyModel(model_id), *fallbacks)
+            cheap = RetryModel(GoogleModel(cheap_name, provider=provider), retries={})
+            model = with_fallback(model, cheap)
     return model, model_settings, model_profile
 
 

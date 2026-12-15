@@ -42,13 +42,6 @@ spec:
             secretKeyRef:
               name: {{ $.Values.secrets.name }}
               key: {{ .secretKey }}
-        {{- with .fallbackSecretKey }}
-        - name: GEMINI_FALLBACK_API_KEY
-          valueFrom:
-            secretKeyRef:
-              name: {{ $.Values.secrets.name }}
-              key: {{ . }}
-        {{- end }}
         - name: WEBWHEN_SHADOW
           value: {{ $.Values.shadowMode | default false | quote }}
         - name: MODEL_THINKING_LEVEL
