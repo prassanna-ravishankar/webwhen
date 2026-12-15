@@ -1,0 +1,195 @@
+// Eval Worker: the watch judge against real Gemini, only through the
+// webwhen-dev AI Gateway, with every request cleared by the spend ledger first.
+// Runs locally under vitest (eval/vitest.config.ts), started by eval/run.py,
+// which supplies the keys through the environment of that process only.
+import { DurableObject } from "cloudflare:workers";
+
+import { WatchJudge, type JudgeRuntime } from "../src/agent/judge";
+import { gatewayModel, type GatewayConfig, type SpendGuard } from "../src/agent/model";
+import { plainFetcher, type FetchResult } from "../src/agent/tools";
+
+/** The only gateway eval traffic may use. A config naming another is refused. */
+export const EVAL_GATEWAY = "webwhen-dev";
+/** The harness's own weekly cap, below the gateway's $15. */
+export const WEEKLY_CAP_USD = 12;
+/** Conservative prices (USD per million tokens), above Gemini flash-lite's, so the ledger errs high. */
+export const PRICE_PER_M = { input: 0.5, output: 3.0 };
+/** Headroom kept for the request about to be sent. */
+const NEXT_REQUEST_USD = 0.05;
+
+export interface EvalEnv {
+  JUDGE: DurableObjectNamespace<EvalJudge>;
+  LEDGER: DurableObjectNamespace<SpendLedger>;
+  ACCOUNT_ID: string;
+  GATEWAY_ID: string;
+  GATEWAY_TOKEN: string;
+  GEMINI_PRIMARY: string;
+  GEMINI_FALLBACK: string;
+  PERPLEXITY_KEY: string;
+  PARALLEL_KEY: string;
+  TWITTER_KEY: string;
+  /** Spend already counted this UTC week (max of the ledger file and the gateway logs), from run.py. */
+  WEEK_SPENT_USD: string;
+  EVAL_RUN_ID: string;
+  MODEL_ID: string;
+  /** Suite options as JSON, from run.py --plan. */
+  EVAL_PLAN: string;
+  /** cases.yaml as JSON, from run.py. */
+  EVAL_CASES: string;
+}
+
+export interface EvalPlan {
+  arms?: ("A" | "B")[];
+  repeats?: number;
+  only?: string[];
+  /** Arm B compaction threshold for this run (tokens). */
+  compactAfter?: number;
+}
+
+export function plan(env: EvalEnv): EvalPlan {
+  return JSON.parse(env.EVAL_PLAN || "{}") as EvalPlan;
+}
+
+export function costOf(inputTokens: number, outputTokens: number): number {
+  return (inputTokens * PRICE_PER_M.input + outputTokens * PRICE_PER_M.output) / 1_000_000;
+}
+
+export class SpendCapReached extends Error {}
+
+/** The week's spend as run.py passed it; anything unreadable refuses every request. */
+export function startSpend(raw: string | undefined): number {
+  const spent = raw === undefined || raw.trim() === "" ? NaN : Number(raw);
+  if (!Number.isFinite(spent) || spent < 0) throw new SpendCapReached("WEEK_SPENT_USD is not a number: refusing all requests");
+  return spent;
+}
+
+/** Throws unless one more request fits under the weekly cap. */
+export function clearRequest(spent: number): void {
+  if (spent + NEXT_REQUEST_USD > WEEKLY_CAP_USD) {
+    throw new SpendCapReached(`weekly eval cap: $${spent.toFixed(4)} spent of $${WEEKLY_CAP_USD}`);
+  }
+}
+
+/**
+ * One ledger per eval process: what this week has spent, checked before every
+ * request. Kept in the object's storage, so an eviction cannot reset it.
+ */
+export class SpendLedger extends DurableObject<EvalEnv> {
+  private async total(): Promise<{ spent: number; requests: number }> {
+    const kept = await this.ctx.storage.get<{ spent: number; requests: number }>("ledger");
+    if (kept) return kept;
+    return { spent: startSpend(this.env.WEEK_SPENT_USD), requests: 0 };
+  }
+
+  async clear(): Promise<void> {
+    clearRequest((await this.total()).spent);
+  }
+
+  async add(inputTokens: number, outputTokens: number): Promise<number> {
+    const t = await this.total();
+    const next = { spent: t.spent + costOf(inputTokens, outputTokens), requests: t.requests + 1 };
+    await this.ctx.storage.put("ledger", next);
+    // run.py reads these lines and keeps the ledger file.
+    console.log(`EVAL_SPEND ${JSON.stringify({ ...next, inputTokens, outputTokens })}`);
+    return next.spent;
+  }
+
+  async status(): Promise<{ spent: number; requests: number }> {
+    return this.total();
+  }
+}
+
+export function ledgerGuard(env: EvalEnv): SpendGuard {
+  const ledger = env.LEDGER.get(env.LEDGER.idFromName("week"));
+  return {
+    before: () => ledger.clear(),
+    after: async (u) => {
+      await ledger.add(u.inputTokens, u.outputTokens);
+    },
+  };
+}
+
+export function gatewayConfig(env: EvalEnv, metadata: GatewayConfig["metadata"]): GatewayConfig {
+  if (env.GATEWAY_ID !== EVAL_GATEWAY) throw new Error(`eval traffic may only use ${EVAL_GATEWAY}, got ${env.GATEWAY_ID}`);
+  return {
+    accountId: env.ACCOUNT_ID,
+    gatewayId: EVAL_GATEWAY,
+    token: env.GATEWAY_TOKEN,
+    keys: { primary: env.GEMINI_PRIMARY, fallback: env.GEMINI_FALLBACK || undefined },
+    metadata: { env: "dev", lane: "phase2", run: env.EVAL_RUN_ID, ...metadata },
+  };
+}
+
+/** Scripted web results for one call, by tool: used by the stale-state cases. */
+export interface FakeWeb {
+  perplexity?: { title: string; url: string; snippet: string; date?: string }[];
+  parallel?: { title: string; url: string; excerpts: string[] }[];
+  pages?: Record<string, string>;
+}
+
+export class EvalJudge extends WatchJudge<Cloudflare.Env> {
+  private web: FakeWeb | null = null;
+  private case = "";
+
+  private get e(): EvalEnv {
+    return this.env as unknown as EvalEnv;
+  }
+
+  protected compactAfterTokens(): number {
+    return plan(this.e).compactAfter ?? super.compactAfterTokens();
+  }
+
+  protected runtime(): JudgeRuntime {
+    const env = this.e;
+    const guard = ledgerGuard(env);
+    const config = gatewayConfig(env, { arm: this.arm, case: this.case.slice(0, 60) });
+    const rt: JudgeRuntime = {
+      model: (capacity) => gatewayModel(config, guard, capacity, env.MODEL_ID),
+      keys: { perplexity: env.PERPLEXITY_KEY, parallel: env.PARALLEL_KEY, twitter: env.TWITTER_KEY },
+      fetcher: plainFetcher(),
+    };
+    if (this.web) {
+      const web = this.web;
+      rt.http = async (input, init) => fakeProvider(web, new Request(input, init));
+      rt.fetcher = async (url): Promise<FetchResult> =>
+        web.pages?.[url] ? { url, content: web.pages[url], content_length: web.pages[url].length, truncated: false } : { url, error: "HTTP 404" };
+    }
+    return rt;
+  }
+
+  /** Set the case label and, for scripted cases, the web this run sees. */
+  async prepare(caseName: string, web: FakeWeb | null): Promise<void> {
+    this.case = caseName;
+    this.web = web;
+  }
+
+  async evalJudge(state: Parameters<WatchJudge["judge"]>[0]) {
+    return this.judge(state);
+  }
+
+  async seedNotes(notes: string): Promise<void> {
+    return this.seed(notes);
+  }
+
+  async sessionStats(): Promise<{ messages: number; bytes: number; compactions: number }> {
+    const rows = this.messages;
+    return {
+      messages: rows.length,
+      bytes: JSON.stringify(rows).length,
+      compactions: rows.filter((m) => m.id.startsWith("compaction_")).length,
+    };
+  }
+}
+
+function fakeProvider(web: FakeWeb, req: Request): Response {
+  const host = new URL(req.url).host;
+  if (host === "api.perplexity.ai") return Response.json({ results: web.perplexity ?? [] });
+  if (host === "api.parallel.ai") return Response.json({ results: web.parallel ?? [] });
+  return Response.json({ tweets: [] });
+}
+
+export default {
+  async fetch(): Promise<Response> {
+    return new Response("webwhen eval worker", { status: 404 });
+  },
+};

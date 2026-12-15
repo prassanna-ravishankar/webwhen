@@ -102,6 +102,9 @@ export class TestJudge extends WatchJudge {
     this.hits = [];
     this.statuses = statuses;
   }
+  async seedNotes(notes: string): Promise<void> {
+    return this.seed(notes);
+  }
   async check(state: RunState): Promise<JudgeResult> {
     return this.judge(state);
   }

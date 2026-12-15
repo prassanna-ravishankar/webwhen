@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { clearRequest, costOf, gatewayConfig, SpendCapReached, startSpend } from "../eval/entry";
+
 import { gatewayBase, gatewayFetch, GatewayRefused, lastUsage, type GatewayConfig, type RunCapacity, type SpendGuard } from "../src/agent/model";
 import { canonical, checkSalvaged, evidenceDigest } from "../src/agent/salvage";
 import { htmlToText } from "../src/agent/tools";
@@ -136,5 +138,35 @@ describe("plain fetcher text", () => {
   it("drops scripts, styles and tags, and decodes entities", () => {
     const html = `<html><head><style>p{}</style><script>var a=1</script></head><body><h1>Title</h1><p>One &amp; two</p><div>three<br>four</div></body></html>`;
     expect(htmlToText(html)).toBe("Title\nOne & two\nthree\nfour");
+  });
+});
+
+describe("eval spend cap", () => {
+  it("clears a request only while it fits under $12 for the week", () => {
+    expect(() => clearRequest(0)).not.toThrow();
+    expect(() => clearRequest(11.9)).not.toThrow();
+    expect(() => clearRequest(11.96)).toThrow(SpendCapReached);
+    expect(() => clearRequest(30)).toThrow(SpendCapReached);
+  });
+
+  it("refuses everything when the week's starting spend is missing or unreadable", () => {
+    expect(startSpend("1.25")).toBe(1.25);
+    for (const raw of [undefined, "", "abc", "NaN", "-1", "Infinity"]) expect(() => startSpend(raw)).toThrow(SpendCapReached);
+  });
+
+  it("prices conservatively: a million output tokens is $3", () => {
+    expect(costOf(1_000_000, 0)).toBe(0.5);
+    expect(costOf(0, 1_000_000)).toBe(3);
+  });
+
+  it("eval traffic may only name webwhen-dev", () => {
+    const env = { GATEWAY_ID: "webwhen-prod", ACCOUNT_ID: "a", GATEWAY_TOKEN: "t", GEMINI_PRIMARY: "k", GEMINI_FALLBACK: "", EVAL_RUN_ID: "r" };
+    expect(() => gatewayConfig(env as never, {})).toThrow(/only use webwhen-dev/);
+    const ok = gatewayConfig({ ...env, GATEWAY_ID: "webwhen-dev" } as never, { arm: "A" });
+    expect(ok).toMatchObject({
+      gatewayId: "webwhen-dev",
+      keys: { primary: "k", fallback: undefined },
+      metadata: { env: "dev", lane: "phase2", run: "r", arm: "A" },
+    });
   });
 });
