@@ -1,8 +1,8 @@
 // Parity on torale-agent/evals/cases.yaml: each case as a watch's first run,
 // real web tools, both arms. Labelled cases are scored on whether the run
 // notified; the rest are recorded for the side-by-side with the Python agent.
-// Search providers are paid outside the gateway; the search budget (8 a run)
-// bounds them, and each result line carries the count.
+// Search goes through run.py's search proxy: paid once per distinct request,
+// replayed after that, and capped weekly on its own ledger line.
 import { env } from "cloudflare:workers";
 import { describe, it } from "vitest";
 

@@ -70,7 +70,7 @@ async def clients():
         AsyncParallel() as parallel,
         AsyncPerplexity() as perplexity,
         httpx.AsyncClient(
-            base_url="https://api.twitterapi.io",
+            base_url=os.environ["TWITTER_BASE_URL"],
             headers={"X-API-Key": os.environ["TWITTERIO_API_KEY"]},
             timeout=15,
         ) as twitter,
@@ -85,6 +85,9 @@ async def main() -> None:
         sys.exit("pyref: WEBWHEN_SHADOW must be true")
     if not os.environ.get("GOOGLE_GEMINI_BASE_URL", "").startswith("http://127.0.0.1:"):
         sys.exit("pyref: Gemini must go through run.py's local proxy")
+    for var in ("PERPLEXITY_BASE_URL", "PARALLEL_BASE_URL", "TWITTER_BASE_URL"):
+        if not os.environ.get(var, "").startswith("http://127.0.0.1:"):
+            sys.exit(f"pyref: {var} must point at run.py's search proxy")
     cases = json.loads(os.environ["EVAL_CASES"])
     plan = json.loads(os.environ.get("EVAL_PLAN") or "{}")
     only = plan.get("only")

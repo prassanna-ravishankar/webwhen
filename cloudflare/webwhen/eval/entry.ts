@@ -29,9 +29,8 @@ export interface EvalEnv {
   GATEWAY_TOKEN: string;
   GEMINI_PRIMARY: string;
   GEMINI_FALLBACK: string;
-  PERPLEXITY_KEY: string;
-  PARALLEL_KEY: string;
-  TWITTER_KEY: string;
+  /** run.py's search proxy (record and replay, its own weekly cap); it holds the search keys. */
+  SEARCH_PROXY: string;
   /** Spend already counted this UTC week (max of the ledger file and the gateway logs), from run.py. */
   WEEK_SPENT_USD: string;
   EVAL_RUN_ID: string;
@@ -163,8 +162,10 @@ export class EvalJudge extends WatchJudge<Cloudflare.Env> {
     const config = gatewayConfig(env, { arm: this.arm, case: this.case.slice(0, 60) });
     const rt: JudgeRuntime = {
       model: (capacity) => gatewayModel(config, guard, capacity, env.MODEL_ID),
-      keys: { perplexity: env.PERPLEXITY_KEY, parallel: env.PARALLEL_KEY, twitter: env.TWITTER_KEY },
+      // The proxy adds the real keys; the worker never holds them.
+      keys: { perplexity: "via-proxy", parallel: "via-proxy", twitter: "via-proxy" },
       fetcher: plainFetcher(),
+      http: searchProxy(env.SEARCH_PROXY),
     };
     if (this.web) {
       const web = this.web;
@@ -197,6 +198,27 @@ export class EvalJudge extends WatchJudge<Cloudflare.Env> {
       compactions: rows.filter((m) => m.id.startsWith("compaction_")).length,
     };
   }
+}
+
+const SEARCH_ORIGINS: Record<string, string> = {
+  "api.perplexity.ai": "perplexity",
+  "api.parallel.ai": "parallel",
+  "api.twitterapi.io": "twitter",
+};
+
+/** Sends a search provider request to run.py's proxy instead; anything else is refused. */
+export function searchProxy(base: string | undefined, http: typeof fetch = fetch): typeof fetch {
+  return async (input, init) => {
+    const req = new Request(input, init);
+    const url = new URL(req.url);
+    const name = SEARCH_ORIGINS[url.host];
+    if (!base || !/^http:\/\/127\.0\.0\.1:\d+\/$/.test(base)) throw new Error("search requests need run.py's local search proxy");
+    if (url.protocol !== "https:" || !name) throw new Error(`search request to ${url.host} refused`);
+    const headers = new Headers(req.headers);
+    for (const h of ["authorization", "x-api-key"]) headers.delete(h);
+    const body = req.method === "GET" ? undefined : await req.arrayBuffer();
+    return http(`${base}${name}${url.pathname}${url.search}`, { method: req.method, headers, body, signal: req.signal, redirect: "manual" });
+  };
 }
 
 function fakeProvider(web: FakeWeb, req: Request): Response {

@@ -11,8 +11,8 @@
 
 Run from cloudflare/webwhen. Keys are read with the 1Password SDK
 (OP_SERVICE_ACCOUNT_TOKEN from its export line in ~/.zshrc, into this process
-only) and passed to the vitest child through its environment. No value is
-printed or written.
+only). Model keys go to the vitest child through its environment; search keys
+stay in this process, in the search proxy. No value is printed or written.
 
 Spend is capped twice:
 - the harness: before every model request, the ledger books a worst-case
@@ -21,12 +21,18 @@ Spend is capped twice:
   is known. The week starts from the larger of the ledger file and the
   gateway's own logs, and only one run.py runs at a time;
 - the gateway: its $5/week spend limit (Terraform, clusterkit).
+
+Paid search (Perplexity, Parallel, Twitter) goes through SearchProxy: each
+distinct request is sent once, booked first at a flat SEARCH_PRICE_USD against
+its own SEARCH_CAP_USD a week, and replayed from ~/.cache/webwhen-eval after
+that, so both arms and the Python agent see the same answer to the same query.
 """
 
 import argparse
 import asyncio
 import datetime as dt
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -91,7 +97,22 @@ def ledger_spent() -> float:
 def write_ledger(spent: float, requests: int) -> None:
     STATE.mkdir(parents=True, exist_ok=True)
     data = json.loads(LEDGER.read_text()) if LEDGER.exists() else {}
-    data[week_key()] = {"spent": spent, "requests": requests}
+    data.setdefault(week_key(), {}).update(spent=spent, requests=requests)
+    LEDGER.write_text(json.dumps(data, indent=2))
+
+
+def search_ledger() -> dict:
+    """This week's search line: spent (booked at SEARCH_PRICE_USD a live call), live calls, cache hits."""
+    if not LEDGER.exists():
+        return {"spent": 0.0, "live": 0, "hits": 0}
+    week = json.loads(LEDGER.read_text()).get(week_key(), {})
+    return {"spent": 0.0, "live": 0, "hits": 0, **week.get("search", {})}
+
+
+def write_search_ledger(line: dict) -> None:
+    STATE.mkdir(parents=True, exist_ok=True)
+    data = json.loads(LEDGER.read_text()) if LEDGER.exists() else {}
+    data.setdefault(week_key(), {"spent": 0.0, "requests": 0})["search"] = line
     LEDGER.write_text(json.dumps(data, indent=2))
 
 
@@ -182,7 +203,7 @@ def spawn(
         "HOME": os.environ["HOME"],
         "ACCOUNT_ID": ACCOUNT_ID,
         "EVAL_SUITE": suite,
-        **keys,
+        **{k: v for k, v in keys.items() if k not in SEARCH_KEYS},
         **env_extra,
     }
     proc = subprocess.Popen(
@@ -230,6 +251,40 @@ GEMINI_PATH = re.compile(
 # Placeholder keys the Python agent is given; the proxy swaps in the real ones.
 PY_KEYS = {"pyref-primary": "GEMINI_PRIMARY", "pyref-fallback": "GEMINI_FALLBACK"}
 RESERVE_USD = 0.1  # as eval/entry.ts: booked before each request, replaced by its cost
+
+# Paid search, outside the gateway: its own weekly cap, a flat price per live
+# call (above each provider's list price), and a record-and-replay cache so a
+# query both arms and the Python agent send is paid once and seen identically.
+SEARCH_CAP_USD = 2.0
+SEARCH_PRICE_USD = 0.01
+SEARCH_CACHE = STATE / "search-cache"
+SEARCH = {
+    # name: (origin, allowed paths, key name, auth header, auth value prefix)
+    "perplexity": (
+        "https://api.perplexity.ai",
+        {"/search"},
+        "PERPLEXITY_KEY",
+        "authorization",
+        "Bearer ",
+    ),
+    "parallel": (
+        "https://api.parallel.ai",
+        {"/v1beta/search"},
+        "PARALLEL_KEY",
+        "x-api-key",
+        "",
+    ),
+    "twitter": (
+        "https://api.twitterapi.io",
+        {"/twitter/tweet/advanced_search"},
+        "TWITTER_KEY",
+        "x-api-key",
+        "",
+    ),
+}
+# Request headers passed on to the provider; credentials are never taken from the caller.
+SEARCH_HEADERS = ("content-type", "parallel-beta", "accept")
+SEARCH_KEYS = {target[2] for target in SEARCH.values()}
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -362,13 +417,133 @@ class GuardedProxy:
         h.wfile.write(body)
 
 
+class SearchProxy:
+    """Perplexity, Parallel and Twitter for every eval process. Callers send no
+    keys; each distinct request is sent live once, booked against the weekly
+    search cap first, and its answer replayed from the cache after that."""
+
+    def __init__(self, keys: dict[str, str]):
+        self.keys = keys
+        self.lock = threading.Lock()
+        self.live = self.hits = self.refused = 0
+        proxy = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                proxy.handle(self, b"")
+
+            def do_POST(self):
+                proxy.handle(
+                    self, self.rfile.read(int(self.headers.get("content-length") or 0))
+                )
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def url(self, name: str) -> str:
+        return f"http://127.0.0.1:{self.server.server_address[1]}/{name}"
+
+    @staticmethod
+    def reply(h: BaseHTTPRequestHandler, status: int, ctype: str, body: bytes) -> None:
+        h.send_response(status)
+        h.send_header("content-type", ctype or "application/json")
+        h.send_header("content-length", str(len(body)))
+        h.end_headers()
+        h.wfile.write(body)
+
+    def refuse(self, h: BaseHTTPRequestHandler, status: int, why: str) -> None:
+        self.refused += 1
+        self.reply(h, status, "application/json", json.dumps({"error": why}).encode())
+
+    @staticmethod
+    def cache_key(name: str, method: str, path: str, body: bytes) -> str:
+        try:
+            canon = (
+                json.dumps(json.loads(body), sort_keys=True).encode() if body else b""
+            )
+        except ValueError:
+            canon = body
+        return hashlib.sha256(
+            b"\0".join([name.encode(), method.encode(), path.encode(), canon])
+        ).hexdigest()
+
+    def handle(self, h: BaseHTTPRequestHandler, body: bytes) -> None:
+        name, _, rest = h.path.lstrip("/").partition("/")
+        target = SEARCH.get(name)
+        path = "/" + rest
+        if not target or urllib.parse.urlsplit(path).path not in target[1]:
+            return self.refuse(h, 400, f"search proxy: path not allowed: {h.path[:80]}")
+        origin, _, key_name, auth_header, auth_prefix = target
+        key = self.cache_key(name, h.command, path, body)
+        cached = SEARCH_CACHE / f"{key}.json"
+        with self.lock:
+            line = search_ledger()
+            if cached.exists():
+                hit = json.loads(cached.read_text())
+                line["hits"] += 1
+                self.hits += 1
+                write_search_ledger(line)
+                return self.reply(h, hit["status"], hit["ctype"], hit["body"].encode())
+            if line["spent"] + SEARCH_PRICE_USD > SEARCH_CAP_USD:
+                return self.refuse(
+                    h,
+                    429,
+                    f"weekly search cap: ${line['spent']:.2f} of ${SEARCH_CAP_USD}",
+                )
+            # Booked before sending, at a flat price: a failed call stays booked.
+            line["spent"] += SEARCH_PRICE_USD
+            line["live"] += 1
+            self.live += 1
+            write_search_ledger(line)
+        headers = {k: v for k, v in h.headers.items() if k.lower() in SEARCH_HEADERS}
+        headers[auth_header] = auth_prefix + self.keys[key_name]
+        req = urllib.request.Request(
+            origin + path, data=body or None, method=h.command, headers=headers
+        )
+        try:
+            with GATEWAY_OPENER.open(req, timeout=60) as res:
+                status, ctype, out = (
+                    res.status,
+                    res.headers.get("content-type", ""),
+                    res.read(),
+                )
+        except urllib.error.HTTPError as e:
+            status, ctype, out = e.code, e.headers.get("content-type", ""), e.read()
+        except OSError as e:
+            return self.refuse(h, 502, f"search proxy: {name} unreachable: {e}"[:200])
+        if status == 200:
+            SEARCH_CACHE.mkdir(parents=True, exist_ok=True)
+            cached.write_text(
+                json.dumps(
+                    {
+                        "status": status,
+                        "ctype": ctype,
+                        "body": out.decode("utf-8", "replace"),
+                    }
+                )
+            )
+        self.reply(h, status, ctype, out)
+
+    def report(self) -> str:
+        line = search_ledger()
+        return (
+            f"search: {self.live} live, {self.hits} replayed, {self.refused} refused; "
+            f"week ${line['spent']:.2f} of ${SEARCH_CAP_USD} ({line['live']} live calls)"
+        )
+
+
 def ledger_requests() -> int:
     if not LEDGER.exists():
         return 0
     return int(json.loads(LEDGER.read_text()).get(week_key(), {}).get("requests", 0))
 
 
-def run_pyref(keys: dict[str, str], extra: dict[str, str], spent: float) -> int:
+def run_pyref(
+    keys: dict[str, str], extra: dict[str, str], spent: float, search: SearchProxy
+) -> int:
     proxy = GuardedProxy(keys, spent, extra["EVAL_RUN_ID"], extra["MODEL_ID"])
     out_dir = STATE / "runs" / extra["EVAL_RUN_ID"]
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -379,9 +554,12 @@ def run_pyref(keys: dict[str, str], extra: dict[str, str], spent: float) -> int:
         "GOOGLE_GEMINI_BASE_URL": proxy.url,
         "GEMINI_API_KEY": "pyref-primary",
         "GEMINI_FALLBACK_API_KEY": "pyref-fallback",
-        "PERPLEXITY_API_KEY": keys["PERPLEXITY_KEY"],
-        "PARALLEL_API_KEY": keys["PARALLEL_KEY"],
-        "TWITTERIO_API_KEY": keys["TWITTER_KEY"],
+        "PERPLEXITY_BASE_URL": search.url("perplexity"),
+        "PARALLEL_BASE_URL": search.url("parallel"),
+        "TWITTER_BASE_URL": search.url("twitter"),
+        "PERPLEXITY_API_KEY": "via-proxy",
+        "PARALLEL_API_KEY": "via-proxy",
+        "TWITTERIO_API_KEY": "via-proxy",
         "LOGFIRE_SEND_TO_LOGFIRE": "false",
         "EVAL_RUN_ID": extra["EVAL_RUN_ID"],
         "EVAL_CASES": extra["EVAL_CASES"],
@@ -410,6 +588,7 @@ def run_pyref(keys: dict[str, str], extra: dict[str, str], spent: float) -> int:
     print(
         f"pyref: {proxy.requests} requests, week now ${proxy.spent:.4f}; results: {results}"
     )
+    print(search.report())
     return code
 
 
@@ -495,9 +674,14 @@ def main() -> None:
     probe = json.loads(PROBE.read_text()) if PROBE.exists() else {}
     if not (probe.get("priced") and probe.get("model") == model):
         sys.exit(f"run the probe for {model} first")
+    search = SearchProxy(keys)
+    print(search.report())
     if args.cmd == "pyref":
-        sys.exit(run_pyref(keys, extra, spent))
-    code, _ = spawn(keys, args.suite, extra)
+        code = run_pyref(keys, extra, spent, search)
+    else:
+        code, _ = spawn(keys, args.suite, {**extra, "SEARCH_PROXY": search.url("")})
+        print(search.report())
+    search.server.shutdown()
     sys.exit(code)
 
 

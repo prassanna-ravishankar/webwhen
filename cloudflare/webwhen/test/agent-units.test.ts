@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clearRequest, costOf, gatewayConfig, SpendCapReached, startSpend } from "../eval/entry";
+import { clearRequest, costOf, gatewayConfig, searchProxy, SpendCapReached, startSpend } from "../eval/entry";
 
 import { gatewayBase, gatewayFetch, GatewayRefused, lastUsage, type GatewayConfig, type RunCapacity, type SpendGuard, type Usage } from "../src/agent/model";
 import { canonical, checkSalvaged, evidenceDigest } from "../src/agent/salvage";
@@ -197,5 +197,47 @@ describe("eval spend cap", () => {
       keys: { primary: "k", fallback: undefined },
       metadata: { env: "dev", lane: "phase2", run: "r", arm: "A" },
     });
+  });
+});
+
+describe("eval search proxy routing", () => {
+  const base = "http://127.0.0.1:4321/";
+  const capture = () => {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const http = (async (url: string, init: RequestInit) => {
+      sent.push({ url, init });
+      return Response.json({ results: [] });
+    }) as unknown as typeof fetch;
+    return { sent, http };
+  };
+
+  it("sends each provider to its proxy route without the caller's credentials", async () => {
+    const { sent, http } = capture();
+    const f = searchProxy(base, http);
+    await f("https://api.perplexity.ai/search", { method: "POST", headers: { authorization: "Bearer via-proxy" }, body: "{}" });
+    await f("https://api.parallel.ai/v1beta/search", { method: "POST", headers: { "x-api-key": "via-proxy", "parallel-beta": "b" }, body: "{}" });
+    await f("https://api.twitterapi.io/twitter/tweet/advanced_search?query=x", { headers: { "x-api-key": "via-proxy" } });
+    expect(sent.map((s) => s.url)).toEqual([
+      "http://127.0.0.1:4321/perplexity/search",
+      "http://127.0.0.1:4321/parallel/v1beta/search",
+      "http://127.0.0.1:4321/twitter/twitter/tweet/advanced_search?query=x",
+    ]);
+    for (const s of sent) {
+      const h = new Headers(s.init.headers);
+      expect(h.get("authorization")).toBeNull();
+      expect(h.get("x-api-key")).toBeNull();
+      expect(s.init.redirect).toBe("manual");
+    }
+    expect(new Headers(sent[1].init.headers).get("parallel-beta")).toBe("b");
+  });
+
+  it("refuses other hosts and any proxy that is not local", async () => {
+    const { sent, http } = capture();
+    await expect(searchProxy(base, http)("https://example.com/search")).rejects.toThrow(/refused/);
+    await expect(searchProxy(base, http)("http://api.perplexity.ai/search")).rejects.toThrow(/refused/);
+    for (const bad of [undefined, "", "https://proxy.example/", "http://10.0.0.1:80/"]) {
+      await expect(searchProxy(bad, http)("https://api.perplexity.ai/search")).rejects.toThrow(/local search proxy/);
+    }
+    expect(sent).toHaveLength(0);
   });
 });
