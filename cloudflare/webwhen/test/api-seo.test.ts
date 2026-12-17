@@ -91,7 +91,7 @@ describe("staging noindex", () => {
     ];
     for (const [method, path, headers] of cases) {
       const staged = await call(method, path, { headers, env: apiEnv({ NOINDEX: "1", FRONTEND_URL: "https://staging.webwhen.ai" }) });
-      expect(staged.headers.get("x-robots-tag"), `${method} ${path}`).toBe("noindex");
+      expect(staged.headers.get("x-robots-tag"), `${method} ${path}`).toBe("noindex, nofollow");
       expect((await call(method, path, { headers })).headers.get("x-robots-tag"), `${method} ${path}`).toBeNull();
     }
   });

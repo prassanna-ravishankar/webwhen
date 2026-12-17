@@ -28,7 +28,7 @@ export interface ApiEnv extends AuthEnv {
   COMPOSIO_API_KEY?: string;
   EMAIL?: Mailer;
   EMAIL_TO_RECIPIENTS?: string;
-  // "1" on staging: every response carries X-Robots-Tag: noindex.
+  // "1" on staging: every response carries X-Robots-Tag: noindex, nofollow (as GKE staging sent).
   NOINDEX?: string;
   ALERT_TO?: string;
 }
@@ -105,7 +105,7 @@ export async function handleApi(req: Request, env: ApiEnv, ctx: ExecutionContext
   if (env.NOINDEX !== "1") return res;
   // Staging: nothing it serves is to be indexed.
   const out = new Response(res.body, res);
-  out.headers.set("X-Robots-Tag", "noindex");
+  out.headers.set("X-Robots-Tag", "noindex, nofollow");
   return out;
 }
 
