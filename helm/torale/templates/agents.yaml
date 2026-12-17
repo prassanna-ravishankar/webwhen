@@ -42,8 +42,6 @@ spec:
             secretKeyRef:
               name: {{ $.Values.secrets.name }}
               key: {{ .secretKey }}
-        - name: WEBWHEN_SHADOW
-          value: {{ $.Values.shadowMode | default false | quote }}
         - name: MODEL_THINKING_LEVEL
           value: {{ $.Values.agent.thinkingLevel | quote }}
         - name: SHARED_MEMORY_RECALL
