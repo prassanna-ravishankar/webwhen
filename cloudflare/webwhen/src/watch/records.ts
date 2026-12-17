@@ -66,6 +66,8 @@ export interface RunRecords {
    * running or pending row refuses it (null), unless force cancels that row.
    * The new run starts at the latest row's retry count.
    */
+  /** The run's outcome when its row already holds a success, else null. */
+  finishedRun(taskId: string, executionId: string): Promise<FinishedRun | null>;
   startManual(taskId: string, force: boolean, nowMs: number): Promise<{ executionId: string; retryCount: number } | null>;
 }
 
@@ -122,8 +124,36 @@ export function knownState(raw: string | null): string | null {
   return raw;
 }
 
+interface RunRow {
+  status: string;
+  notification: string | null;
+  result: string | null;
+  user_id: string;
+}
+
+function finishedOf(row: RunRow | null): FinishedRun | null {
+  if (row?.status !== "success") return null;
+  const result = parseJson<Record<string, unknown>>(row.result, {}, isObject);
+  const nextRun = typeof result.next_run === "string" ? result.next_run : null;
+  return { notification: row.notification, nextRun, userId: row.user_id };
+}
+
 export class D1RunRecords implements RunRecords {
   constructor(private readonly db: D1Database) {}
+
+  async finishedRun(taskId: string, executionId: string): Promise<FinishedRun | null> {
+    return finishedOf(await this.runRow(taskId, executionId));
+  }
+
+  private runRow(taskId: string, executionId: string) {
+    return this.db
+      .prepare(
+        `SELECT e.status, e.notification, e.result, t.user_id FROM task_executions e JOIN tasks t ON t.id = e.task_id
+         WHERE e.id = ? AND e.task_id = ?`,
+      )
+      .bind(executionId, taskId)
+      .first<RunRow>();
+  }
 
   async startManual(taskId: string, force: boolean, nowMs: number): Promise<{ executionId: string; retryCount: number } | null> {
     const open = await this.db
@@ -157,18 +187,9 @@ export class D1RunRecords implements RunRecords {
   async openExecution(taskId: string, executionId: string | null, nowMs: number): Promise<{ executionId: string; finished: FinishedRun | null }> {
     let id = executionId;
     if (id !== null) {
-      const row = await this.db
-        .prepare(
-          `SELECT e.status, e.notification, e.result, t.user_id FROM task_executions e JOIN tasks t ON t.id = e.task_id
-           WHERE e.id = ? AND e.task_id = ?`,
-        )
-        .bind(id, taskId)
-        .first<{ status: string; notification: string | null; result: string | null; user_id: string }>();
-      if (row?.status === "success") {
-        const result = parseJson<Record<string, unknown>>(row.result, {}, isObject);
-        const nextRun = typeof result.next_run === "string" ? result.next_run : null;
-        return { executionId: id, finished: { notification: row.notification, nextRun, userId: row.user_id } };
-      }
+      const row = await this.runRow(taskId, id);
+      const finished = finishedOf(row);
+      if (finished) return { executionId: id, finished };
       if (!row) {
         // Deleted meanwhile (an admin reset): start a new row.
         console.warn(JSON.stringify({ event: "watch_execution_gone", taskId, executionId: id }));

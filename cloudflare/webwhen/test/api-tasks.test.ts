@@ -305,7 +305,23 @@ describe("tasks", () => {
       token: u.token,
       deps: deps({ schedule: { seed: async () => {}, stop: async () => {}, runNow: async () => null } }),
     });
-    expect(busy).toMatchObject({ status: 409, json: { detail: "Task is already running or pending. Use force=true to override." } });
+    expect(busy).toMatchObject({ status: 409, json: { detail: "Task is running now. Try again when this run finishes." } });
+  });
+
+  it("a paused create with run_immediately runs once and arms nothing after", async () => {
+    const u = await newUser();
+    const t = await create(u, { state: "paused", run_immediately: true });
+    expect(t.immediate_execution_error).toBeNull();
+    const w = await watchOf(t.id);
+    expect(await w.pendingWakes()).toHaveLength(1);
+    // A delete removes it.
+    expect((await call("DELETE", `/api/v1/tasks/${t.id}`, { token: u.token, deps: deps() })).status).toBe(204);
+    expect(await w.pendingWakes()).toEqual([]);
+    // A pause keeps a manual run still to come.
+    const a = await create(u, { name: "Active" });
+    expect((await call("POST", `/api/v1/tasks/${a.id}/execute`, { token: u.token, deps: deps() })).status).toBe(200);
+    expect((await call("PUT", `/api/v1/tasks/${a.id}`, { token: u.token, body: { state: "paused" }, deps: deps() })).status).toBe(200);
+    expect(await (await watchOf(a.id)).pendingWakes()).toHaveLength(1);
   });
 
   it("refuses bad notifications and the active limit with Python's texts; a failed schedule removes the row", async () => {

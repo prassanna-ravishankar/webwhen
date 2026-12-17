@@ -5,7 +5,8 @@ import { env } from "cloudflare:workers";
 import { getAgentByName } from "agents";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MIN_RETRY_MS, TURN_WATCHDOG_MS } from "../src/watch/agent";
+import { MIN_RETRY_MS, PAUSED_REARM_MS, TURN_WATCHDOG_MS } from "../src/watch/agent";
+import { checkHealth } from "../src/watch/health";
 import { classifyError, retryDelayS, shouldRetry } from "../src/watch/errors";
 import { knownState, netloc, pyIsoformat, pyIsoFromD1 } from "../src/watch/records";
 import { d1Time, FALLBACK_MS, HOUR_MS, parseTime } from "../src/watch/time";
@@ -471,5 +472,95 @@ describe("run now (WatchAgent.runNow)", () => {
     expect(rows.find((x) => x.id === stuck)).toMatchObject({ status: "cancelled", error_message: "Execution cancelled by manual force run" });
     expect(rows.find((x) => x.id === r.executionId)).toMatchObject({ status: "pending" });
     expect(await stub.current()).toMatchObject({ executionId: r.executionId, retries: 2, manual: true });
+  });
+
+  it("two run-now calls at once open one run; the second is refused", async () => {
+    const { taskId, stub } = await start([final({ notification: null })]);
+    vi.setSystemTime(RUN_AT);
+    const results = await Promise.all([stub.runNow(taskId, false), stub.runNow(taskId, false)]);
+    expect(results.filter((r) => "busy" in r)).toHaveLength(1);
+    expect(await executions(taskId)).toMatchObject([{ status: "pending" }]);
+  });
+
+  it("is refused while a turn runs, even with force, and opens no row", async () => {
+    const { taskId, stub } = await start([final({ notification: null })]);
+    await stub.setTurnFaults({ judgeHang: true, budgetMs: 300, graceMs: 50 });
+    vi.setSystemTime(DUE);
+    const firing = runDurableObjectAlarm(stub);
+    await until(async () => (await executions(taskId))[0]?.status === "running");
+    expect(await stub.runNow(taskId, true)).toEqual({ busy: true });
+    await firing;
+    expect((await executions(taskId)).map((r) => r.status)).toEqual(["retrying"]);
+  });
+
+  it("under the kill switch the deferred manual run is not drift", async () => {
+    const { taskId, stub } = await start([final({ notification: null })]);
+    await E.DB.prepare("UPDATE runtime_flags SET enabled = 1 WHERE name = 'watches_paused'").run();
+    vi.setSystemTime(RUN_AT);
+    await stub.runNow(taskId, false);
+    expect(parseTime((await task(taskId)).next_run)).toBe(RUN_AT);
+    await fireAt(stub, RUN_AT);
+    expect(await stub.pendingWakes()).toEqual([{ dueAtMs: RUN_AT, atMs: RUN_AT + PAUSED_REARM_MS }]);
+    const report = await checkHealth({ DB: E.DB, WATCH: E.TURN as never }, RUN_AT + 1000);
+    expect(report.drift.filter((d) => d.taskId === taskId)).toEqual([]);
+  });
+
+  it("a finished run cut off before delivery is delivered before run now replaces it", async () => {
+    await using wf = await introspectWorkflow(E.DELIVER);
+    await wf.modifyAll(async (m) => {
+      await m.disableSleeps();
+      await m.disableRetryDelays();
+    });
+    const { taskId, stub } = await start([final({ notification: "The widget shipped." }), final({ notification: null })]);
+    await stub.setTurnFaults({ hangAfterRecord: true });
+    vi.setSystemTime(DUE);
+    const firing = runDurableObjectAlarm(stub).catch(() => "aborted");
+    await until(async () => (await executions(taskId))[0]?.status === "success");
+    await abortAllDurableObjects();
+    await firing;
+    await world().reset({ delivery: DELIVERY, webhook: HOOK });
+
+    const after = await getAgentByName(E.TURN, taskId);
+    vi.setSystemTime(DUE + 60_000);
+    expect("executionId" in (await after.runNow(taskId, false))).toBe(true);
+    const instances = await wf.get();
+    expect(instances).toHaveLength(1);
+    await instances[0].waitForStatus("complete");
+    expect(((await world().snapshot()) as unknown as State).emailsSent).toBe(1);
+  });
+
+  it("a manual run cut off on a paused watch is run again by its watchdog, then nothing is armed", async () => {
+    const { taskId, stub } = await start([final({ notification: null })]);
+    await E.DB.prepare("UPDATE tasks SET state = 'paused' WHERE id = ?").bind(taskId).run();
+    await stub.stop();
+    vi.setSystemTime(RUN_AT);
+    await stub.runNow(taskId, false);
+    await stub.setTurnFaults({ judgeHang: true, budgetMs: 600_000 });
+    const firing = runDurableObjectAlarm(stub).catch(() => "aborted");
+    await until(async () => (await executions(taskId))[0]?.status === "running");
+    await abortAllDurableObjects();
+    await firing;
+    // The abort cleared the scripted judge too.
+    await E.JUDGE.get(E.JUDGE.idFromName(taskId)).script([final({ notification: null })]);
+
+    const after = await getAgentByName(E.TURN, taskId);
+    await fireAt(after, RUN_AT + TURN_WATCHDOG_MS);
+    expect((await executions(taskId)).map((r) => r.status)).toEqual(["success"]);
+    expect(await after.pendingWakes()).toEqual([]);
+  });
+
+  it("a pause keeps a manual run still to come; a resume does not replace it", async () => {
+    const { taskId, stub } = await start([final({ notification: null })]);
+    vi.setSystemTime(RUN_AT);
+    await stub.runNow(taskId, false);
+    await E.DB.prepare("UPDATE tasks SET state = 'paused' WHERE id = ?").bind(taskId).run();
+    await stub.stop(true);
+    expect(await stub.pendingWakes()).toEqual([{ dueAtMs: RUN_AT, atMs: RUN_AT }]);
+    await E.DB.prepare("UPDATE tasks SET state = 'active' WHERE id = ?").bind(taskId).run();
+    expect(await stub.seed(taskId, d1Time(RUN_AT + 60_000))).toBe(RUN_AT);
+    await fireAt(stub, RUN_AT);
+    expect(await executions(taskId)).toMatchObject([{ status: "success" }]);
+    const next = Date.parse("2030-02-06T09:00:00Z");
+    expect(await stub.pendingWakes()).toEqual([{ dueAtMs: next, atMs: next }]);
   });
 });
