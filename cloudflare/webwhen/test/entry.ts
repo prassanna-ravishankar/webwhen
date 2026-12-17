@@ -58,6 +58,7 @@ export interface EmailRow {
   recipient: string;
   status: EmailSendStatus;
   error: string | null;
+  messageId: string | null;
 }
 
 export interface AttemptRow {
@@ -211,6 +212,7 @@ function worldMail(world: DurableObjectStub<FakeWorld>): MailConfig {
       async send(m) {
         const code = await world.mail(m);
         if (code) throw Object.assign(new Error(`send failed: ${code}`), { code });
+        return { messageId: "fake-message-id" };
       },
     },
   };

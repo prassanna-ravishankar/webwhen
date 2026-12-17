@@ -30,7 +30,7 @@ export interface MailConfig {
 
 export const NOTIFY_FROM: Sender = { email: "notify@mail.webwhen.ai", name: "webwhen" };
 
-export type EmailResult = { status: "sent" } | { status: "skipped" } | { status: "failed"; error: string };
+export type EmailResult = { status: "sent"; messageId: string | null } | { status: "skipped" } | { status: "failed"; error: string };
 
 export class RetryableEmailError extends Error {}
 
@@ -56,8 +56,10 @@ export async function sendEmail(mail: MailConfig, to: string, content: Rendered)
   const recipient = mail.redirectTo ?? to;
   const subject = mail.redirectTo ? `[staging] ${content.subject}` : content.subject;
   try {
-    await mail.mailer.send({ from: mail.from, to: recipient, subject, html: content.html, text: content.text });
-    return { status: "sent" };
+    // Nothing follows the send but its return: in a Workflow step, a send
+    // repeats only if the isolate dies between send() and the step's result.
+    const sent = (await mail.mailer.send({ from: mail.from, to: recipient, subject, html: content.html, text: content.text })) as { messageId?: unknown } | undefined;
+    return { status: "sent", messageId: typeof sent?.messageId === "string" ? sent.messageId : null };
   } catch (e) {
     const code = (e as { code?: unknown }).code;
     const what = typeof code === "string" ? code : (e as Error).name || "Error";

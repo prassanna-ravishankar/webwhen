@@ -42,6 +42,8 @@ export interface DeliveryRecords {
     recipient: string;
     status: EmailSendStatus;
     error: string | null;
+    // The Email Sending message id of a sent email, else null.
+    messageId: string | null;
   }): Promise<void>;
   // The task's webhook settings as they are now, task over user, or null when
   // webhooks are off or incomplete.

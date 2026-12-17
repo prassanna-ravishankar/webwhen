@@ -237,15 +237,23 @@ export class D1DeliveryRecords implements DeliveryRecords {
     return { userDay: day.results[0]?.n ?? 0, recipientHour: hour.results[0]?.n ?? 0 };
   }
 
-  async recordEmail(r: { executionId: string; userId: string; taskId: string; recipient: string; status: EmailSendStatus; error: string | null }): Promise<void> {
+  async recordEmail(r: {
+    executionId: string;
+    userId: string;
+    taskId: string;
+    recipient: string;
+    status: EmailSendStatus;
+    error: string | null;
+    messageId: string | null;
+  }): Promise<void> {
     // One row per execution: an existing email row for it means this is a repeat.
     await this.db
       .prepare(
-        `INSERT INTO notification_sends (user_id, task_id, execution_id, recipient_email, notification_type, status, error_message, created_at)
-         SELECT ?, ?, ?, ?, 'email', ?, ?, ?
+        `INSERT INTO notification_sends (user_id, task_id, execution_id, recipient_email, notification_type, status, error_message, created_at, provider_message_id)
+         SELECT ?, ?, ?, ?, 'email', ?, ?, ?, ?
          WHERE NOT EXISTS (SELECT 1 FROM notification_sends WHERE execution_id = ? AND notification_type = 'email')`,
       )
-      .bind(r.userId, r.taskId, r.executionId, r.recipient, r.status, r.error, d1Time(this.now()), r.executionId)
+      .bind(r.userId, r.taskId, r.executionId, r.recipient, r.status, r.error, d1Time(this.now()), r.messageId ?? null, r.executionId)
       .run();
   }
 
