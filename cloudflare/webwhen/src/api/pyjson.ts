@@ -19,7 +19,11 @@ export class PyFloat {
 export class PyBadStr {
   constructor(readonly text: string) {}
 }
-export type PyValue = null | boolean | string | PyBadStr | PyInt | PyFloat | PyValue[] | Map<string, PyValue>;
+// A dict, keyed by JS text, remembering which keys were PyBadStr.
+export class PyDict extends Map<string, PyValue> {
+  readonly badKeys = new Set<string>();
+}
+export type PyValue = null | boolean | string | PyBadStr | PyInt | PyFloat | PyValue[] | PyDict;
 
 // json.JSONDecodeError; any other error from pyLoads is a ValueError Python
 // doesn't catch where it catches this one.
@@ -158,7 +162,7 @@ export function pyLoads(bytes: Uint8Array): PyValue {
     if (c === '"') return str();
     if ((c === "{" || c === "[") && depth >= LOADS_MAX_DEPTH) throw new Error("RecursionError: maximum recursion depth exceeded");
     if (c === "{") {
-      const m = new Map<string, PyValue>();
+      const m = new PyDict();
       i++;
       ws();
       if (s[i] === "}") return i++, m;
@@ -168,6 +172,7 @@ export function pyLoads(bytes: Uint8Array): PyValue {
         const k = str();
         ws();
         if (s[i++] !== ":") fail("Expecting ':' delimiter");
+        if (k instanceof PyBadStr) m.badKeys.add(k.text);
         m.set(k instanceof PyBadStr ? k.text : k, value(depth + 1));
         ws();
         if (s[i] === "}") return i++, m;
@@ -240,5 +245,5 @@ export function pyDumps(v: PyValue, depth = 0): string {
   }
   if (depth >= DUMPS_MAX_DEPTH) throw new Error("RecursionError: maximum recursion depth exceeded");
   if (Array.isArray(v)) return `[${v.map((x) => pyDumps(x, depth + 1)).join(",")}]`;
-  return `{${[...v].map(([k, x]) => `${pyDumps(k)}:${pyDumps(x, depth + 1)}`).join(",")}}`;
+  return `{${[...v].map(([k, x]) => `${pyDumps(v.badKeys.has(k) ? new PyBadStr(k) : k)}:${pyDumps(x, depth + 1)}`).join(",")}}`;
 }

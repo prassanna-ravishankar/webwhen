@@ -470,6 +470,41 @@
 "response": "{\"challenge\":2}"
 },
 {
+"body_b64": "eyJjaGFsbGVuZ2UiOiB7Ilx1ZDgzZO24gCI6IDF9fQ==",
+"status": 500,
+"response": null
+},
+{
+"body_b64": "eyJjaGFsbGVuZ2UiOiB7Iu2gve24gCI6IDF9fQ==",
+"status": 500,
+"response": null
+},
+{
+"body_b64": "eyJjaGFsbGVuZ2UiOiB7Iu2gvVx1ZGUwMCI6IDF9fQ==",
+"status": 500,
+"response": null
+},
+{
+"body_b64": "ewAiAGMAaABhAGwAbABlAG4AZwBlACIAOgAgAHsAIgA92FwAdQBkAGUAMAAwACIAOgAgADEAfQB9AA==",
+"status": 500,
+"response": null
+},
+{
+"body_b64": "Ilx1ZDgwMCI=",
+"status": 200,
+"response": "{\"message\":\"Verification endpoint\"}"
+},
+{
+"body_b64": "Iu2ggCI=",
+"status": 200,
+"response": "{\"message\":\"Verification endpoint\"}"
+},
+{
+"body_b64": "Ilx1ZDgwMGNoYWxsZW5nZSI=",
+"status": 500,
+"response": null
+},
+{
 "body_b64": "ewAAACIAAABjAAAAaAAAAGEAAABsAAAAbAAAAGUAAABuAAAAZwAAAGUAAAAiAAAAOgAAACAAAAAiAAAAPdgAAADeAAAiAAAAfQAAAA==",
 "status": 500,
 "response": null

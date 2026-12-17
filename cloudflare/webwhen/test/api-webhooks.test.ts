@@ -84,6 +84,14 @@ describe("webhook test delivery", () => {
     expect(r.seen[0].headers.get("X-Webwhen-Signature")).toBe(await sign(r.seen[0].body, "", Math.floor(NOW / 1000)));
   });
 
+  it("validates the URL before a lone surrogate in the secret fails the signing", async () => {
+    const u = await newUser();
+    const send = (url: string) =>
+      call("POST", `${W}/test`, { token: u.token, raw: `{"webhook_url": "${url}", "webhook_secret": "\\ud800"}`, headers: { "content-type": "application/json" }, deps: receiver(200).deps });
+    expect((await send("x")).status).toBe(422);
+    expect((await send("https://hooks.example.com/")).status).toBe(500);
+  });
+
   it("answers 400 with the failure", async () => {
     const u = await newUser();
     const res = await call("POST", `${W}/test`, { token: u.token, body: { webhook_url: "https://hooks.example.com/", webhook_secret: "s" }, deps: receiver(500, "nope").deps });

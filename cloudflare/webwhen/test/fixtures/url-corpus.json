@@ -808,6 +808,18 @@
   "url": "https://example.com/a^#"
  },
  {
+  "input": "http://a/%EE%80\t%80^",
+  "url": "http://a/%EE%80%80^"
+ },
+ {
+  "input": "http://a/%EE%80\n%80^x",
+  "url": "http://a/%EE%80%80^x"
+ },
+ {
+  "input": "http://a/%EE\r%80%80/^",
+  "url": "http://a/%EE%80%80/^"
+ },
+ {
   "input": "https://example.com/a^",
   "url": "https://example.com/a^%EF%A3%BF"
  },

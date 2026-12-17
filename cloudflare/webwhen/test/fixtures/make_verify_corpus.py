@@ -57,6 +57,13 @@ RAW = [
     b'{"challenge": "\xed\xa0\xbd\\ude00"}',
     b'{"x": "\xed\xa0\xbd\xed\xb8\x80"}',
     b'{"\xed\xa0\xbd\xed\xb8\x80": 1, "challenge": 2}',
+    b'{"challenge": {"\\ud83d\xed\xb8\x80": 1}}',
+    b'{"challenge": {"\xed\xa0\xbd\xed\xb8\x80": 1}}',
+    b'{"challenge": {"\xed\xa0\xbd\\ude00": 1}}',
+    '{"challenge": {"'.encode("utf-16-le") + bytes.fromhex("3dd8") + '\\ude00": 1}}'.encode("utf-16-le"),
+    b'"\\ud800"',
+    b'"\xed\xa0\x80"',
+    b'"\\ud800challenge"',
     '{"challenge": "x"}'.encode("utf-32-le")[:-12] + bytes.fromhex("3dd80000") + bytes.fromhex("00de0000") + '"}'.encode("utf-32-le"),
 ]
 

@@ -52,6 +52,7 @@ INPUTS = [
     "foo://a b/", "mailto://x y", "foo://@/", "foo://[/", "foo://x:y/", "foo://ok/", "foo:bar",
     # ^ beside a bare ? or #, in userinfo, beside the private-use sentinel
     "https://example.com/a^?", "https://example.com/a^?#x", "https://example.com/p?^#", "https://u^@example.com/x?", "https://example.com/a^#",
+    "http://a/%EE%80\t%80^", "http://a/%EE%80\n%80^x", "http://a/%EE\r%80%80/^",
     "https://example.com/a^\uf8ff", "https://example.com/a^%ef%a3%bf", "https://example.com/a^\ue000%EE%80%81", "https://example.com/^/^?^#^",
 ]
 

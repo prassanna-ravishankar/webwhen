@@ -3,7 +3,7 @@
 import { postWebhook, webhookBody, type WebhookEvent } from "../deliver/webhook";
 import { type ApiCtx, caller, tokenUrlsafe, validated } from "./ctx";
 import { HttpError, type Route } from "./http";
-import { PyJsonDecodeError, pyDumps, pyLoads, type PyValue } from "./pyjson";
+import { PyBadStr, PyJsonDecodeError, pyDumps, pyLoads, type PyValue } from "./pyjson";
 import { httpUrl } from "./url";
 import { pyIso, pyUuid } from "./verification";
 import { bool, int, model, nullable, str } from "./validate";
@@ -74,6 +74,7 @@ async function testWebhook(c: ApiCtx, params: Record<string, string>): Promise<u
 // does `in` on a number, a boolean or null.
 function pyIn(key: string, body: PyValue): boolean {
   if (typeof body === "string") return body.includes(key);
+  if (body instanceof PyBadStr) return body.text.includes(key);
   if (Array.isArray(body)) return body.some((v) => v === key);
   if (body instanceof Map) return body.has(key);
   throw new Error("argument is not iterable");

@@ -102,7 +102,9 @@ function pathCaret(v: string, url: URL): string {
   if (!v.includes("^")) return url.href;
   let cp = 0xe000;
   const esc = (c: number) => encodeURIComponent(String.fromCharCode(c));
-  while (v.includes(String.fromCharCode(cp)) || v.toUpperCase().includes(esc(cp))) cp++;
+  // Checked on the parsed href, which has the input's tabs and newlines
+  // dropped and the character itself escaped.
+  while (url.href.toUpperCase().includes(esc(cp))) cp++;
   let marked: URL;
   try {
     marked = new URL(v.replaceAll("^", String.fromCharCode(cp)));
