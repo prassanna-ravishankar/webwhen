@@ -179,7 +179,8 @@ def test_round_trip(postgres, tmp_path):
         "INSERT INTO waitlist (email) VALUES ('later@example.test')",
         # D1-only columns: filled on Cloudflare, never carried back.
         f"UPDATE tasks SET agent_notes = 'From mem0: synthetic.' WHERE id = '{T1}'",
-        f"INSERT INTO notification_sends (user_id, task_id, recipient_email, notification_type, provider_message_id) "
+        "INSERT INTO notification_sends "
+        "(user_id, task_id, recipient_email, notification_type, provider_message_id) "
         f"VALUES ('{U1}', '{T1}', 'u1@example.test', 'email', 'synthetic-message-id')",
         f"DELETE FROM tasks WHERE id = '{T3}'",
         "DELETE FROM reserved_usernames WHERE username = 'admin'",
