@@ -67,3 +67,13 @@ describe("robots.txt", () => {
     expect(robotsTxt("https://staging.webwhen.ai", true)).toBe("User-agent: *\nDisallow: /\n");
   });
 });
+
+describe("the bundled changelog", () => {
+  it("has a valid date and the fields the feed needs on every entry, so the feed cannot 500", () => {
+    for (const e of changelog as Record<string, unknown>[]) {
+      expect(e.date, String(e.id)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(Number.isNaN(Date.parse(`${e.date}T00:00:00Z`)), String(e.id)).toBe(false);
+      for (const k of ["id", "title", "description", "category"]) expect(typeof e[k], `${e.id} ${k}`).toBe("string");
+    }
+  });
+});

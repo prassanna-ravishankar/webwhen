@@ -1,0 +1,62 @@
+# Cloudflare PR checks: the webwhen Worker (typecheck, tests), the data
+# tooling (export, load, checksum, reverse) and the route contract tools.
+
+name: Cloudflare PR Checks
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'cloudflare/**'
+      # Bundled into the Worker (/changelog.xml, /static/changelog.json).
+      - 'backend/static/changelog.json'
+      - '.github/workflows/cloudflare-pr.yml'
+
+jobs:
+  worker:
+    name: Worker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: cloudflare/webwhen/package-lock.json
+      - name: Install dependencies
+        working-directory: ./cloudflare/webwhen
+        run: npm ci
+      - name: Typecheck
+        working-directory: ./cloudflare/webwhen
+        run: npm run typecheck
+      - name: Test
+        working-directory: ./cloudflare/webwhen
+        run: npm test
+      - name: Bundle (dry-run deploy, both environments)
+        working-directory: ./cloudflare/webwhen
+        run: |
+          npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/prod"
+          npx wrangler deploy --dry-run --env=staging --outdir "$RUNNER_TEMP/staging"
+
+  data:
+    name: Data tooling
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+      - name: Test
+        working-directory: ./cloudflare/data
+        run: uv run pytest -q
+
+  contract:
+    name: Contract tools
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+      - name: Test
+        working-directory: ./cloudflare/contract
+        run: uv run --no-project --python 3.12 --with pytest pytest -q tests

@@ -6,6 +6,7 @@
 import changelog from "../../../../backend/static/changelog.json";
 import type { ApiCtx } from "./ctx";
 import { HttpError, type Route } from "./http";
+import { rfc2822, xmlAttr, xmlText } from "./xml";
 
 interface Entry {
   id: string;
@@ -25,15 +26,15 @@ function marketingHost(c: ApiCtx): boolean {
   return new URL(c.req.url).hostname === new URL(c.frontendUrl).hostname;
 }
 
-const xml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-const attr = (s: string) => xml(s).replaceAll('"', "&quot;");
+const xml = xmlText;
+const attr = xmlAttr;
 
-// RFC 2822 for a date at midnight, as email.utils.format_datetime on a
-// naive datetime: "Fri, 20 Nov 2026 00:00:00 -0000".
-function rfc2822(date: string): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  if (Number.isNaN(d.getTime()) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`bad changelog date: ${date}`);
-  return d.toUTCString().replace("GMT", "-0000");
+// A changelog date at midnight, as format_datetime on a naive datetime:
+// "Fri, 20 Nov 2026 00:00:00 -0000".
+function pubDate(date: string): string {
+  const ms = Date.parse(`${date}T00:00:00Z`);
+  if (Number.isNaN(ms) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`bad changelog date: ${date}`);
+  return rfc2822(ms, true);
 }
 
 const titleCase = (s: string) => s.toLowerCase().replace(/(^|[^a-z])([a-z])/g, (_, p: string, ch: string) => p + ch.toUpperCase());
@@ -43,7 +44,7 @@ export function changelogRss(base: string, entries: Entry[]): string {
     const link = xml(`${base}/changelog#${e.id}`);
     return (
       `<item><title>${xml(e.title)}</title><link>${link}</link><guid isPermaLink="true">${link}</guid>` +
-      `<pubDate>${rfc2822(e.date)}</pubDate><description>${xml(e.description)}</description>` +
+      `<pubDate>${pubDate(e.date)}</pubDate><description>${xml(e.description)}</description>` +
       `<category>${xml(CATEGORY[e.category] ?? titleCase(e.category))}</category></item>`
     );
   });
