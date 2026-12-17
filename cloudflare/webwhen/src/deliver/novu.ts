@@ -18,7 +18,7 @@ export class RetryableNovuError extends Error {}
 // transactionId returns is not documented: both are to be checked against the
 // dev Novu environment in Phase 3 before this goes live.
 export async function triggerNovu(
-  ports: Ports,
+  ports: Pick<Ports, "fetch" | "novu">,
   key: string,
   workflowId: string,
   recipient: string,

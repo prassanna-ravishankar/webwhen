@@ -5,6 +5,7 @@
 import { createClerkClient } from "@clerk/backend";
 import { getAgentByName } from "agents";
 
+import { triggerNovu } from "../deliver/novu";
 import type { WatchAgent } from "../watch/agent";
 import { authenticate, type AuthEnv } from "./auth";
 import { corsOrigins, errorResponse, HttpError, json, router, withMiddleware } from "./http";
@@ -21,12 +22,38 @@ export interface ApiEnv extends AuthEnv {
   RL_3?: RateLimit;
   RL_5?: RateLimit;
   RL_20?: RateLimit;
+  NOVU_API_URL?: string;
+  NOVU_SECRET_KEY?: string;
+  NOVU_VERIFICATION_WORKFLOW_ID?: string;
 }
 
 export interface ApiDeps {
   schedule?: Schedule;
   clerkProfile?: ApiCtx["clerkProfile"];
   now?: () => number;
+  sendVerificationEmail?: ApiCtx["sendVerificationEmail"];
+}
+
+// novu_service.send_verification_email through the Deliver Workflow's Novu
+// trigger. Without NOVU_SECRET_KEY nothing is sent (Python logs the code
+// instead; a code is a secret, so it is not logged here). Failures are
+// logged and swallowed, as Python ignores them.
+function verificationEmails(env: ApiEnv): ApiCtx["sendVerificationEmail"] {
+  const novu = { apiUrl: env.NOVU_API_URL || "https://eu.api.novu.co", secretKey: env.NOVU_SECRET_KEY || null };
+  const workflowId = env.NOVU_VERIFICATION_WORKFLOW_ID || "torale-email-verification";
+  return async (m) => {
+    try {
+      const r = await triggerNovu({ fetch: (i, init) => fetch(i, init), novu }, `email-verification:${m.key}`, workflowId, m.email, {
+        code: m.code,
+        user_name: m.userName,
+        expires_in_minutes: m.expiresInMinutes,
+      });
+      // Only the status: Novu's error body can echo the payload, code included.
+      if (r.status === "failed") console.warn(`verification email not sent: ${r.error.split(":")[0]}`);
+    } catch (e) {
+      console.warn(`verification email not sent: ${(e as Error).message}`);
+    }
+  };
 }
 
 // Clerk's users.get: the primary email and first name. Only sync-user reads
@@ -72,6 +99,7 @@ export async function handleApi(req: Request, env: ApiEnv, ctx: ExecutionContext
   const now = deps.now ?? Date.now;
   const schedule = deps.schedule ?? watchSchedule(env);
   const clerkProfile = deps.clerkProfile ?? clerkProfiles(env);
+  const sendVerificationEmail = deps.sendVerificationEmail ?? verificationEmails(env);
   return withMiddleware(req, corsOrigins(env.FRONTEND_URL || "https://webwhen.ai"), () =>
     api.dispatch(req, async (route, params) => {
       try {
@@ -91,6 +119,7 @@ export async function handleApi(req: Request, env: ApiEnv, ctx: ExecutionContext
           frontendUrl: env.FRONTEND_URL || "https://webwhen.ai",
           now,
           waitUntil: (p) => ctx.waitUntil(p),
+          sendVerificationEmail,
           rateLimit: async () => {
             limited = true;
             const rl = route.rateLimit;

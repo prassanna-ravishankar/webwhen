@@ -5,6 +5,7 @@ import type { ApiCtx } from "./ctx";
 import { publicTaskRoutes, rssRoutes, statsRoutes, templateRoutes, waitlistRoutes } from "./public";
 import { taskRoutes } from "./tasks";
 import { userRoutes } from "./users";
+import { notificationRoutes, verificationRoutes } from "./verification";
 
 const healthRoute: Route<ApiCtx> = {
   method: "GET",
@@ -22,6 +23,8 @@ export const routes: Route<ApiCtx>[] = [
   ...rssRoutes,
   ...taskRoutes,
   ...templateRoutes,
+  ...verificationRoutes,
+  ...notificationRoutes,
   ...publicTaskRoutes,
   healthRoute,
   ...statsRoutes,

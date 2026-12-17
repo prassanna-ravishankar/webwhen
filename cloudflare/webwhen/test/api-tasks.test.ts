@@ -3,6 +3,7 @@
 // by the backend's own code. Synthetic data only.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import accepted from "../../contract/accepted.json";
 import baseline from "../../contract/fixtures/gke-api.json";
 import type { ApiDeps } from "../src/api/app";
 import { uuid5Dns } from "../src/api/auth";
@@ -523,7 +524,10 @@ describe("route contract", () => {
     for (const r of routeContract() as Record<string, unknown>[]) {
       const b = base.get(`${r.method} ${r.path}`);
       expect(b, `${r.method} ${r.path}`).toBeDefined();
-      expect({ ...r }, `${r.method} ${r.path}`).toMatchObject({ auth: b!.auth, rate_limit: b!.rate_limit, raises: b!.raises, response: { status: (b!.response as { status: number }).status } });
+      // A difference listed in accepted.json (by its diff.py name, without globs) is skipped.
+      const want: Record<string, unknown> = { auth: b!.auth, rate_limit: b!.rate_limit, raises: b!.raises, response: { status: (b!.response as { status: number }).status } };
+      for (const field of Object.keys(want)) if (`routes ${r.method} ${r.path} ${field}` in accepted) delete want[field];
+      expect({ ...r }, `${r.method} ${r.path}`).toMatchObject(want);
     }
   });
 });
