@@ -304,7 +304,9 @@ async def _execute(
                     sources=grounding_sources,
                     notification=notification,
                     is_first_execution=execution_count == 1,
-                    next_run=next_run,
+                    # The run that will actually happen: a null or past next_run
+                    # falls back to 24 h. Novu's templates require a string.
+                    next_run=_resolve_next_run(next_run_value).isoformat(),
                     confidence=confidence,
                 )
 
