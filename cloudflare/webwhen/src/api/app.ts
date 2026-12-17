@@ -64,10 +64,12 @@ function verificationEmails(env: ApiEnv): ApiCtx["sendVerificationEmail"] {
 }
 
 // Clerk's users.get: the primary email and first name. Only sync-user reads
-// it, after authenticate(), which already refused a missing CLERK_SECRET_KEY.
-// A failure's text is @clerk/backend's, not the Python SDK's.
+// it. Without CLERK_SECRET_KEY a session caller is refused in authenticate();
+// an API-key caller gets here and the 503 below, as in Python. A failure's text
+// is @clerk/backend's, not the Python SDK's.
 function clerkProfiles(env: ApiEnv): ApiCtx["clerkProfile"] {
   return async (clerkUserId) => {
+    if (!env.CLERK_SECRET_KEY) throw new HttpError(503, "Clerk client not initialized");
     const u = await createClerkClient({ secretKey: env.CLERK_SECRET_KEY }).users.getUser(clerkUserId);
     const primary = u.emailAddresses.find((e) => e.id === u.primaryEmailAddressId);
     return { email: primary?.emailAddress ?? null, firstName: u.firstName } satisfies ClerkProfile;

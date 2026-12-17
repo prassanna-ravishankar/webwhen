@@ -93,6 +93,7 @@ export async function setupApi(): Promise<void> {
   // @clerk/backend binds fetch at import unless NODE_ENV is "test" (its
   // runtime.fetch reads it per call), and the workers pool leaves it unset.
   process.env.NODE_ENV = "test";
+  if (vi.isMockFunction(globalThis.fetch)) return; // stubbed by an earlier call
   const realFetch = globalThis.fetch;
   vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     const url = input instanceof Request ? input.url : String(input);

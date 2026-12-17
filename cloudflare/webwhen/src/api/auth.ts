@@ -6,7 +6,7 @@
 // D1, not from a Clerk users.get on every request. Clerk is only read where a
 // route needs Clerk's own data (user sync, roles). The token is verified against
 // the instance JWKS, which @clerk/backend fetches with the secret key, caches
-// per isolate for an hour and refetches on an unknown kid. So any key Clerk
+// per isolate for five minutes and refetches on an unknown kid. So any key Clerk
 // signs with is accepted by its kid, including across a rotation; a kid the
 // JWKS doesn't hold is a 401.
 import { verifyToken } from "@clerk/backend";
