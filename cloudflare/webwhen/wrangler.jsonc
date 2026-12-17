@@ -1,11 +1,18 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
+  // Top level is production (webwhen); `--env staging` is webwhen-staging.
+  // The D1 databases, R2 buckets, AI Gateways and the deploy token are born
+  // in clusterkit/terraform/projects/torale/cloudflare (clusterkit #44).
+  // Neither environment has a route, a custom domain or a workers.dev URL:
+  // routes are Terraform, at cutover.
   "name": "webwhen",
+  "account_id": "44de3741e899093fa63d8486dd17bf6d", // not a secret
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   // global_fetch_strictly_public: webhook URLs cannot reach private addresses.
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
-  "workflows": [{ "name": "webwhen-deliver", "binding": "DELIVER", "class_name": "DeliverWorkflow" }],
+  "workers_dev": false,
+  "preview_urls": false,
   // One object per watch for its schedule (WATCH) and one for its judge and
   // memory block (JUDGE), both named by task id.
   "durable_objects": {
@@ -19,6 +26,17 @@
     { "tag": "v2", "new_sqlite_classes": ["JudgeAgent"] }
   ],
   // The watch health check (detects only).
+  "triggers": { "crons": ["*/15 * * * *"] },
+  // Secrets (wrangler secret put, per environment): GEMINI_API_KEY,
+  // GATEWAY_TOKEN, NOVU_SECRET_KEY, CLERK_SECRET_KEY, CLERK_JWT_KEY,
+  // COMPOSIO_API_KEY, PERPLEXITY_API_KEY, PARALLEL_API_KEY, TWITTER_API_KEY.
+  "vars": {
+    "ACCOUNT_ID": "44de3741e899093fa63d8486dd17bf6d",
+    "GATEWAY_ID": "webwhen",
+    "FRONTEND_URL": "https://webwhen.ai",
+    "API_URL": "https://api.webwhen.ai"
+  },
+  "workflows": [{ "name": "webwhen-deliver", "binding": "DELIVER", "class_name": "DeliverWorkflow" }],
   // One Rate Limiting binding per limit the API uses; the route sets the key.
   "ratelimits": [
     { "name": "RL_10", "namespace_id": "1010", "simple": { "limit": 10, "period": 60 } },
@@ -26,15 +44,39 @@
     { "name": "RL_5", "namespace_id": "1005", "simple": { "limit": 5, "period": 60 } },
     { "name": "RL_20", "namespace_id": "1020", "simple": { "limit": 20, "period": 60 } }
   ],
-  "triggers": { "crons": ["*/15 * * * *"] },
   "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "webwhen",
-      // Placeholder until clusterkit Terraform creates the database (Phase 0).
-      // Local commands (--local) never use it.
-      "database_id": "00000000-0000-0000-0000-000000000000",
-      "migrations_dir": "migrations"
+    { "binding": "DB", "database_name": "webwhen", "database_id": "07a68948-6a1d-42b6-9de4-653e3b6da9d4", "migrations_dir": "migrations" }
+  ],
+  "env": {
+    "staging": {
+      "name": "webwhen-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      // Until the prod gateway's Run token exists, staging uses webwhen-dev
+      // and its existing token (spend limit $5/week).
+      "vars": {
+        "ACCOUNT_ID": "44de3741e899093fa63d8486dd17bf6d",
+        "GATEWAY_ID": "webwhen-dev",
+        "FRONTEND_URL": "https://staging.webwhen.ai",
+        "API_URL": "https://api-staging.webwhen.ai"
+      },
+      "durable_objects": {
+        "bindings": [
+          { "name": "WATCH", "class_name": "WatchAgent" },
+          { "name": "JUDGE", "class_name": "JudgeAgent" }
+        ]
+      },
+      "workflows": [{ "name": "webwhen-staging-deliver", "binding": "DELIVER", "class_name": "DeliverWorkflow" }],
+      // Namespaces of their own, so staging traffic never counts against prod.
+      "ratelimits": [
+        { "name": "RL_10", "namespace_id": "2010", "simple": { "limit": 10, "period": 60 } },
+        { "name": "RL_3", "namespace_id": "2003", "simple": { "limit": 3, "period": 60 } },
+        { "name": "RL_5", "namespace_id": "2005", "simple": { "limit": 5, "period": 60 } },
+        { "name": "RL_20", "namespace_id": "2020", "simple": { "limit": 20, "period": 60 } }
+      ],
+      "d1_databases": [
+        { "binding": "DB", "database_name": "webwhen-staging", "database_id": "4db7f136-32ef-4fce-8297-7d1aa153d0a2", "migrations_dir": "migrations" }
+      ]
     }
-  ]
+  }
 }
