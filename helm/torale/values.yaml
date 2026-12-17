@@ -278,23 +278,23 @@ httproute:
   enabled: true
   gatewayName: clusterkit-gateway
   # Inject `X-Robots-Tag: noindex, nofollow` on every webwhen route.
-  # Used during the rebrand soak window (T-2d → T-0). Cutover-day diff =
-  # remove the values-webwhen-soak.yaml overlay (or set this to false).
-  # Has no effect when domains.webwhen is unset (no webwhen routes render).
+  # Production has had it off since the 2026-05-03 cutover; values-staging.yaml
+  # keeps it on so staging stays out of search indexes (#280).
+  # Has no effect when domains.live is unset (no webwhen routes render).
   noindex: false
   # Inject `X-Robots-Tag: noindex, nofollow` on the torale-route frontend
-  # catchall. Set true in values-staging.yaml so staging.torale.ai isn't
-  # crawlable. Production sets httproute.cutover=true which 301-redirects
-  # the torale routes entirely, so this flag has no effect there. See #280.
+  # catchall. Legacy: no environment sets it since staging.torale.ai was
+  # retired; staging relies on `noindex` above. Production sets
+  # httproute.cutover=true which 301-redirects the torale routes entirely,
+  # so this flag has no effect there. See #280.
   stagingNoindex: false
 
 # webwhen.ai parallel routing (rebrand cutover).
 #
-# When unset (default), the chart renders only the torale.ai routes. To
-# enable webwhen routes, set domains.webwhen via an overlay
-# (values-webwhen-soak.yaml during soak; bake into values-production.yaml /
-# values-staging.yaml at cutover). The cert webwhen-ai-origin-cert covers
-# all hostnames listed below; it's pre-attached to clusterkit-gateway.
+# When domains.live is unset (default), the chart renders only the torale.ai
+# routes. values-production.yaml and values-staging.yaml set domains.live.
+# The cert webwhen-ai-origin-cert covers all hostnames listed below; it's
+# pre-attached to clusterkit-gateway.
 #
 # Production overlay shape:
 #   domains:

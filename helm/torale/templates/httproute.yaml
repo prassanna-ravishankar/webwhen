@@ -196,14 +196,13 @@ spec:
 # ============================================================================
 # webwhen.ai parallel routes (rebrand cutover)
 # ----------------------------------------------------------------------------
-# These render only when .Values.domains.live is set (soak overlay or
-# cutover values). Until then the chart deploys the torale.ai routes only.
+# These render only when .Values.domains.live is set (values-production.yaml
+# and values-staging.yaml set it). Without it the chart deploys the torale.ai
+# routes only.
 #
-# During the soak window (T-2d → T-0): set .Values.httproute.noindex=true to
-# inject `X-Robots-Tag: noindex, nofollow` on every rule via
-# ResponseHeaderModifier. SERP keeps treating webwhen.ai as new while the
-# soak runs; cutover-day diff is removing the soak overlay (or flipping
-# httproute.noindex to false) — no other changes to these routes.
+# .Values.httproute.noindex=true injects `X-Robots-Tag: noindex, nofollow` on
+# every rule via ResponseHeaderModifier. Production has had it off since the
+# 2026-05-03 cutover; values-staging.yaml keeps it on (#280).
 #
 # Cert: all webwhen hostnames share `webwhen-ai-origin-cert` (Cloudflare
 # Origin CA wildcard, 15-yr) attached to clusterkit-gateway via pre-shared
