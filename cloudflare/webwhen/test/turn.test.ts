@@ -425,3 +425,51 @@ describe("failures", () => {
     expect(at - HOUR_MS).toBeGreaterThan(DUE);
   });
 });
+
+describe("run now (WatchAgent.runNow)", () => {
+  const RUN_AT = T0 + 60_000;
+
+  it("runs at once in place of the armed wake; the run's own next_run is armed after", async () => {
+    const { taskId, stub } = await start([final({ notification: null })]);
+    vi.setSystemTime(RUN_AT);
+    const r = await stub.runNow(taskId, false);
+    expect("executionId" in r).toBe(true);
+    const id = (r as { executionId: string }).executionId;
+    expect(await executions(taskId)).toMatchObject([{ id, status: "pending" }]);
+    expect(await stub.pendingWakes()).toEqual([{ dueAtMs: RUN_AT, atMs: RUN_AT }]);
+    await fireAt(stub, RUN_AT);
+    expect(await executions(taskId)).toMatchObject([{ id, status: "success" }]);
+    const next = Date.parse("2030-02-06T09:00:00Z");
+    expect(await stub.pendingWakes()).toEqual([{ dueAtMs: next, atMs: next }]);
+    expect(parseTime((await task(taskId)).next_run)).toBe(next);
+  });
+
+  it("a paused watch still runs, and nothing is armed after it, as Python's manual run", async () => {
+    const { taskId, stub } = await start([final({ notification: null })]);
+    await E.DB.prepare("UPDATE tasks SET state = 'paused' WHERE id = ?").bind(taskId).run();
+    await stub.stop();
+    const before = (await task(taskId)).next_run;
+    vi.setSystemTime(RUN_AT);
+    await stub.runNow(taskId, false);
+    await fireAt(stub, RUN_AT);
+    expect(await executions(taskId)).toMatchObject([{ status: "success" }]);
+    expect(await stub.pendingWakes()).toEqual([]);
+    expect((await task(taskId)).next_run).toBe(before);
+  });
+
+  it("an open row refuses it without force; force cancels that row and starts afresh at its retry count", async () => {
+    const { taskId, stub } = await start([final({ notification: null })]);
+    const stuck = uuid("ee");
+    await E.DB.prepare("INSERT INTO task_executions (id, task_id, status, started_at, retry_count) VALUES (?, ?, 'running', ?, 2)")
+      .bind(stuck, taskId, d1Time(T0 - 60_000))
+      .run();
+    expect(await stub.runNow(taskId, false)).toEqual({ busy: true });
+    expect(await stub.pendingWakes()).toEqual([{ dueAtMs: DUE, atMs: DUE }]);
+    vi.setSystemTime(RUN_AT);
+    const r = (await stub.runNow(taskId, true)) as { executionId: string };
+    const rows = await executions(taskId);
+    expect(rows.find((x) => x.id === stuck)).toMatchObject({ status: "cancelled", error_message: "Execution cancelled by manual force run" });
+    expect(rows.find((x) => x.id === r.executionId)).toMatchObject({ status: "pending" });
+    expect(await stub.current()).toMatchObject({ executionId: r.executionId, retries: 2, manual: true });
+  });
+});

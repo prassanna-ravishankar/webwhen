@@ -33,6 +33,10 @@ function watchSchedule(env: ApiEnv): Schedule {
     stop: async (taskId) => {
       await (await getAgentByName(env.WATCH, taskId)).stop();
     },
+    runNow: async (taskId, force) => {
+      const r = await (await getAgentByName(env.WATCH, taskId)).runNow(taskId, force);
+      return "busy" in r ? null : r.executionId;
+    },
   };
 }
 

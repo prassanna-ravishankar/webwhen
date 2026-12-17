@@ -61,6 +61,12 @@ export interface RunRecords {
   /** Merge keys into the result JSON. Logs and returns on error, as Python's _merge_execution_result does. */
   mergeResult(executionId: string, patch: Record<string, unknown>): Promise<void>;
   recordFailure(f: RunFailure): Promise<void>;
+  /**
+   * Open a pending row for a manual run, as Python's start_task_execution: a
+   * running or pending row refuses it (null), unless force cancels that row.
+   * The new run starts at the latest row's retry count.
+   */
+  startManual(taskId: string, force: boolean, nowMs: number): Promise<{ executionId: string; retryCount: number } | null>;
 }
 
 /** A D1 time as Python's datetime.isoformat() writes it: +00:00, microseconds only when nonzero. */
@@ -118,6 +124,35 @@ export function knownState(raw: string | null): string | null {
 
 export class D1RunRecords implements RunRecords {
   constructor(private readonly db: D1Database) {}
+
+  async startManual(taskId: string, force: boolean, nowMs: number): Promise<{ executionId: string; retryCount: number } | null> {
+    const open = await this.db
+      .prepare("SELECT id FROM task_executions WHERE task_id = ? AND status IN ('running', 'pending')")
+      .bind(taskId)
+      .all<{ id: string }>();
+    if (open.results.length > 0 && !force) return null;
+    const previous = await this.db
+      .prepare("SELECT retry_count FROM task_executions WHERE task_id = ? ORDER BY started_at DESC LIMIT 1")
+      .bind(taskId)
+      .first<number>("retry_count");
+    const executionId = crypto.randomUUID();
+    const now = d1Time(nowMs);
+    await this.db.batch([
+      ...open.results.map((r) =>
+        this.db
+          .prepare(
+            `UPDATE task_executions SET status = 'cancelled', error_message = 'Execution cancelled by manual force run',
+               internal_error = 'Force override triggered from admin/manual execution', completed_at = ?
+             WHERE id = ? AND status IN ('running', 'pending')`,
+          )
+          .bind(now, r.id),
+      ),
+      this.db
+        .prepare("INSERT INTO task_executions (id, task_id, status, started_at, created_at) VALUES (?, ?, 'pending', ?, ?)")
+        .bind(executionId, taskId, now, now),
+    ]);
+    return { executionId, retryCount: previous ?? 0 };
+  }
 
   async openExecution(taskId: string, executionId: string | null, nowMs: number): Promise<{ executionId: string; finished: FinishedRun | null }> {
     let id = executionId;

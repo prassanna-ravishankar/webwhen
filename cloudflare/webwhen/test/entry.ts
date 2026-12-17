@@ -363,6 +363,7 @@ export class TurnWatch extends WatchAgent<Env> {
         // The real merge logs and returns on a D1 error; so does this one.
         mergeResult: (...a) => (f.mergeDown ? Promise.resolve() : records.mergeResult(...a)),
         recordFailure: (r) => (f.recordFailureDown ? Promise.reject(new Error("injected: D1 unreachable")) : records.recordFailure(r)),
+        startManual: (...a) => records.startManual(...a),
       },
       judge: (taskId) => {
         if (f.judgeError) {

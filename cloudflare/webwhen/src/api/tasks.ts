@@ -12,7 +12,12 @@ export interface Schedule {
   seed(taskId: string, nextRun: string): Promise<void>;
   // Disarm it (WatchAgent.stop).
   stop(taskId: string): Promise<void>;
+  // Run it now (WatchAgent.runNow): the new execution's id, or null when a run
+  // is already open.
+  runNow(taskId: string, force: boolean): Promise<string | null>;
 }
+
+const ALREADY_RUNNING = "Task is already running or pending. Use force=true to override.";
 
 export interface TaskCtx {
   req: Request;
@@ -38,7 +43,6 @@ const STATES = ["active", "paused", "completed"] as const;
 type State = (typeof STATES)[number];
 const VALID_TRANSITIONS = new Set(["paused>active", "active>paused", "active>completed", "completed>active"]);
 // Run now is the next change; until then a create that asks for it says so.
-export const RUN_NOW_UNAVAILABLE = "Run now is not available on this runtime yet";
 const notFound = () => new HttpError(404, "Task not found");
 
 // NotificationConfig. A create stores it with its defaults (model_dump());
@@ -180,7 +184,33 @@ async function createTask(c: TaskCtx, params: Record<string, string>): Promise<u
       throw new HttpError(500, `Failed to create schedule: ${errorText(e)}`);
     }
   }
-  return taskOut(row, { immediateExecutionError: body.run_immediately ? RUN_NOW_UNAVAILABLE : null });
+  // As Python: a failed start is reported on the task, never fails the create.
+  // Its 409 surfaces as str(HTTPException): "409: <detail>".
+  let immediateExecutionError: string | null = null;
+  if (body.run_immediately) {
+    try {
+      if ((await c.schedule.runNow(taskId, false)) === null) immediateExecutionError = `409: ${ALREADY_RUNNING}`;
+    } catch (e) {
+      console.error(JSON.stringify({ event: "api_run_now_failed", taskId, error: String(e).slice(0, 300) }));
+      immediateExecutionError = errorText(e);
+    }
+  }
+  return taskOut(row, { immediateExecutionError });
+}
+
+// Run now. Force: a run left open (cut off) is cancelled, as Python's Run Now.
+async function executeTask(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
+  const { path } = await validated(c, params, { path: TASK_ID });
+  const taskId = path.task_id as string;
+  if (!(await owned(c, taskId))) throw notFound();
+  const executionId = await c.schedule.runNow(taskId, true);
+  if (executionId === null) throw new HttpError(409, ALREADY_RUNNING);
+  const row = await c.db
+    .prepare("SELECT id, task_id, status, started_at, completed_at, result, error_message, created_at FROM task_executions WHERE id = ?")
+    .bind(executionId)
+    .first<Row>();
+  if (!row) throw new HttpError(400, "Failed to create execution record");
+  return executionOut(row);
 }
 
 async function listTasks(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
@@ -396,6 +426,7 @@ export const taskRoutes: Route<TaskCtx>[] = [
   { method: "POST", path: `${T}/{task_id}/fork`, auth: "user", status: 200, raises: [400, 404, 409], handle: forkTask },
   { method: "PUT", path: `${T}/{task_id}`, auth: "user", status: 200, raises: [400, 404, 500], handle: updateTask },
   { method: "DELETE", path: `${T}/{task_id}`, auth: "user", status: 204, raises: [404], handle: deleteTask },
+  { method: "POST", path: `${T}/{task_id}/execute`, auth: "user", status: 200, raises: [400, 404, 409], handle: executeTask },
   { method: "GET", path: `${T}/{task_id}/executions`, auth: "user", status: 200, raises: [], handle: (c, p) => executions(c, p, false) },
   { method: "GET", path: `${T}/{task_id}/notifications`, auth: "user", status: 200, raises: [], handle: (c, p) => executions(c, p, true) },
 ];
