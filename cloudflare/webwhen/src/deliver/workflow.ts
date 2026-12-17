@@ -28,6 +28,7 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 
 import { triggerNovu } from "./novu";
+import { D1DeliveryRecords, DEFAULT_DELIVERY_CONFIG } from "./records";
 import type { EmailIntent, Ports } from "./ports";
 import { postWebhook, webhookBody } from "./webhook";
 
@@ -60,17 +61,35 @@ type AttemptStepResult =
   | { kind: "config_changed" };
 
 export interface DeliverEnv {
+  DB?: D1Database;
   NOVU_API_URL?: string;
   NOVU_SECRET_KEY?: string;
+  NOVU_WORKFLOW_ID?: string;
+  NOVU_WELCOME_WORKFLOW_ID?: string;
+  FRONTEND_URL?: string;
 }
+
+const NOVU_API_URL = "https://eu.api.novu.co";
 
 const SENSITIVE = { sensitive: "output" } as const;
 
 export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends WorkflowEntrypoint<E, DeliverParams> {
-  // The record store is chosen with the database (D1 or Postgres); until then
-  // the production Workflow refuses to run rather than deliver unrecorded.
+  // Records live in D1. Without a DB binding the Workflow refuses to run
+  // rather than deliver unrecorded. Without a Novu key, email is skipped (and
+  // recorded so), as the Python service does.
   protected ports(): Ports {
-    throw new Error("DeliverWorkflow: no DeliveryRecords implementation is bound yet");
+    const env = this.env;
+    if (!env.DB) throw new Error("DeliverWorkflow: no DB binding for delivery records");
+    return {
+      records: new D1DeliveryRecords(env.DB, {
+        frontendUrl: env.FRONTEND_URL || DEFAULT_DELIVERY_CONFIG.frontendUrl,
+        conditionMetWorkflow: env.NOVU_WORKFLOW_ID || DEFAULT_DELIVERY_CONFIG.conditionMetWorkflow,
+        welcomeWorkflow: env.NOVU_WELCOME_WORKFLOW_ID || DEFAULT_DELIVERY_CONFIG.welcomeWorkflow,
+      }),
+      fetch: (input, init) => fetch(input, init),
+      novu: { apiUrl: env.NOVU_API_URL || NOVU_API_URL, secretKey: env.NOVU_SECRET_KEY || null },
+      now: () => Date.now(),
+    };
   }
 
   async run(event: WorkflowEvent<DeliverParams>, step: WorkflowStep): Promise<DeliverOutcome> {

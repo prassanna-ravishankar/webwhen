@@ -5,7 +5,10 @@
   "main": "entry.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
-  "workflows": [{ "name": "deliver-test", "binding": "DELIVER", "class_name": "TestDeliverWorkflow" }],
+  "workflows": [
+    { "name": "deliver-test", "binding": "DELIVER", "class_name": "TestDeliverWorkflow" },
+    { "name": "deliver-d1-test", "binding": "DELIVER_D1", "class_name": "D1DeliverWorkflow" }
+  ],
   "durable_objects": {
     "bindings": [
       { "name": "WORLD", "class_name": "FakeWorld" },

@@ -16,6 +16,7 @@ export { TestJudge } from "./judge-entry";
 export interface Env extends DeliverEnv {
   WORLD: DurableObjectNamespace<FakeWorld>;
   DELIVER: Workflow;
+  DELIVER_D1: Workflow;
   WATCH: DurableObjectNamespace<TestWatch>;
   TURN: DurableObjectNamespace<TurnWatch>;
   JUDGE: DurableObjectNamespace<TestJudge>;
@@ -200,6 +201,18 @@ export class TestDeliverWorkflow extends DeliverWorkflow<Env> {
       fetch: (input, init) => world.fetch(new Request(input, init)),
       novu: { apiUrl: NOVU_URL, secretKey: "test-only" },
       now: () => Date.now(),
+    };
+  }
+}
+
+// The production ports (D1 records), with Novu and the receivers on FakeWorld.
+export class D1DeliverWorkflow extends DeliverWorkflow<Env> {
+  protected ports(): Ports {
+    const world = this.env.WORLD.get(this.env.WORLD.idFromName("world"));
+    return {
+      ...super.ports(),
+      fetch: (input, init) => world.fetch(new Request(input, init)),
+      novu: { apiUrl: NOVU_URL, secretKey: "test-only" },
     };
   }
 }
