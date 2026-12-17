@@ -1,0 +1,196 @@
+[
+ {
+  "method": "GET",
+  "path": "/api/v1/public/tasks",
+  "body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "text": "{\"tasks\":[{\"name\":\"Widget & <launch>\",\"state\":\"active\",\"search_query\":\"Has the synthetic widget shipped?\",\"condition_description\":\"General availability \\\"announced\\\"\",\"notifications\":[],\"attached_connector_slugs\":[],\"id\":\"b1000000-0000-4000-8000-000000000001\",\"created_at\":\"2030-01-02T10:00:00Z\",\"updated_at\":\"2030-01-03T10:00:00.250000Z\",\"state_changed_at\":\"2030-01-02T10:00:00Z\",\"last_known_state\":{\"evidence\":\"Shipped on Tuesday.\"},\"last_execution_id\":\"c1000000-0000-4000-8000-000000000002\",\"last_execution\":{\"task_id\":\"b1000000-0000-4000-8000-000000000001\",\"status\":\"success\",\"result\":{\"evidence\":\"Shipped on Tuesday.\",\"next_run\":null,\"confidence\":95,\"metadata\":{\"changed\":false,\"current_state\":null}},\"error_message\":null,\"notification\":\"The widget shipped & is \\\"generally available\\\".\",\"grounding_sources\":[{\"url\":\"https://example.test/launch\",\"title\":\"Launch\"}],\"id\":\"c1000000-0000-4000-8000-000000000002\",\"started_at\":\"2030-01-03T11:00:00Z\",\"completed_at\":\"2030-01-03T11:02:00Z\",\"created_at\":null},\"next_run\":\"2030-02-01T09:00:00Z\",\"immediate_execution_error\":null,\"context\":null,\"is_public\":true,\"view_count\":3,\"subscriber_count\":1,\"forked_from_task_id\":null},{\"name\":\"Quiet public watch\",\"state\":\"paused\",\"search_query\":\"Is the synthetic venue open?\",\"condition_description\":\"Doors open\",\"notifications\":[],\"attached_connector_slugs\":[],\"id\":\"b1000000-0000-4000-8000-000000000002\",\"created_at\":\"2030-01-01T10:00:00Z\",\"updated_at\":\"2030-01-01T10:00:00Z\",\"state_changed_at\":\"2030-01-01T10:00:00Z\",\"last_known_state\":null,\"last_execution_id\":null,\"last_execution\":null,\"next_run\":null,\"immediate_execution_error\":null,\"context\":null,\"is_public\":true,\"view_count\":9,\"subscriber_count\":0,\"forked_from_task_id\":null}],\"total\":2,\"offset\":0,\"limit\":20}"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/public/tasks?sort_by=popular&limit=1",
+  "body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "text": "{\"tasks\":[{\"name\":\"Quiet public watch\",\"state\":\"paused\",\"search_query\":\"Is the synthetic venue open?\",\"condition_description\":\"Doors open\",\"notifications\":[],\"attached_connector_slugs\":[],\"id\":\"b1000000-0000-4000-8000-000000000002\",\"created_at\":\"2030-01-01T10:00:00Z\",\"updated_at\":\"2030-01-01T10:00:00Z\",\"state_changed_at\":\"2030-01-01T10:00:00Z\",\"last_known_state\":null,\"last_execution_id\":null,\"last_execution\":null,\"next_run\":null,\"immediate_execution_error\":null,\"context\":null,\"is_public\":true,\"view_count\":9,\"subscriber_count\":0,\"forked_from_task_id\":null}],\"total\":2,\"offset\":0,\"limit\":1}"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/public/tasks?offset=5",
+  "body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "text": "{\"tasks\":[],\"total\":2,\"offset\":5,\"limit\":20}"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/public/tasks?sort_by=oldest",
+  "body": null,
+  "status": 422,
+  "content_type": "application/json",
+  "text": "{\"detail\":[{\"type\":\"literal_error\",\"loc\":[\"query\",\"sort_by\"],\"msg\":\"Input should be 'recent' or 'popular'\",\"input\":\"oldest\",\"ctx\":{\"expected\":\"'recent' or 'popular'\"}}]}"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/public/feed",
+  "body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "text": "[{\"task_id\":\"b1000000-0000-4000-8000-000000000001\",\"status\":\"success\",\"result\":{\"evidence\":\"Shipped on Tuesday.\",\"next_run\":null,\"confidence\":95,\"metadata\":{\"changed\":false,\"current_state\":null}},\"error_message\":null,\"notification\":\"The widget shipped & is \\\"generally available\\\".\",\"grounding_sources\":[{\"url\":\"https://example.test/launch\",\"title\":\"Launch\"}],\"id\":\"c1000000-0000-4000-8000-000000000002\",\"started_at\":\"2030-01-03T11:00:00Z\",\"completed_at\":\"2030-01-03T11:02:00Z\",\"created_at\":\"2030-01-03T11:00:00Z\",\"task_name\":\"Widget & <launch>\",\"task_search_query\":\"Has the synthetic widget shipped?\",\"task_is_public\":true}]"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/public/feed?limit=0",
+  "body": null,
+  "status": 422,
+  "content_type": "application/json",
+  "text": "{\"detail\":[{\"type\":\"greater_than_equal\",\"loc\":[\"query\",\"limit\"],\"msg\":\"Input should be greater than or equal to 1\",\"input\":\"0\",\"ctx\":{\"ge\":1}}]}"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/public/tasks/id/b1000000-0000-4000-8000-000000000001",
+  "body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "text": "{\"name\":\"Widget & <launch>\",\"state\":\"active\",\"search_query\":\"Has the synthetic widget shipped?\",\"condition_description\":\"General availability \\\"announced\\\"\",\"notifications\":[],\"attached_connector_slugs\":[],\"id\":\"b1000000-0000-4000-8000-000000000001\",\"created_at\":\"2030-01-02T10:00:00Z\",\"updated_at\":\"2030-01-03T10:00:00.250000Z\",\"state_changed_at\":\"2030-01-02T10:00:00Z\",\"last_known_state\":{\"evidence\":\"Shipped on Tuesday.\"},\"last_execution_id\":\"c1000000-0000-4000-8000-000000000002\",\"last_execution\":{\"task_id\":\"b1000000-0000-4000-8000-000000000001\",\"status\":\"success\",\"result\":{\"evidence\":\"Shipped on Tuesday.\",\"next_run\":null,\"confidence\":95,\"metadata\":{\"changed\":false,\"current_state\":null}},\"error_message\":null,\"notification\":\"The widget shipped & is \\\"generally available\\\".\",\"grounding_sources\":[{\"url\":\"https://example.test/launch\",\"title\":\"Launch\"}],\"id\":\"c1000000-0000-4000-8000-000000000002\",\"started_at\":\"2030-01-03T11:00:00Z\",\"completed_at\":\"2030-01-03T11:02:00Z\",\"created_at\":null},\"next_run\":\"2030-02-01T09:00:00Z\",\"immediate_execution_error\":null,\"context\":null,\"is_public\":true,\"view_count\":3,\"subscriber_count\":1,\"forked_from_task_id\":null}"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/public/tasks/id/b1000000-0000-4000-8000-000000000003",
+  "body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "text": "{\"detail\":\"Task not found\"}"
+ },
+ {
+  "method": "GET",
+  "path": "/tasks/b1000000-0000-4000-8000-000000000001/rss",
+  "body": null,
+  "status": 200,
+  "content_type": "application/rss+xml",
+  "text": "<?xml version='1.0' encoding='utf-8'?>\n<rss xmlns:atom=\"http://www.w3.org/2005/Atom\" version=\"2.0\" xmlns:atom=\"http://www.w3.org/2005/Atom\"><channel><title>Widget &amp; &lt;launch&gt; - Torale Monitor</title><link>https://webwhen.ai/tasks/b1000000-0000-4000-8000-000000000001</link><description>Monitoring results for: General availability \"announced\"</description><language>en-us</language><atom:link rel=\"self\" type=\"application/rss+xml\" href=\"https://api.webwhen.ai/tasks/b1000000-0000-4000-8000-000000000001/rss\" /><item><title>The widget shipped &amp; is \"generally available\".</title><link>https://webwhen.ai/tasks/b1000000-0000-4000-8000-000000000001</link><guid isPermaLink=\"false\">c1000000-0000-4000-8000-000000000002</guid><pubDate>Thu, 03 Jan 2030 11:02:00 +0000</pubDate><description>Shipped on Tuesday.\n\n\nSources:\n- Launch: https://example.test/launch</description><category>Condition Met</category></item><item><title>No announcement yet; the maker's page lists the widget as 'coming soon' with no date, and the press ...</title><link>https://webwhen.ai/tasks/b1000000-0000-4000-8000-000000000001</link><guid isPermaLink=\"false\">c1000000-0000-4000-8000-000000000001</guid><pubDate>Wed, 02 Jan 2030 11:01:30 +0000</pubDate><description>No announcement yet; the maker's page lists the widget as 'coming soon' with no date, and the press room has nothing newer than last month. Checked twice.\n\n\nSources:\n- News &lt;room&gt;: https://example.test/news?a=1&amp;b=2</description></item></channel></rss>"
+ },
+ {
+  "method": "GET",
+  "path": "/tasks/b1000000-0000-4000-8000-000000000002/rss",
+  "body": null,
+  "status": 200,
+  "content_type": "application/rss+xml",
+  "text": "<?xml version='1.0' encoding='utf-8'?>\n<rss xmlns:atom=\"http://www.w3.org/2005/Atom\" version=\"2.0\" xmlns:atom=\"http://www.w3.org/2005/Atom\"><channel><title>Quiet public watch - Torale Monitor</title><link>https://webwhen.ai/tasks/b1000000-0000-4000-8000-000000000002</link><description>Monitoring results for: Doors open</description><language>en-us</language><atom:link rel=\"self\" type=\"application/rss+xml\" href=\"https://api.webwhen.ai/tasks/b1000000-0000-4000-8000-000000000002/rss\" /><item><title>Execution 2030-01-01T11:00:40+00:00</title><link>https://webwhen.ai/tasks/b1000000-0000-4000-8000-000000000002</link><guid isPermaLink=\"false\">c1000000-0000-4000-8000-000000000005</guid><pubDate>Tue, 01 Jan 2030 11:00:40 +0000</pubDate><description /></item></channel></rss>"
+ },
+ {
+  "method": "GET",
+  "path": "/tasks/b1000000-0000-4000-8000-000000000003/rss",
+  "body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "text": "{\"detail\":\"Task not found\"}"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/templates/",
+  "body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "text": "[{\"name\":\"Release date\",\"description\":\"Dates.\",\"category\":\"Media\",\"icon\":\"film\",\"search_query\":\"When is X out?\",\"condition_description\":\"Date announced\",\"id\":\"d1000000-0000-4000-8000-000000000003\",\"is_active\":true,\"created_at\":\"2030-01-01T00:00:00Z\",\"updated_at\":\"2030-01-01T00:00:00Z\"},{\"name\":\"Back in stock\",\"description\":\"Restocks.\",\"category\":\"Shopping\",\"icon\":null,\"search_query\":\"Is X in stock?\",\"condition_description\":\"X in stock\",\"id\":\"d1000000-0000-4000-8000-000000000002\",\"is_active\":true,\"created_at\":\"2030-01-01T00:00:00Z\",\"updated_at\":\"2030-01-01T00:00:00Z\"},{\"name\":\"Product launch\",\"description\":\"Know when it ships.\",\"category\":\"Shopping\",\"icon\":\"package\",\"search_query\":\"Has X launched?\",\"condition_description\":\"X is available\",\"id\":\"d1000000-0000-4000-8000-000000000001\",\"is_active\":true,\"created_at\":\"2030-01-01T00:00:00Z\",\"updated_at\":\"2030-01-01T00:00:00Z\"}]"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/templates/?category=Media",
+  "body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "text": "[{\"name\":\"Release date\",\"description\":\"Dates.\",\"category\":\"Media\",\"icon\":\"film\",\"search_query\":\"When is X out?\",\"condition_description\":\"Date announced\",\"id\":\"d1000000-0000-4000-8000-000000000003\",\"is_active\":true,\"created_at\":\"2030-01-01T00:00:00Z\",\"updated_at\":\"2030-01-01T00:00:00Z\"}]"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/templates/d1000000-0000-4000-8000-000000000003",
+  "body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "text": "{\"name\":\"Release date\",\"description\":\"Dates.\",\"category\":\"Media\",\"icon\":\"film\",\"search_query\":\"When is X out?\",\"condition_description\":\"Date announced\",\"id\":\"d1000000-0000-4000-8000-000000000003\",\"is_active\":true,\"created_at\":\"2030-01-01T00:00:00Z\",\"updated_at\":\"2030-01-01T00:00:00Z\"}"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/templates/d1000000-0000-4000-8000-000000000004",
+  "body": null,
+  "status": 404,
+  "content_type": "application/json",
+  "text": "{\"detail\":\"Template not found\"}"
+ },
+ {
+  "method": "GET",
+  "path": "/public/stats",
+  "body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "text": "{\"capacity\":{\"max_users\":100,\"current_users\":2,\"available_slots\":98}}"
+ },
+ {
+  "method": "POST",
+  "path": "/public/waitlist",
+  "body": {
+   "email": "New.Person@Example.COM"
+  },
+  "status": 200,
+  "content_type": "application/json",
+  "text": "{\"message\":\"You've been added to the waitlist! We'll notify you when a spot opens up.\",\"position\":1}"
+ },
+ {
+  "method": "POST",
+  "path": "/public/waitlist",
+  "body": {
+   "email": "new.person@example.com"
+  },
+  "status": 409,
+  "content_type": "application/json",
+  "text": "{\"detail\":\"This email is already on the waitlist.\"}"
+ },
+ {
+  "method": "POST",
+  "path": "/public/waitlist",
+  "body": {
+   "email": "no-at-sign"
+  },
+  "status": 422,
+  "content_type": "application/json",
+  "text": "{\"detail\":[{\"type\":\"value_error\",\"loc\":[\"body\",\"email\"],\"msg\":\"value is not a valid email address: An email address must have an @-sign.\",\"input\":\"no-at-sign\",\"ctx\":{\"reason\":\"An email address must have an @-sign.\"}}]}"
+ },
+ {
+  "method": "POST",
+  "path": "/public/waitlist",
+  "body": {
+   "email": "a@nodot"
+  },
+  "status": 422,
+  "content_type": "application/json",
+  "text": "{\"detail\":[{\"type\":\"value_error\",\"loc\":[\"body\",\"email\"],\"msg\":\"value is not a valid email address: The part after the @-sign is not valid. It should have a period.\",\"input\":\"a@nodot\",\"ctx\":{\"reason\":\"The part after the @-sign is not valid. It should have a period.\"}}]}"
+ },
+ {
+  "method": "POST",
+  "path": "/public/waitlist",
+  "body": {},
+  "status": 422,
+  "content_type": "application/json",
+  "text": "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"body\",\"email\"],\"msg\":\"Field required\",\"input\":{}}]}"
+ },
+ {
+  "method": "POST",
+  "path": "/public/waitlist",
+  "body": {
+   "email": "someone@example.test"
+  },
+  "status": 422,
+  "content_type": "application/json",
+  "text": "{\"detail\":[{\"type\":\"value_error\",\"loc\":[\"body\",\"email\"],\"msg\":\"value is not a valid email address: The part after the @-sign is a special-use or reserved name that cannot be used with email.\",\"input\":\"someone@example.test\",\"ctx\":{\"reason\":\"The part after the @-sign is a special-use or reserved name that cannot be used with email.\"}}]}"
+ },
+ {
+  "method": "GET",
+  "path": "/public/stats",
+  "body": null,
+  "status": 200,
+  "content_type": "application/json",
+  "text": "{\"capacity\":{\"max_users\":100,\"current_users\":2,\"available_slots\":98}}"
+ }
+]

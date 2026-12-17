@@ -89,13 +89,14 @@ function prepareNotifications(list: Record<string, unknown>[], oldWebhookUrl: st
   };
 }
 
-const WITH_EXECUTION = `SELECT t.*, e.id AS exec_id, e.notification AS exec_notification, e.started_at AS exec_started_at,
+// A task with its latest execution (exec_* columns), as find_by_id_with_execution.
+export const WITH_EXECUTION = `SELECT t.*, e.id AS exec_id, e.notification AS exec_notification, e.started_at AS exec_started_at,
   e.completed_at AS exec_completed_at, e.status AS exec_status, e.result AS exec_result, e.grounding_sources AS exec_grounding_sources
   FROM tasks t LEFT JOIN task_executions e ON t.last_execution_id = e.id`;
 
 type Row = Record<string, unknown>;
 const user = caller;
-const withExecution = (c: ApiCtx, taskId: string) => c.db.prepare(`${WITH_EXECUTION} WHERE t.id = ?`).bind(taskId).first<Row>();
+export const withExecution = (c: ApiCtx, taskId: string) => c.db.prepare(`${WITH_EXECUTION} WHERE t.id = ?`).bind(taskId).first<Row>();
 const owned = (c: ApiCtx, taskId: string) => c.db.prepare("SELECT * FROM tasks WHERE id = ? AND user_id = ?").bind(taskId, user(c).id).first<Row>();
 
 async function accessible(c: ApiCtx, taskId: string): Promise<boolean> {
@@ -185,20 +186,25 @@ async function listTasks(c: ApiCtx, params: Record<string, string>): Promise<unk
   return results.map((r) => taskOut(r));
 }
 
-async function feed(c: ApiCtx, params: Record<string, string>): Promise<unknown> {
-  const { query } = await validated(c, params, { query: { limit: { check: int({ ge: 1, le: 100 }), default: () => 50 } } });
+// fetch_feed_executions: successful runs that produced a notification, newest first.
+export async function feedRows(c: ApiCtx, where: string, binds: unknown[], limit: number): Promise<Row[]> {
   const { results } = await c.db
     .prepare(
       `SELECT e.id, e.task_id, e.status, e.result, e.notification, e.grounding_sources, e.error_message,
          e.started_at, e.completed_at, e.created_at, t.name AS task_name, t.search_query AS task_search_query,
          t.is_public AS task_is_public, t.user_id AS task_user_id
        FROM task_executions e JOIN tasks t ON e.task_id = t.id
-       WHERE t.user_id = ? AND e.status = 'success' AND e.notification IS NOT NULL
+       WHERE ${where} AND e.status = 'success' AND e.notification IS NOT NULL
        ORDER BY e.started_at DESC LIMIT ?`,
     )
-    .bind(user(c).id, query.limit)
+    .bind(...binds, limit)
     .all<Row>();
-  return results.map(feedOut);
+  return results;
+}
+
+async function feed(c: ApiCtx, params: Record<string, string>): Promise<unknown> {
+  const { query } = await validated(c, params, { query: { limit: { check: int({ ge: 1, le: 100 }), default: () => 50 } } });
+  return (await feedRows(c, "t.user_id = ?", [user(c).id], query.limit as number)).map(feedOut);
 }
 
 async function getTask(c: ApiCtx, params: Record<string, string>): Promise<unknown> {

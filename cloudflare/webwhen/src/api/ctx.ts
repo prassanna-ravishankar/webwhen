@@ -28,6 +28,10 @@ export interface ApiCtx {
   // Clerk's users.get. Throws HttpError(503) when Clerk is not configured.
   clerkProfile(clerkUserId: string): Promise<ClerkProfile>;
   maxActiveTasks: number;
+  // settings.max_users, for /public/stats.
+  maxUsers: number;
+  // settings.frontend_url, for links back to the app.
+  frontendUrl: string;
   now(): number;
   waitUntil(p: Promise<unknown>): void;
   // The route's rate limit. slowapi's decorator checks it inside the

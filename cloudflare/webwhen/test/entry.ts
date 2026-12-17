@@ -23,6 +23,8 @@ export interface Env extends DeliverEnv {
   DB: D1Database;
   RL_10: RateLimit;
   RL_3: RateLimit;
+  RL_5: RateLimit;
+  RL_20: RateLimit;
   TEST_MIGRATIONS: D1Migration[];
 }
 

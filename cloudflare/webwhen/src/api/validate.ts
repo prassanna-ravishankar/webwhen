@@ -25,6 +25,32 @@ export const str: Check<string> = (v, loc, errs) => {
   errs.push({ type: "string_type", loc, msg: "Input should be a valid string", input: v });
 };
 
+// Pydantic's EmailStr: email-validator's syntax checks, the common ones
+// (an @-sign, both parts, a dotted domain ending in a letter, no special-use
+// name). The value is normalized as EmailStr does for ASCII: domain lowercased.
+const SPECIAL_USE = ["arpa", "invalid", "local", "localhost", "onion", "test"];
+export function emailReason(v: string): string | null {
+  const at = v.lastIndexOf("@");
+  if (at < 0) return "An email address must have an @-sign.";
+  const domain = v.slice(at + 1).toLowerCase();
+  if (at === 0) return "There must be something before the @-sign.";
+  if (!domain) return "There must be something after the @-sign.";
+  if (!domain.includes(".")) return "The part after the @-sign is not valid. It should have a period.";
+  if (!/[a-z]$/.test(domain)) return "The part after the @-sign is not valid. It is not within a valid top-level domain.";
+  if (SPECIAL_USE.some((d) => domain === d || domain.endsWith(`.${d}`))) {
+    return "The part after the @-sign is a special-use or reserved name that cannot be used with email.";
+  }
+  return null;
+}
+
+export const emailStr: Check<string> = (v, loc, errs) => {
+  const s = str(v, loc, errs);
+  if (s === undefined) return;
+  const reason = emailReason(s);
+  if (reason === null) return `${s.slice(0, s.lastIndexOf("@"))}@${s.slice(s.lastIndexOf("@") + 1).toLowerCase()}`;
+  errs.push({ type: "value_error", loc, msg: `value is not a valid email address: ${reason}`, input: v, ctx: { reason } });
+};
+
 export const nullable =
   <T>(check: Check<T>): Check<T | null> =>
   (v, loc, errs) =>

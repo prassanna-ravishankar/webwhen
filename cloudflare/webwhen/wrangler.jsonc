@@ -22,7 +22,9 @@
   // One Rate Limiting binding per limit the API uses; the route sets the key.
   "ratelimits": [
     { "name": "RL_10", "namespace_id": "1010", "simple": { "limit": 10, "period": 60 } },
-    { "name": "RL_3", "namespace_id": "1003", "simple": { "limit": 3, "period": 60 } }
+    { "name": "RL_3", "namespace_id": "1003", "simple": { "limit": 3, "period": 60 } },
+    { "name": "RL_5", "namespace_id": "1005", "simple": { "limit": 5, "period": 60 } },
+    { "name": "RL_20", "namespace_id": "1020", "simple": { "limit": 20, "period": 60 } }
   ],
   "triggers": { "crons": ["*/15 * * * *"] },
   "d1_databases": [
