@@ -47,6 +47,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v7
+      # The round trip loads a local D1 through the Worker's wrangler.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: cloudflare/webwhen/package-lock.json
+      - name: Install Worker dependencies
+        working-directory: ./cloudflare/webwhen
+        run: npm ci
       - name: Test
         working-directory: ./cloudflare/data
         run: uv run pytest -q
