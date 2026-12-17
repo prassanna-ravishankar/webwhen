@@ -126,7 +126,8 @@ async function verify(c: ApiCtx, params: Record<string, string>): Promise<unknow
     const attempts = Number(r.attempts ?? 0);
     if (attempts >= MAX_ATTEMPTS) throw new HttpError(400, "Too many failed attempts. Request a new code.");
     if (!sameBytes(r.verification_code as string, body.code as string)) {
-      const u = await c.db.prepare("UPDATE email_verifications SET attempts = attempts + 1 WHERE id = ? AND attempts IS ?").bind(r.id, r.attempts).run();
+      // COALESCE: a NULL count must still count up (Python would fail closed on it).
+      const u = await c.db.prepare("UPDATE email_verifications SET attempts = COALESCE(attempts, 0) + 1 WHERE id = ? AND attempts IS ?").bind(r.id, r.attempts).run();
       if (u.meta.changes === 0) continue;
       throw new HttpError(400, `Invalid code. ${MAX_ATTEMPTS - attempts - 1} attempts remaining.`);
     }
@@ -170,12 +171,15 @@ async function removeVerified(c: ApiCtx, params: Record<string, string>): Promis
   return { message: "Email removed from verified list" };
 }
 
-// uuid.UUID(s): Python accepts urn:/uuid: prefixes, braces and hyphens anywhere,
-// and raises ValueError (a 500 from this route) otherwise.
-function pyUuid(s: string): string {
+// uuid.UUID(s): drop urn:/uuid: and braces and every hyphen, require 32
+// characters, then int(hex, 16), which also takes surrounding whitespace, a
+// leading +, a 0x prefix and single underscores between digits. Anything else
+// raises ValueError, a 500 from this route.
+export function pyUuid(s: string): string {
   const hex = s.replace(/urn:/g, "").replace(/uuid:/g, "").replace(/^[{}]+|[{}]+$/g, "").replace(/-/g, "");
-  if (!/^[0-9a-fA-F]{32}$/.test(hex)) throw new Error(`badly formed hexadecimal UUID string: ${s}`);
-  const h = hex.toLowerCase();
+  const m = /^\s*\+?(?:0[xX]_?)?([0-9a-fA-F]+(?:_[0-9a-fA-F]+)*)\s*$/.exec(hex);
+  if (hex.length !== 32 || !m) throw new Error(`badly formed hexadecimal UUID string: ${s}`);
+  const h = BigInt(`0x${m[1].replace(/_/g, "")}`).toString(16).padStart(32, "0");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 

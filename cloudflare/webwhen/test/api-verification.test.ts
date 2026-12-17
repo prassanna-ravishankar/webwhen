@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { VerificationEmail } from "../src/api/ctx";
-import { pyIso } from "../src/api/verification";
+import { pyIso, pyUuid } from "../src/api/verification";
 import { call, E, id, newUser, setupApi } from "./api-helpers";
 
 beforeAll(setupApi);
@@ -83,6 +83,60 @@ describe("email verification", () => {
       status: 429,
       json: { detail: "Too many verification emails to this address. Please try again later." },
     });
+  });
+
+  it("counts the caller's own earlier send to the address case-insensitively", async () => {
+    const target = "Flooded@example.com";
+    for (let i = 0; i < 5; i++) {
+      const other = await newUser();
+      await E.DB.prepare("INSERT INTO notification_sends (user_id, recipient_email, notification_type, created_at) VALUES (?, ?, 'email_verification', ?)")
+        .bind(other.userId, target, "2031-03-04T05:00:00.000000Z")
+        .run();
+    }
+    const u = await newUser();
+    await E.DB.prepare("INSERT INTO notification_sends (user_id, recipient_email, notification_type, created_at) VALUES (?, 'FLOODED@EXAMPLE.COM', 'email_verification', ?)")
+      .bind(u.userId, "2031-03-04T05:00:00.000000Z")
+      .run();
+    expect((await call("POST", `${V}/send`, { token: u.token, body: { email: target }, deps: mailer().deps() })).json).toEqual({
+      detail: "Too many verification emails to this address. Please try again later.",
+    });
+  });
+
+  it("holds the limit and one pending code under concurrent sends", async () => {
+    const u = await newUser();
+    const m = mailer();
+    const many = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => call("POST", `${V}/send`, { token: u.token, body: { email: `p${n}@example.com` }, deps: m.deps() })));
+    expect(many.map((r) => r.status).sort()).toEqual([200, 200, 200, 429, 429, 429]);
+    const v = await newUser();
+    await Promise.all([1, 2, 3].map(() => call("POST", `${V}/send`, { token: v.token, body: { email: "same@example.com" }, deps: m.deps() })));
+    expect((await pending(v.userId, "same@example.com")).results).toHaveLength(1);
+  });
+
+  it("gives exactly 5 guesses and one success under concurrent verifies", async () => {
+    const u = await newUser();
+    const m = mailer();
+    await call("POST", `${V}/send`, { token: u.token, body: { email: "g@example.com" }, deps: m.deps() });
+    const wrong = m.sent[0].code === "000000" ? "000001" : "000000";
+    const guesses = await Promise.all(Array.from({ length: 9 }, () => call("POST", `${V}/verify`, { token: u.token, body: { email: "g@example.com", code: wrong }, deps: m.deps() })));
+    const details = guesses.map((r) => (r.json as { detail: string }).detail);
+    expect(details.filter((d) => d.startsWith("Invalid code")).sort()).toEqual([0, 1, 2, 3, 4].map((n) => `Invalid code. ${n} attempts remaining.`));
+    expect(details.filter((d) => d.startsWith("Too many failed attempts"))).toHaveLength(4);
+    const w = await newUser();
+    await call("POST", `${V}/send`, { token: w.token, body: { email: "h@example.com" }, deps: m.deps() });
+    const right = await Promise.all([1, 2, 3].map(() => call("POST", `${V}/verify`, { token: w.token, body: { email: "h@example.com", code: m.sent[1].code }, deps: m.deps() })));
+    expect(right.map((r) => r.status).sort()).toEqual([200, 400, 400]);
+    expect(JSON.parse((await E.DB.prepare("SELECT verified_notification_emails AS v FROM users WHERE id = ?").bind(w.userId).first<string>("v"))!)).toEqual(["h@example.com"]);
+  });
+
+  it("counts a NULL attempts value up rather than allowing unlimited guesses", async () => {
+    const u = await newUser();
+    const m = mailer();
+    await call("POST", `${V}/send`, { token: u.token, body: { email: "n@example.com" }, deps: m.deps() });
+    await E.DB.prepare("UPDATE email_verifications SET attempts = NULL WHERE user_id = ?").bind(u.userId).run();
+    const wrong = m.sent[0].code === "000000" ? "000001" : "000000";
+    const texts: string[] = [];
+    for (let i = 0; i < 6; i++) texts.push(((await call("POST", `${V}/verify`, { token: u.token, body: { email: "n@example.com", code: wrong }, deps: m.deps() })).json as { detail: string }).detail);
+    expect(texts.at(-1)).toBe("Too many failed attempts. Request a new code.");
   });
 
   it("verifies the right code once, adding the address to the verified list", async () => {
@@ -180,6 +234,19 @@ describe("notification sends", () => {
     expect(byTask.json).toMatchObject({ total: 1, sends: [{ id: s[1] }] });
     expect((await call("GET", "/api/v1/notifications/sends?task_id=nope", { token: u.token })).status).toBe(500);
     expect((await call("GET", "/api/v1/notifications/sends?limit=-1", { token: u.token })).status).toBe(500);
+  });
+
+  // Cases checked against Python's uuid.UUID.
+  it("parses task_id as uuid.UUID does", () => {
+    const want = "0abcdef0-1234-4567-89ab-cdef01234567";
+    for (const s of [want, want.toUpperCase(), `{${want}}`, `urn:uuid:${want}`, want.replace(/-/g, ""), `0x${"abcdef0123445678 9abcdef01234567".replace(" ", "")}`.slice(0, 32)])
+      expect(() => pyUuid(s)).not.toThrow();
+    expect(pyUuid(`{${want}}`)).toBe(want);
+    expect(pyUuid(`0x${"0".repeat(29)}1`)).toBe("00000000-0000-0000-0000-000000000001");
+    expect(pyUuid(`+${"0".repeat(30)}f`)).toBe("00000000-0000-0000-0000-00000000000f");
+    expect(pyUuid(`${"0".repeat(15)}_${"0".repeat(16)}`)).toBe("00000000-0000-0000-0000-000000000000");
+    expect(pyUuid(` ${"0".repeat(30)}1`)).toBe("00000000-0000-0000-0000-000000000001");
+    for (const s of ["nope", "0".repeat(31), "g".repeat(32), `${"0".repeat(15)}__${"0".repeat(15)}`]) expect(() => pyUuid(s)).toThrow();
   });
 
   it("writes times as datetime.isoformat()", () => {

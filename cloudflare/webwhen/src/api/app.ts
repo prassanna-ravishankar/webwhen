@@ -48,7 +48,8 @@ function verificationEmails(env: ApiEnv): ApiCtx["sendVerificationEmail"] {
         user_name: m.userName,
         expires_in_minutes: m.expiresInMinutes,
       });
-      if (r.status === "failed") console.warn(`verification email not sent: ${r.error}`);
+      // Only the status: Novu's error body can echo the payload, code included.
+      if (r.status === "failed") console.warn(`verification email not sent: ${r.error.split(":")[0]}`);
     } catch (e) {
       console.warn(`verification email not sent: ${(e as Error).message}`);
     }
