@@ -37,7 +37,7 @@ export const rsa = () =>
 
 export const apiEnv = (extra: Partial<ApiEnv> = {}) => ({ ...E, CLERK_JWT_KEY: pem, ...extra }) as unknown as ApiEnv;
 
-export async function call(method: string, path: string, opts: { token?: string; body?: unknown; raw?: string | Uint8Array; headers?: Record<string, string>; env?: ApiEnv; deps?: ApiDeps } = {}) {
+export async function call(method: string, path: string, opts: { token?: string; body?: unknown; raw?: string | Uint8Array; headers?: Record<string, string>; env?: ApiEnv; deps?: ApiDeps; origin?: string } = {}) {
   const headers: Record<string, string> = { ...opts.headers };
   if (opts.token) headers.authorization = `Bearer ${opts.token}`;
   let body: string | Uint8Array | undefined = opts.raw;
@@ -46,7 +46,7 @@ export async function call(method: string, path: string, opts: { token?: string;
     headers["content-type"] ??= "application/json";
   }
   const ctx = createExecutionContext();
-  const res = await handleApi(new Request(`https://api.webwhen.ai${path}`, { method, headers, body }), opts.env ?? apiEnv(), ctx, opts.deps);
+  const res = await handleApi(new Request(`${opts.origin ?? "https://api.webwhen.ai"}${path}`, { method, headers, body }), opts.env ?? apiEnv(), ctx, opts.deps);
   await waitOnExecutionContext(ctx);
   const text = await res.text();
   let json: unknown = null;

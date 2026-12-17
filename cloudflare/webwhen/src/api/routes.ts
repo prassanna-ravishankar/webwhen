@@ -4,6 +4,7 @@ import { contract, type Route } from "./http";
 import type { ApiCtx } from "./ctx";
 import { connectorRoutes } from "./connectors";
 import { publicTaskRoutes, rssRoutes, statsRoutes, templateRoutes, waitlistRoutes } from "./public";
+import { seoRoutes, staticRoutes } from "./seo";
 import { taskRoutes } from "./tasks";
 import { userRoutes } from "./users";
 import { notificationRoutes, verificationRoutes } from "./verification";
@@ -22,6 +23,7 @@ const healthRoute: Route<ApiCtx> = {
 export const routes: Route<ApiCtx>[] = [
   ...userRoutes,
   ...waitlistRoutes,
+  ...seoRoutes,
   ...rssRoutes,
   ...taskRoutes,
   ...templateRoutes,
@@ -32,6 +34,7 @@ export const routes: Route<ApiCtx>[] = [
   ...publicTaskRoutes,
   healthRoute,
   ...statsRoutes,
+  ...staticRoutes,
 ];
 
 // The route contract, in extract.py's form, for cloudflare/contract/diff.py.
