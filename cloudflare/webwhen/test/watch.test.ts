@@ -4,7 +4,7 @@ import { getAgentByName } from "agents";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MAX_CUT_OFFS, PAUSED_REARM_MS, TURN_WATCHDOG_MS } from "../src/watch/agent";
-import { checkHealth } from "../src/watch/health";
+import { checkHealth, healthStatus, STALE_MS } from "../src/watch/health";
 import { seedIfRequested } from "../src/watch/seed";
 import { d1Time, FALLBACK_MS, HOUR_MS, parseTime, resolveNextRun, seedWakeAt } from "../src/watch/time";
 import type { Env, TurnStep } from "./entry";
@@ -388,6 +388,9 @@ describe("health cron", () => {
 
     const report = await checkHealth(E as never, T0);
     expect(report).toMatchObject({ paused: false, active: 4, overdue: [unarmed], stuck: [execution] });
+    // Kept for /health, as counts; stale once the cron stops reporting.
+    expect(await healthStatus(E.DB, T0 + 60_000)).toEqual({ status: "degraded", checked_at: new Date(T0).toISOString(), paused: false, active: 4, overdue: 1, stuck: 1, drift: 3, errors: 0 });
+    expect((await healthStatus(E.DB, T0 + STALE_MS + 1)).status).toBe("stale");
     expect(report.drift.map((d) => d.taskId).sort()).toEqual([drifted.taskId, unarmed, doubled.taskId].sort());
 
     // Nothing changed.

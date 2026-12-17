@@ -23,8 +23,14 @@ afterEach(() => {
 
 describe("HTTP surface", () => {
   it("adds the security headers, and routes as Starlette: 404, 405 with Allow, 307 to the slashed path", async () => {
+    // No health report yet: stale, 503.
+    expect(await call("GET", "/health")).toMatchObject({ status: 503, json: { status: "stale", checked_at: null } });
+    const report = { paused: false, active: 2, overdue: [], stuck: [], drift: [], errors: [] };
+    await E.DB.prepare("INSERT INTO health_report (id, checked_at, report) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET checked_at = excluded.checked_at, report = excluded.report")
+      .bind(new Date().toISOString(), JSON.stringify(report))
+      .run();
     const health = await call("GET", "/health");
-    expect(health).toMatchObject({ status: 200, json: { status: "healthy", scheduler_leader: true } });
+    expect(health).toMatchObject({ status: 200, json: { status: "healthy", paused: false, active: 2, overdue: 0, stuck: 0, drift: 0, errors: 0 } });
     expect(health.headers.get("x-content-type-options")).toBe("nosniff");
     expect(health.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
     expect(await call("GET", "/contract-probe/no-such-route")).toMatchObject({ status: 404, json: { detail: "Not Found" } });

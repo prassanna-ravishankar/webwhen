@@ -6,6 +6,7 @@
 //   whose tasks.next_run is neither the wake's time nor its run's due time (a
 //   wake re-armed by the kill switch or a watchdog keeps the run's due time);
 // - errors: a watch whose object could not be asked.
+// Each report is kept in health_report, where GET /health reads it.
 
 import { getAgentByName } from "agents";
 
@@ -15,6 +16,8 @@ import { d1Time, parseTime } from "./time";
 
 export const OVERDUE_MS = 15 * 60_000;
 export const STUCK_MS = 30 * 60_000;
+// Two missed cron ticks: the report is stale and /health says so.
+export const STALE_MS = 45 * 60_000;
 const CONCURRENCY = 6;
 
 export interface HealthReport {
@@ -59,7 +62,40 @@ export async function checkHealth(env: HealthEnv, nowMs: number): Promise<Health
   report.overdue.sort();
 
   const line = JSON.stringify({ event: "watch_health", ...report });
-  if (report.overdue.length || report.stuck.length || report.drift.length || report.errors.length) console.error(line);
+  if (findings(report)) console.error(line);
   else console.log(line);
+  try {
+    await env.DB.prepare(
+      "INSERT INTO health_report (id, checked_at, report) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET checked_at = excluded.checked_at, report = excluded.report",
+    )
+      .bind(new Date(nowMs).toISOString(), JSON.stringify(report))
+      .run();
+  } catch (e) {
+    console.error(JSON.stringify({ event: "watch_health_store_failed", error: String(e).slice(0, 500) }));
+  }
   return report;
+}
+
+const findings = (r: HealthReport) => r.overdue.length + r.stuck.length + r.drift.length + r.errors.length;
+
+export interface HealthStatus {
+  status: "healthy" | "degraded" | "stale";
+  checked_at: string | null;
+  paused?: boolean;
+  active?: number;
+  overdue?: number;
+  stuck?: number;
+  drift?: number;
+  errors?: number;
+}
+
+// The latest report as /health shows it: counts, not ids. "stale" when there
+// is none or it is older than STALE_MS (the cron has stopped).
+export async function healthStatus(db: D1Database, nowMs: number): Promise<HealthStatus> {
+  const row = await db.prepare("SELECT checked_at, report FROM health_report WHERE id = 1").first<{ checked_at: string; report: string }>();
+  if (!row) return { status: "stale", checked_at: null };
+  const r = JSON.parse(row.report) as HealthReport;
+  const counts = { paused: r.paused, active: r.active, overdue: r.overdue.length, stuck: r.stuck.length, drift: r.drift.length, errors: r.errors.length };
+  const stale = nowMs - Date.parse(row.checked_at) > STALE_MS;
+  return { status: stale ? "stale" : findings(r) ? "degraded" : "healthy", checked_at: row.checked_at, ...counts };
 }
