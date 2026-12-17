@@ -98,6 +98,12 @@ describe("formats (Python parity)", () => {
     );
   });
 
+  it("the welcome email renders no tables (nl2br only); the condition email does", () => {
+    const table = "| a | b |\n|---|---|\n| 1 | 2 |";
+    expect(mdToHtml(table, "welcome")).not.toContain("<table>");
+    expect(mdToHtml(table, "condition_met")).toContain("<table>");
+  });
+
   it("formats next_run as _format_next_run does, in the value's own offset", () => {
     expect(formatNextRun("2030-03-05T14:30:00+05:30")).toBe("March 05, 2030 at 02:30 PM");
     expect(formatNextRun("2030-03-05T00:05:00+00:00")).toBe("March 05, 2030 at 12:05 AM");
@@ -157,7 +163,7 @@ describe("loadDelivery", () => {
     expect(d.email?.payload).not.toHaveProperty("confidence");
   });
 
-  it("is still the condition-met email when a later run has succeeded since", async () => {
+  it("keeps the welcome decision when a later run has succeeded since", async () => {
     const f = await fixture({ firstRun: true });
     await E.DB.prepare("INSERT INTO task_executions (id, task_id, status, completed_at, result) VALUES (?, ?, 'success', ?, '{}')")
       .bind(id("c9"), f.taskId, d1Time(T + 3_600_000))
@@ -175,6 +181,33 @@ describe("loadDelivery", () => {
     await r.openWebhook({ executionId: f.executionId, taskId: f.taskId, url: "https://hooks.example.test/in", payload: JSON.stringify(first), fingerprint: "fp" });
     await E.DB.prepare("UPDATE tasks SET name = 'Renamed' WHERE id = ?").bind(f.taskId).run();
     expect((await r.loadDelivery(f.executionId)).webhook).toEqual(first);
+  });
+});
+
+describe("loadDelivery edges", () => {
+  it("returns nothing for a run that did not succeed or has no notification", async () => {
+    const f = await fixture();
+    const r = records();
+    await E.DB.prepare("UPDATE task_executions SET notification = NULL WHERE id = ?").bind(f.executionId).run();
+    expect(await r.loadDelivery(f.executionId)).toEqual({ email: null, webhook: null });
+    await E.DB.prepare("UPDATE task_executions SET notification = 'x', status = 'failed' WHERE id = ?").bind(f.executionId).run();
+    expect(await r.loadDelivery(f.executionId)).toEqual({ email: null, webhook: null });
+    expect(await r.loadDelivery(id("ff"))).toEqual({ email: null, webhook: null });
+  });
+
+  it("empty channels mean email; whole-second times print without microseconds; an empty context is left out", async () => {
+    const f = await fixture({ context: {} });
+    await E.DB.batch([
+      E.DB.prepare("UPDATE tasks SET notification_channels = '[]' WHERE id = ?").bind(f.taskId),
+      E.DB.prepare("UPDATE task_executions SET completed_at = ? WHERE id = ?").bind("2030-03-04T09:00:00.000000Z", f.executionId),
+    ]);
+    const d = await records().loadDelivery(f.executionId);
+    expect(d.email?.kind).toBe("condition_met");
+    expect(d.webhook).toBeNull();
+    await E.DB.prepare("UPDATE tasks SET notification_channels = '[\"webhook\"]' WHERE id = ?").bind(f.taskId).run();
+    const w = (await records().loadDelivery(f.executionId)).webhook!;
+    expect((w.data.execution as { completed_at: string }).completed_at).toBe("2030-03-04 09:00:00+00:00");
+    expect(w.data).not.toHaveProperty("context");
   });
 });
 
@@ -250,6 +283,33 @@ describe("webhook settings and rows", () => {
     expect((await row()).results[0]).toMatchObject({ failed_at: null, error_message: null });
   });
 
+  it("a repeat open keeps and reports the stored settings and state", async () => {
+    const f = await fixture();
+    const r = records();
+    const open = { executionId: f.executionId, taskId: f.taskId, url: "https://hooks.example.test/in", payload: "{}", fingerprint: "fp-a" };
+    expect(await r.openWebhook(open)).toEqual({ fingerprint: "fp-a", state: "open" });
+    expect(await r.openWebhook({ ...open, fingerprint: "fp-b", url: "https://hooks.example.test/other" })).toEqual({ fingerprint: "fp-a", state: "open" });
+    await r.recordWebhookAttempt({ executionId: f.executionId, attempt: 1, ok: true, httpStatus: 200, error: null, signature: "s", nextRetryAtMs: null });
+    expect(await r.openWebhook(open)).toEqual({ fingerprint: "fp-a", state: "delivered" });
+  });
+
+  it("repeating an attempt's record changes nothing; closing an open row fails it", async () => {
+    const f = await fixture();
+    const r = records();
+    await r.openWebhook({ executionId: f.executionId, taskId: f.taskId, url: "https://hooks.example.test/in", payload: "{}", fingerprint: "fp" });
+    const a = { executionId: f.executionId, attempt: 1, ok: false, httpStatus: 500, error: "HTTP 500", signature: "s", nextRetryAtMs: T + 60_000 };
+    await r.recordWebhookAttempt(a);
+    await r.recordWebhookAttempt({ ...a, nextRetryAtMs: T + 999_000, error: "repeat" });
+    const row = () =>
+      E.DB.prepare("SELECT error_message, next_retry_at, failed_at FROM webhook_deliveries WHERE execution_id = ?").bind(f.executionId).first<Record<string, unknown>>();
+    expect(await row()).toMatchObject({ error_message: "HTTP 500", next_retry_at: d1Time(T + 60_000), failed_at: null });
+    await r.closeWebhook(f.executionId, "Delivery attempt failed; outcome unknown");
+    const closed = await row();
+    expect(closed).toMatchObject({ error_message: "Delivery attempt failed; outcome unknown", next_retry_at: null });
+    expect(closed?.failed_at).not.toBeNull();
+    expect(await r.openWebhook({ executionId: f.executionId, taskId: f.taskId, url: "u", payload: "{}", fingerprint: "fp" })).toMatchObject({ state: "failed" });
+  });
+
   it("a final failure closes the row", async () => {
     const f = await fixture();
     const r = records();
@@ -262,6 +322,18 @@ describe("webhook settings and rows", () => {
 });
 
 describe("the Workflow on D1 records", () => {
+  it("a welcome email is sent and, as today, not recorded", async () => {
+    const f = await fixture({ firstRun: true, channels: ["email"] });
+    await using instance = await introspectWorkflowInstance(E.DELIVER_D1, f.executionId);
+    await startDelivery(E.DELIVER_D1, { executionId: f.executionId, taskId: f.taskId, userId: f.userId });
+    await instance.waitForStatus("complete");
+    expect(await instance.getOutput()).toEqual({ email: "sent", webhook: "none", webhookAttempts: 0 });
+    const w = (await world().snapshot()) as unknown as State;
+    expect(w.emailsSent).toBe(1);
+    const sends = await E.DB.prepare("SELECT COUNT(*) AS n FROM notification_sends WHERE execution_id = ?").bind(f.executionId).first<{ n: number }>();
+    expect(sends?.n).toBe(0);
+  });
+
   it("delivers email and webhook once and records both", async () => {
     const f = await fixture({ taskHook: { url: "https://hooks.example.test/in", secret: "whsec_synthetic" }, notificationEmail: "other@example.test", verified: ["other@example.test"] });
     await world().reset({ delivery: { email: null, webhook: null }, novuStatuses: [500], hookStatuses: [500] });

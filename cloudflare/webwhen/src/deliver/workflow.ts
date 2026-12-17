@@ -152,6 +152,8 @@ export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends Workflow
             executionId: p.executionId,
             userId: p.userId,
             taskId: p.taskId,
+            // Reloaded, not carried: step outputs never hold the address. A
+            // recipient change between the two steps is recorded as the new one.
             recipient: email?.recipient ?? "",
             status,
             error,
@@ -166,7 +168,7 @@ export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends Workflow
   }
 
   private async deliverWebhook(p: DeliverParams, step: WorkflowStep): Promise<Pick<DeliverOutcome, "webhook" | "webhookAttempts">> {
-    let opened: { fingerprint: string } | null;
+    let opened: { fingerprint: string; state: "open" | "delivered" | "failed" } | null;
     try {
       // The output is the fingerprint only: hook URLs can carry credentials.
       opened = await step.do("webhook:open", async () => {
@@ -176,19 +178,22 @@ export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends Workflow
           ports.records.webhookConfig(p.taskId),
         ]);
         if (!config || !delivery.webhook) return null;
-        await ports.records.openWebhook({
+        // The stored row decides: a repeat open (a retried step, or a later
+        // instance for the same execution) keeps the first settings and state.
+        return ports.records.openWebhook({
           executionId: p.executionId,
           taskId: p.taskId,
           url: config.url,
           payload: webhookBody(delivery.webhook),
           fingerprint: config.fingerprint,
         });
-        return { fingerprint: config.fingerprint };
       });
     } catch {
       return { webhook: "abandoned", webhookAttempts: 0 };
     }
     if (!opened) return { webhook: "not_configured", webhookAttempts: 0 };
+    // Already finished by an earlier instance: never post again.
+    if (opened.state !== "open") return { webhook: opened.state, webhookAttempts: 0 };
 
     for (let n = 1; n <= WEBHOOK_ATTEMPTS; n++) {
       const last = n === WEBHOOK_ATTEMPTS;

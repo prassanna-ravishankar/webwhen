@@ -57,12 +57,19 @@ function json<T>(raw: string | null, fallback: T, check: (v: unknown) => boolean
 }
 const isObject = (v: unknown) => typeof v === "object" && v !== null && !Array.isArray(v);
 
-// Python-Markdown with nl2br (plus fenced_code and tables for the condition
-// email): marked with GFM and breaks, writing <br /> as Python-Markdown does.
-const markdown = new Marked({ gfm: true, breaks: true, async: false, renderer: { br: () => "<br />\n" } });
+// The email answer's HTML. Python renders it with Python-Markdown: nl2br for
+// the welcome email, plus fenced_code and tables for the condition email.
+// marked is close but not byte-identical: it escapes quotes and apostrophes as
+// entities (the same when rendered), lets a list start right after a line
+// without a blank one, and the condition email's GFM also links bare URLs and
+// renders ~~strikethrough~~. Plain paragraphs, line breaks, emphasis, links
+// and lists separated by blank lines come out the same.
+const BR = { br: () => "<br />\n" };
+const welcomeMarkdown = new Marked({ gfm: false, breaks: true, async: false, renderer: BR });
+const conditionMarkdown = new Marked({ gfm: true, breaks: true, async: false, renderer: BR });
 
-export function mdToHtml(text: string): string {
-  return (markdown.parse(text) as string).trimEnd();
+export function mdToHtml(text: string, kind: EmailIntent["kind"] = "condition_met"): string {
+  return ((kind === "welcome" ? welcomeMarkdown : conditionMarkdown).parse(text) as string).trimEnd();
 }
 
 /** _format_next_run: "%B %d, %Y at %I:%M %p", in the value's own offset. */
@@ -120,7 +127,9 @@ export class D1DeliveryRecords implements DeliveryRecords {
       .bind(executionId)
       .first<Row>();
     if (!row || !row.notification) return { email: null, webhook: null };
-    const channels = json<string[]>(row.notification_channels, ["email"], Array.isArray);
+    // `or ["email"]`: missing and empty both mean email.
+    const listed = json<string[]>(row.notification_channels, [], Array.isArray);
+    const channels = listed.length > 0 ? listed : ["email"];
     const result = json<Record<string, unknown>>(row.result, {}, isObject);
     const sources = json<{ url?: string; title?: string }[]>(row.grounding_sources, [], Array.isArray);
     const nextRun = typeof result.next_run === "string" ? result.next_run : null;
@@ -139,7 +148,7 @@ export class D1DeliveryRecords implements DeliveryRecords {
           payload: {
             task_name: row.name,
             search_query: row.search_query ?? "",
-            answer: mdToHtml(summary),
+            answer: mdToHtml(summary, "welcome"),
             condition_met: true,
             grounding_sources: novuSources,
             task_id: row.task_id,
@@ -249,21 +258,28 @@ export class D1DeliveryRecords implements DeliveryRecords {
     if (!url || !secret) return null;
     if (!t.webhook_url && !t.user_webhook_enabled) return null;
     const notifications = json<{ type?: string; headers?: Record<string, string> | null }[]>(t.notifications, [], Array.isArray);
-    const headers = notifications.find((n) => n.type === "webhook")?.headers || {};
+    const headers = notifications.find((n) => isObject(n) && n.type === "webhook")?.headers || {};
     const source = [t.webhook_url, t.webhook_secret].map((v) => (v ? "task" : "user")).join(":");
     const fingerprint = await sha256Hex(pyJson([url, secret, headers, source]));
     return { url, secret, headers, fingerprint };
   }
 
-  async openWebhook(d: { executionId: string; taskId: string; url: string; payload: string; fingerprint: string }): Promise<void> {
-    await this.db
+  async openWebhook(d: { executionId: string; taskId: string; url: string; payload: string; fingerprint: string }): Promise<{
+    fingerprint: string;
+    state: "open" | "delivered" | "failed";
+  }> {
+    // As enqueue does: a repeat keeps the original row, and reports it.
+    const row = await this.db
       .prepare(
         `INSERT INTO webhook_deliveries (task_id, execution_id, webhook_url, payload, config_hash, attempt_number, next_retry_at, created_at)
          VALUES (?, ?, ?, ?, ?, 0, ?, ?)
-         ON CONFLICT (execution_id) WHERE config_hash IS NOT NULL DO NOTHING`,
+         ON CONFLICT (execution_id) WHERE config_hash IS NOT NULL DO UPDATE SET execution_id = excluded.execution_id
+         RETURNING config_hash, delivered_at, failed_at`,
       )
       .bind(d.taskId, d.executionId, d.url, d.payload, d.fingerprint, d1Time(this.now()), d1Time(this.now()))
-      .run();
+      .first<{ config_hash: string; delivered_at: string | null; failed_at: string | null }>();
+    if (!row) throw new Error("database: webhook delivery row was not written");
+    return { fingerprint: row.config_hash, state: row.delivered_at ? "delivered" : row.failed_at ? "failed" : "open" };
   }
 
   async recordWebhookAttempt(a: {
@@ -276,12 +292,12 @@ export class D1DeliveryRecords implements DeliveryRecords {
     nextRetryAtMs: number | null;
   }): Promise<void> {
     const now = d1Time(this.now());
-    // Only an open delivery, and never over a later attempt.
+    // Only an open delivery, and only a newer attempt: a repeat changes nothing.
     await this.db
       .prepare(
         `UPDATE webhook_deliveries SET attempt_number = ?, http_status = ?, error_message = ?, signature = ?,
            delivered_at = ?, failed_at = ?, next_retry_at = ?, lease_token = NULL, leased_until = NULL
-         WHERE execution_id = ? AND config_hash IS NOT NULL AND attempt_number <= ?
+         WHERE execution_id = ? AND config_hash IS NOT NULL AND attempt_number < ?
            AND delivered_at IS NULL AND failed_at IS NULL`,
       )
       .bind(
