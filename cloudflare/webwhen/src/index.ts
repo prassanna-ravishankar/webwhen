@@ -1,5 +1,6 @@
 import { checkHealth, type HealthEnv } from "./watch/health";
 
+export { JudgeAgent } from "./agent/runtime";
 export { DeliverWorkflow } from "./deliver/workflow";
 export { WatchAgent } from "./watch/agent";
 
