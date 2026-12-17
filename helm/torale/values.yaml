@@ -326,8 +326,7 @@ config:
 # better separation between infrastructure and application deployment
 secrets:
   # Always true - secrets must be created manually before deployment
-  # Create secrets using: just k8s-secrets
-  # Or manually with kubectl:
+  # Create them with kubectl:
   #   kubectl create secret generic torale-secrets -n torale \
   #     --from-literal=GEMINI_API_KEY_PAID="..." \
   #     --from-literal=PERPLEXITY_API_KEY="..." \
