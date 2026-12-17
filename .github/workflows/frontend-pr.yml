@@ -118,6 +118,21 @@ jobs:
           fi
           echo "OK: marketing chunks are Clerk-free."
 
+      # The Cloudflare Workers bundle (@opennextjs/cloudflare), from the .next
+      # built above, so the Worker build can't rot before the cutover. Real
+      # Cloudflare builds use scripts/cf-build.sh <env>. wrangler needs Node
+      # 22; next build above stays on 20, like the Docker image.
+      - name: Set up Node.js 22 for wrangler
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: OpenNext Cloudflare bundle
+        working-directory: ./frontend
+        run: |
+          npx opennextjs-cloudflare build --skipNextBuild
+          node scripts/cf-assets-headers.mjs
+
       # Drift check: per-environment NEXT_PUBLIC_* in the deploy workflows
       # must match the Helm values they mirror. Fails the PR if the two
       # diverge — easier to keep in sync at PR time than to discover at

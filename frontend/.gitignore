@@ -44,3 +44,8 @@ yarn-error.log*
 *.swo
 *~
 tsconfig.next.tsbuildinfo
+
+# Cloudflare build (@opennextjs/cloudflare) and wrangler local state
+/.open-next/
+/.wrangler/
+.dev.vars*
