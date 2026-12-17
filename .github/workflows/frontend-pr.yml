@@ -133,6 +133,11 @@ jobs:
           npx opennextjs-cloudflare build --skipNextBuild
           node scripts/cf-assets-headers.mjs
 
+      # The Worker wrapper's tests (worker/), in workerd via Miniflare: Node 22.
+      - name: Worker tests
+        working-directory: ./frontend
+        run: npm run test:worker
+
       # Drift check: per-environment NEXT_PUBLIC_* in the deploy workflows
       # must match the Helm values they mirror. Fails the PR if the two
       # diverge — easier to keep in sync at PR time than to discover at

@@ -1,5 +1,5 @@
-// Staging marks for webwhen-web-staging, driven by env.staging vars (vars are
-// not inherited, so production never has them):
+// Staging marks for webwhen-web-staging, driven by vars that only env.staging
+// sets (the top level has none, so production passes straight through):
 //   NOINDEX="1"  every response carries X-Robots-Tag, assets included
 //   BANNER=text  every HTML page shows a calm strip with that text
 // Assets reach this code only with assets.run_worker_first (env.staging), so

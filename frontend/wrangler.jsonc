@@ -29,7 +29,7 @@
   "env": {
     "staging": {
       "name": "webwhen-web-staging",
-      // Staging marks (vars are not inherited, so production has none): every
+      // Staging marks (only this env sets the vars; production has none): every
       // response says noindex, every page shows the banner. run_worker_first
       // sends assets through the Worker too, so they carry the header.
       "vars": { "NOINDEX": "1", "BANNER": "Staging" },
