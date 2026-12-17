@@ -253,7 +253,7 @@ export class D1DeliveryRecords implements DeliveryRecords {
          SELECT ?, ?, ?, ?, 'email', ?, ?, ?, ?
          WHERE NOT EXISTS (SELECT 1 FROM notification_sends WHERE execution_id = ? AND notification_type = 'email')`,
       )
-      .bind(r.userId, r.taskId, r.executionId, r.recipient, r.status, r.error, d1Time(this.now()), r.messageId, r.executionId)
+      .bind(r.userId, r.taskId, r.executionId, r.recipient, r.status, r.error, d1Time(this.now()), r.messageId ?? null, r.executionId)
       .run();
   }
 
