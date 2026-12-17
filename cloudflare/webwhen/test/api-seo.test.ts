@@ -80,10 +80,19 @@ describe("the bundled changelog", () => {
 
 describe("staging noindex", () => {
   it("every response carries X-Robots-Tag: noindex with NOINDEX=1, and none without", async () => {
-    for (const path of ["/health", "/robots.txt", "/api/v1/nope"]) {
-      const staged = await call("GET", path, { env: apiEnv({ NOINDEX: "1" }) });
-      expect(staged.headers.get("x-robots-tag")).toBe("noindex");
-      expect((await call("GET", path)).headers.get("x-robots-tag")).toBeNull();
+    const preflight = { origin: "https://staging.webwhen.ai", "access-control-request-method": "GET" };
+    const cases: [string, string, Record<string, string>?][] = [
+      ["GET", "/health"],
+      ["GET", "/robots.txt"],
+      ["GET", "/api/v1/nope"],
+      ["HEAD", "/health"],
+      ["GET", "/api/v1/tasks/"], // the trailing-slash redirect
+      ["OPTIONS", "/api/v1/tasks", preflight],
+    ];
+    for (const [method, path, headers] of cases) {
+      const staged = await call(method, path, { headers, env: apiEnv({ NOINDEX: "1", FRONTEND_URL: "https://staging.webwhen.ai" }) });
+      expect(staged.headers.get("x-robots-tag"), `${method} ${path}`).toBe("noindex");
+      expect((await call(method, path, { headers })).headers.get("x-robots-tag"), `${method} ${path}`).toBeNull();
     }
   });
 });
