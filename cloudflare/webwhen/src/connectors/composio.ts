@@ -35,7 +35,6 @@ const SDK_HEADERS: Record<string, string> = {
   "x-stainless-lang": "python",
   "x-stainless-package-version": "1.33.0",
   "x-stainless-async": "false",
-  "x-stainless-read-timeout": "60",
   "x-framework": "openai",
   "x-source": "PYTHON_SDK",
   "x-runtime": "LOCAL_CPYTHON",
@@ -48,6 +47,11 @@ function formEncode(v: string): string {
   return encodeURIComponent(v)
     .replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
     .replaceAll("%20", "+");
+}
+
+// urllib's quote(value, safe="!$&'()*+,;=:@"), as Stainless's path_template.
+function pathEncode(v: string): string {
+  return encodeURIComponent(v).replace(/%(24|26|2B|2C|3B|3D|3A|40)/g, (m) => decodeURIComponent(m));
 }
 
 function pyTruthy(v: unknown): boolean {
@@ -68,7 +72,6 @@ export interface ComposioPorts {
 
 const BASE_URL = "https://backend.composio.dev";
 const MAX_RETRIES = 2;
-const TIMEOUT_MS = 60_000;
 const MAX_PAGES = 50;
 
 type Obj = Record<string, unknown>;
@@ -129,24 +132,28 @@ export class Composio {
       if (body !== undefined || method === "DELETE") headers["content-type"] = "application/json";
       let res: Response | null = null;
       try {
-        res = await this.p.fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS) });
+        // No timeout: Composio(api_key=...) builds its client with timeout=None.
+        res = await this.p.fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
       } catch (e) {
         // A timeout or connection error retries too.
         if (attempt >= MAX_RETRIES) throw new Error(`Composio ${method} ${path}: ${(e as Error).name}`);
       }
       if (res) {
         if (res.ok) {
-          // Stainless parses a JSON content type with response.json(), whose
-          // error escapes; any other type comes back as text.
+          // Stainless: a media type ending in "json" (case-sensitive) is
+          // parsed and a parse error escapes; any other type is parsed if it
+          // can be, else returned as text.
           const text = await res.text();
-          if (!/json/i.test(res.headers.get("content-type") ?? "")) return text;
+          const media = (res.headers.get("content-type") ?? "*").split(";")[0];
           try {
             return JSON.parse(text);
           } catch {
-            throw new Error(`Composio ${method} ${path}: response is not JSON`);
+            if (media.endsWith("json")) throw new Error(`Composio ${method} ${path}: response is not JSON`);
+            return text;
           }
         }
         if (attempt >= MAX_RETRIES || !shouldRetry(res)) throw new Error(`Composio ${method} ${path}: HTTP ${res.status}`);
+        await res.body?.cancel();
       }
       await sleep(retryDelay(res, attempt, random, Date.now()));
     }
@@ -191,7 +198,9 @@ export class Composio {
     if (!toolkit) throw new ComposioClientError(`Unknown toolkit: ${toolkitSlug}`);
     const active = await this.call("GET", "/api/v3/connected_accounts", { user_ids: userId, auth_config_ids: toolkit.authConfigId, statuses: "ACTIVE" });
     // The SDK's `if items:`: Python truthiness.
-    if (isObj(active) && pyTruthy(active.items)) {
+    // A body that is not an object has no .items: an AttributeError, no POST.
+    if (!isObj(active)) throw new Error("Composio list response is not an object");
+    if (pyTruthy(active.items)) {
       throw new Error(`Multiple connected accounts found for user in auth config ${toolkit.authConfigId}`);
     }
     const connection: Obj = { user_id: userId };
@@ -204,7 +213,10 @@ export class Composio {
     const id = resp && isObj(resp) ? resp.id : undefined;
     if (!id || !val.status) throw new ComposioClientError(`initiate response missing id or status for ${toolkitSlug}`);
     // The SDK's connection_data union carries redirect_url only on the
-    // OAUTH2 + INITIATED variant, with a string (alias first).
+    // OAUTH2 + INITIATED variant, with a string (alias first). The SDK's full
+    // rule is a pydantic smart-union over every scheme (OAUTH1 and others can
+    // carry one too, given their own required fields); all three webwhen
+    // auth configs are OAUTH2, so only this variant is ported.
     const raw = val.redirectUrl ?? val.redirect_url;
     const redirect = data.authScheme === "OAUTH2" && val.status === "INITIATED" && typeof raw === "string" ? raw : null;
     if (typeof id !== "string") throw new Error("connected_account_id is not a string");
@@ -212,7 +224,9 @@ export class Composio {
   }
 
   async deleteConnection(connectedAccountId: string): Promise<void> {
-    await this.call("DELETE", `/api/v3/connected_accounts/${encodeURIComponent(connectedAccountId)}`);
+    // Stainless's path_template: "." and ".." are refused before sending.
+    if (connectedAccountId === "." || connectedAccountId === "..") throw new Error("Composio path segment is a dot segment");
+    await this.call("DELETE", `/api/v3/connected_accounts/${pathEncode(connectedAccountId)}`);
   }
 }
 

@@ -5,6 +5,7 @@
   {
    "name": "list",
    "call": "list",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -43,7 +44,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -67,6 +67,7 @@
   {
    "name": "list pages",
    "call": "list",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -111,7 +112,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -129,7 +129,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -153,6 +152,7 @@
   {
    "name": "list malformed items",
    "call": "list",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -193,7 +193,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -211,6 +210,7 @@
   {
    "name": "list items string",
    "call": "list",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -233,7 +233,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -244,6 +243,7 @@
   {
    "name": "list items object",
    "call": "list",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -268,7 +268,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -279,6 +278,7 @@
   {
    "name": "list items number",
    "call": "list",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -301,7 +301,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -312,6 +311,7 @@
   {
    "name": "list items missing",
    "call": "list",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -334,7 +334,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -345,6 +344,7 @@
   {
    "name": "list unknown status",
    "call": "list",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -375,7 +375,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -386,6 +385,7 @@
   {
    "name": "list reason not str",
    "call": "list",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -416,7 +416,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -427,6 +426,7 @@
   {
    "name": "list bad json",
    "call": "list",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -447,7 +447,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -458,6 +457,7 @@
   {
    "name": "list text body",
    "call": "list",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -481,7 +481,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -492,6 +491,7 @@
   {
    "name": "list 503 then ok",
    "call": "list",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 503
@@ -518,7 +518,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -536,7 +535,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "1"
      },
      "body": null
@@ -547,6 +545,7 @@
   {
    "name": "list 503 x3",
    "call": "list",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 503
@@ -572,7 +571,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -590,7 +588,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "1"
      },
      "body": null
@@ -608,7 +605,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "2"
      },
      "body": null
@@ -619,6 +615,7 @@
   {
    "name": "list 400",
    "call": "list",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 400,
@@ -641,7 +638,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -652,6 +648,7 @@
   {
    "name": "list 400 should-retry",
    "call": "list",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 400,
@@ -681,7 +678,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -699,7 +695,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "1"
      },
      "body": null
@@ -710,6 +705,7 @@
   {
    "name": "list 500 should-not-retry",
    "call": "list",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 500,
@@ -732,7 +728,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -743,6 +738,7 @@
   {
    "name": "initiate",
    "call": "initiate",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -779,7 +775,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -798,7 +793,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": {
@@ -821,6 +815,7 @@
   {
    "name": "initiate snake redirect",
    "call": "initiate",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -857,7 +852,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -876,7 +870,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": {
@@ -899,6 +892,7 @@
   {
    "name": "initiate initializing",
    "call": "initiate",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -935,7 +929,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -954,7 +947,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": {
@@ -977,6 +969,7 @@
   {
    "name": "initiate active",
    "call": "initiate",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -1013,7 +1006,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -1032,7 +1024,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": {
@@ -1055,6 +1046,7 @@
   {
    "name": "initiate oauth1",
    "call": "initiate",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -1091,7 +1083,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -1110,7 +1101,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": {
@@ -1133,6 +1123,7 @@
   {
    "name": "initiate redirect not str",
    "call": "initiate",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -1169,7 +1160,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -1188,7 +1178,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": {
@@ -1211,6 +1200,7 @@
   {
    "name": "initiate no status",
    "call": "initiate",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -1246,7 +1236,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -1265,7 +1254,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": {
@@ -1284,6 +1272,7 @@
   {
    "name": "initiate no connectionData",
    "call": "initiate",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -1313,7 +1302,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -1332,7 +1320,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": {
@@ -1351,6 +1338,7 @@
   {
    "name": "initiate val null",
    "call": "initiate",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -1384,7 +1372,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -1403,7 +1390,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": {
@@ -1422,6 +1408,7 @@
   {
    "name": "initiate already active",
    "call": "initiate",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -1452,7 +1439,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -1463,6 +1449,7 @@
   {
    "name": "initiate pre-check items string",
    "call": "initiate",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -1485,7 +1472,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -1496,6 +1482,7 @@
   {
    "name": "initiate pre-check items empty object",
    "call": "initiate",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -1531,7 +1518,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -1550,7 +1536,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": {
@@ -1573,6 +1558,7 @@
   {
    "name": "initiate create 409",
    "call": "initiate",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -1605,7 +1591,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -1624,7 +1609,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": {
@@ -1651,7 +1635,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "1"
      },
      "body": {
@@ -1678,7 +1661,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "2"
      },
      "body": {
@@ -1697,6 +1679,7 @@
   {
    "name": "delete",
    "call": "delete",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 200,
@@ -1720,7 +1703,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -1731,6 +1713,7 @@
   {
    "name": "delete 204 empty",
    "call": "delete",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 204,
@@ -1752,7 +1735,6 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
@@ -1763,6 +1745,7 @@
   {
    "name": "delete 404",
    "call": "delete",
+   "account_id": "ca/n 1",
    "responses": [
     {
      "status": 404,
@@ -1786,13 +1769,417 @@
       "x-stainless-async": "false",
       "x-stainless-lang": "python",
       "x-stainless-package-version": "1.33.0",
-      "x-stainless-read-timeout": "60",
       "x-stainless-retry-count": "0"
      },
      "body": null
     }
    ],
    "error": "other"
+  },
+  {
+   "name": "delete path chars",
+   "call": "delete",
+   "account_id": "a$&+,;=:@!*'()~ /?#%\u00e9",
+   "responses": [
+    {
+     "status": 200,
+     "body": {}
+    }
+   ],
+   "requests": [
+    {
+     "method": "DELETE",
+     "path": "/api/v3/connected_accounts/a$&+,;=:@!*'()~%20%2F%3F%23%25%C3%A9",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "value": null
+  },
+  {
+   "name": "delete dot",
+   "call": "delete",
+   "account_id": ".",
+   "responses": [
+    {
+     "status": 200,
+     "body": {}
+    }
+   ],
+   "requests": [],
+   "error": "other"
+  },
+  {
+   "name": "delete dot dot",
+   "call": "delete",
+   "account_id": "..",
+   "responses": [
+    {
+     "status": 200,
+     "body": {}
+    }
+   ],
+   "requests": [],
+   "error": "other"
+  },
+  {
+   "name": "list no content type",
+   "call": "list",
+   "account_id": "ca/n 1",
+   "responses": [
+    {
+     "status": 200,
+     "raw": "{\"items\": [{\"id\": \"ca_1\", \"status\": \"ACTIVE\", \"toolkit\": \"notion\"}]}",
+     "headers": {
+      "content-type": null
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "value": [
+    {
+     "connected_account_id": "ca_1",
+     "toolkit_slug": "notion",
+     "status": "ACTIVE",
+     "status_reason": null
+    }
+   ]
+  },
+  {
+   "name": "list json text type",
+   "call": "list",
+   "account_id": "ca/n 1",
+   "responses": [
+    {
+     "status": 200,
+     "raw": "{\"items\": []}",
+     "headers": {
+      "content-type": "text/plain; charset=utf-8"
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "value": []
+  },
+  {
+   "name": "list upper JSON type",
+   "call": "list",
+   "account_id": "ca/n 1",
+   "responses": [
+    {
+     "status": 200,
+     "raw": "nope",
+     "headers": {
+      "content-type": "application/JSON"
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "client"
+  },
+  {
+   "name": "list vendor json type",
+   "call": "list",
+   "account_id": "ca/n 1",
+   "responses": [
+    {
+     "status": 200,
+     "raw": "nope",
+     "headers": {
+      "content-type": "application/vnd.api+json; v=1"
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "initiate pre-check text type",
+   "call": "initiate",
+   "account_id": "ca/n 1",
+   "responses": [
+    {
+     "status": 200,
+     "raw": "{\"items\": [{\"id\": \"ca_1\"}]}",
+     "headers": {
+      "content-type": "text/plain"
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "initiate pre-check list body",
+   "call": "initiate",
+   "account_id": "ca/n 1",
+   "responses": [
+    {
+     "status": 200,
+     "body": []
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "initiate pre-check null body",
+   "call": "initiate",
+   "account_id": "ca/n 1",
+   "responses": [
+    {
+     "status": 200,
+     "raw": "null"
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "initiate pre-check text body",
+   "call": "initiate",
+   "account_id": "ca/n 1",
+   "responses": [
+    {
+     "status": 200,
+     "raw": "hello",
+     "headers": {
+      "content-type": "text/plain"
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "initiate pre-check no items",
+   "call": "initiate",
+   "account_id": "ca/n 1",
+   "responses": [
+    {
+     "status": 200,
+     "body": {}
+    },
+    {
+     "status": 201,
+     "body": {
+      "id": "ca_new",
+      "connectionData": {
+       "authScheme": "OAUTH2",
+       "val": {
+        "status": "INITIATED",
+        "redirectUrl": "r"
+       }
+      }
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/connected_accounts",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-retry-count": "0"
+     },
+     "body": {
+      "auth_config": {
+       "id": "ac_aVNdb5ddTSeA"
+      },
+      "connection": {
+       "user_id": "5a5a5a5a-0000-4000-8000-000000000001",
+       "callback_url": "https://api.example.test/api/v1/connectors/callback?user_id=5a5a5a5a-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   ],
+   "value": {
+    "connected_account_id": "ca_new",
+    "status": "INITIATED",
+    "redirect_url": "r"
+   }
   }
  ]
 }

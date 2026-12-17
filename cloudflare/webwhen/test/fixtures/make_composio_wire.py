@@ -17,8 +17,6 @@ from pathlib import Path
 import httpx
 import webwhen.connectors.client as cl
 from composio import Composio
-from composio.client import HttpClient
-from composio.core.models.connected_accounts import ConnectedAccounts
 
 BASE = "http://stub.test"
 J = {"content-type": "application/json"}
@@ -239,17 +237,114 @@ CASES = [
     ("delete", ["delete", [{"status": 200, "body": {"success": True}}]]),
     ("delete 204 empty", ["delete", [{"status": 204, "raw": ""}]]),
     ("delete 404", ["delete", [{"status": 404, "body": {"error": "nope"}}]]),
+    (
+        "delete path chars",
+        ["delete", [{"status": 200, "body": {}}], "a$&+,;=:@!*'()~ /?#%é"],
+    ),
+    ("delete dot", ["delete", [{"status": 200, "body": {}}], "."]),
+    ("delete dot dot", ["delete", [{"status": 200, "body": {}}], ".."]),
+    (
+        "list no content type",
+        [
+            "list",
+            [
+                {
+                    "status": 200,
+                    "raw": '{"items": [{"id": "ca_1", "status": "ACTIVE", "toolkit": "notion"}]}',
+                    "headers": {"content-type": None},
+                }
+            ],
+        ],
+    ),
+    (
+        "list json text type",
+        [
+            "list",
+            [
+                {
+                    "status": 200,
+                    "raw": '{"items": []}',
+                    "headers": {"content-type": "text/plain; charset=utf-8"},
+                }
+            ],
+        ],
+    ),
+    (
+        "list upper JSON type",
+        [
+            "list",
+            [
+                {
+                    "status": 200,
+                    "raw": "nope",
+                    "headers": {"content-type": "application/JSON"},
+                }
+            ],
+        ],
+    ),
+    (
+        "list vendor json type",
+        [
+            "list",
+            [
+                {
+                    "status": 200,
+                    "raw": "nope",
+                    "headers": {"content-type": "application/vnd.api+json; v=1"},
+                }
+            ],
+        ],
+    ),
+    (
+        "initiate pre-check text type",
+        [
+            "initiate",
+            [
+                {
+                    "status": 200,
+                    "raw": '{"items": [{"id": "ca_1"}]}',
+                    "headers": {"content-type": "text/plain"},
+                }
+            ],
+        ],
+    ),
+    ("initiate pre-check list body", ["initiate", [{"status": 200, "body": []}]]),
+    ("initiate pre-check null body", ["initiate", [{"status": 200, "raw": "null"}]]),
+    (
+        "initiate pre-check text body",
+        [
+            "initiate",
+            [
+                {
+                    "status": 200,
+                    "raw": "hello",
+                    "headers": {"content-type": "text/plain"},
+                }
+            ],
+        ],
+    ),
+    (
+        "initiate pre-check no items",
+        [
+            "initiate",
+            [
+                {"status": 200, "body": {}},
+                created({"status": "INITIATED", "redirectUrl": "r"}),
+            ],
+        ],
+    ),
 ]
 
 
 def respond(r):
-    headers = {**J, **r.get("headers", {})}
+    # A header given as None is left out.
+    headers = {k: v for k, v in {**J, **r.get("headers", {})}.items() if v is not None}
     if "raw" in r:
         return httpx.Response(r["status"], headers=headers, content=r["raw"].encode())
     return httpx.Response(r["status"], headers=headers, json=r.get("body", {}))
 
 
-def run(call, responses):
+def run(call, responses, account_id):
     queue = list(responses)
     seen = []
 
@@ -269,19 +364,14 @@ def run(call, responses):
         # The last response repeats.
         return respond(queue.pop(0) if len(queue) > 1 else queue[0])
 
-    # The client Composio(api_key=...) builds, over the mock transport.
-    http = HttpClient(
-        provider=Composio(api_key="synthetic-key").provider.name,
-        api_key="synthetic-key",
-        base_url=BASE,
-        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
-    )
+    # The client prod builds (connectors/client.py _sdk), with only the httpx
+    # transport swapped and the retry delay zeroed.
+    sdk = Composio(api_key="synthetic-key")
+    http = sdk.connected_accounts._client
+    http._client._transport = httpx.MockTransport(handler)
+    http._client._mounts = {}  # proxy mounts from the environment would bypass it
     http._calculate_retry_timeout = lambda *a, **k: 0
-
-    class Sdk:
-        connected_accounts = ConnectedAccounts(http)
-
-    cl._sdk = lambda: Sdk()
+    cl._sdk = lambda: sdk
     try:
         if call == "list":
             out = [
@@ -293,7 +383,7 @@ def run(call, responses):
                 mode="json"
             )
         else:
-            out = asyncio.run(cl.delete_connection("ca/n 1"))
+            out = asyncio.run(cl.delete_connection(account_id))
         result = {"value": out}
     except cl.ComposioClientError:
         result = {"error": "client"}
@@ -304,12 +394,14 @@ def run(call, responses):
 
 def main():
     cases = []
-    for name, (call, responses) in CASES:
-        seen, result = run(call, responses)
+    for name, (call, responses, *rest) in CASES:
+        account_id = rest[0] if rest else "ca/n 1"
+        seen, result = run(call, responses, account_id)
         cases.append(
             {
                 "name": name,
                 "call": call,
+                "account_id": account_id,
                 "responses": responses,
                 "requests": seen,
                 **result,

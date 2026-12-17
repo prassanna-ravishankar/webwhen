@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { Composio, ComposioClientError } from "../src/connectors/composio";
 import wire from "./fixtures/composio-wire.json";
 
-type Canned = { status: number; body?: unknown; raw?: string; headers?: Record<string, string> };
+type Canned = { status: number; body?: unknown; raw?: string; headers?: Record<string, string | null> };
 const BASE = "http://stub.test";
 // Sent per request, so not in the recording; checked separately.
 const VARYING = new Set(["x-api-key", "x-request-id"]);
@@ -30,7 +30,8 @@ describe("Composio wire, recorded from composio 0.11.5", () => {
         const headers = Object.fromEntries([...h.entries()].filter(([k]) => !VARYING.has(k)).sort(([a], [b]) => (a < b ? -1 : 1)));
         seen.push({ method: init?.method ?? "GET", path: url.pathname + url.search, headers, body: init?.body ? JSON.parse(String(init.body)) : null });
         const r = queue.length > 1 ? queue.shift()! : queue[0];
-        const hs = { "content-type": "application/json", ...r.headers };
+        // A header given as null is left out.
+        const hs = Object.fromEntries(Object.entries({ "content-type": "application/json", ...r.headers }).filter(([, v]) => v !== null)) as Record<string, string>;
         const body = r.raw !== undefined ? r.raw : JSON.stringify(r.body ?? {});
         return new Response(r.status === 204 ? null : body, { status: r.status, headers: hs });
       };
@@ -40,7 +41,7 @@ describe("Composio wire, recorded from composio 0.11.5", () => {
         const v =
           c.call === "list" ? await cz.listConnections(wire.user_id)
           : c.call === "initiate" ? await cz.initiate(wire.user_id, "notion", wire.callback_url)
-          : await cz.deleteConnection("ca/n 1");
+          : await cz.deleteConnection(c.account_id);
         outcome = { value: snake(v) };
       } catch (e) {
         outcome = { error: e instanceof ComposioClientError ? "client" : "other" };
