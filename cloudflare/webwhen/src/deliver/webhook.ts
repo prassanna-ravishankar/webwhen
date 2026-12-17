@@ -26,7 +26,7 @@ export interface AttemptResult {
 const TIMEOUT_MS = 10_000;
 
 export async function postWebhook(
-  ports: Ports,
+  ports: Pick<Ports, "fetch" | "now">,
   config: WebhookConfig,
   body: string,
   event: Pick<WebhookEvent, "id" | "event_type">,

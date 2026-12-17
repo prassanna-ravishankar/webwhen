@@ -48,6 +48,8 @@ export interface ApiCtx {
   // endpoint, so after auth and validation: validated() calls it.
   rateLimit(): Promise<void>;
   sendVerificationEmail(m: VerificationEmail): Promise<void>;
+  // Outbound HTTP, for the webhook test delivery.
+  fetch(input: Request | string, init?: RequestInit): Promise<Response>;
 }
 
 // Validate the request, then apply the route's rate limit.

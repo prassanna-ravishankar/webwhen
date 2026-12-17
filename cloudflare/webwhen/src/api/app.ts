@@ -32,6 +32,7 @@ export interface ApiDeps {
   clerkProfile?: ApiCtx["clerkProfile"];
   now?: () => number;
   sendVerificationEmail?: ApiCtx["sendVerificationEmail"];
+  fetch?: ApiCtx["fetch"];
 }
 
 // novu_service.send_verification_email through the Deliver Workflow's Novu
@@ -120,6 +121,7 @@ export async function handleApi(req: Request, env: ApiEnv, ctx: ExecutionContext
           now,
           waitUntil: (p) => ctx.waitUntil(p),
           sendVerificationEmail,
+          fetch: deps.fetch ?? ((i, init) => fetch(i, init)),
           rateLimit: async () => {
             limited = true;
             const rl = route.rateLimit;
