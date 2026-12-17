@@ -28,6 +28,8 @@ export interface ApiEnv extends AuthEnv {
   COMPOSIO_API_KEY?: string;
   EMAIL?: Mailer;
   EMAIL_TO_RECIPIENTS?: string;
+  // "1" on staging: every response carries X-Robots-Tag: noindex.
+  NOINDEX?: string;
   ALERT_TO?: string;
 }
 
@@ -99,6 +101,15 @@ async function rateKey(req: Request, kind: "user_or_ip" | "ip"): Promise<string>
 }
 
 export async function handleApi(req: Request, env: ApiEnv, ctx: ExecutionContext, deps: ApiDeps = {}): Promise<Response> {
+  const res = await serve(req, env, ctx, deps);
+  if (env.NOINDEX !== "1") return res;
+  // Staging: nothing it serves is to be indexed.
+  const out = new Response(res.body, res);
+  out.headers.set("X-Robots-Tag", "noindex");
+  return out;
+}
+
+async function serve(req: Request, env: ApiEnv, ctx: ExecutionContext, deps: ApiDeps): Promise<Response> {
   const now = deps.now ?? Date.now;
   const schedule = deps.schedule ?? watchSchedule(env);
   const clerkProfile = deps.clerkProfile ?? clerkProfiles(env);

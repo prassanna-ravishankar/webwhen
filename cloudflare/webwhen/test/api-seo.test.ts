@@ -77,3 +77,13 @@ describe("the bundled changelog", () => {
     }
   });
 });
+
+describe("staging noindex", () => {
+  it("every response carries X-Robots-Tag: noindex with NOINDEX=1, and none without", async () => {
+    for (const path of ["/health", "/robots.txt", "/api/v1/nope"]) {
+      const staged = await call("GET", path, { env: apiEnv({ NOINDEX: "1" }) });
+      expect(staged.headers.get("x-robots-tag")).toBe("noindex");
+      expect((await call("GET", path)).headers.get("x-robots-tag")).toBeNull();
+    }
+  });
+});

@@ -88,6 +88,7 @@
         "ACCOUNT_ID": "44de3741e899093fa63d8486dd17bf6d",
         "GATEWAY_ID": "webwhen-dev",
         "FRONTEND_URL": "https://staging.webwhen.ai",
+        "NOINDEX": "1",
         "API_URL": "https://api-staging.webwhen.ai"
       },
       "durable_objects": {
