@@ -27,7 +27,7 @@ export interface ApiEnv extends AuthEnv {
   API_URL?: string;
   COMPOSIO_API_KEY?: string;
   EMAIL?: Mailer;
-  EMAIL_REDIRECT_TO_ALERT?: string;
+  EMAIL_TO_RECIPIENTS?: string;
   ALERT_TO?: string;
 }
 

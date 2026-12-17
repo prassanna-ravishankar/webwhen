@@ -98,6 +98,18 @@ describe("formats (Python parity)", () => {
     );
   });
 
+  it("agent text cannot put raw HTML, images or non-http links into an email, in either kind", () => {
+    const hostile = '[x](javascript:alert(1)) <img src="https://evil.test/t.gif"> <a href="https://phish.test">login</a> [d](data:text/html,x) ![i](https://evil.test/p.png) <script>x</script>\n\n<div onclick="y">block</div>';
+    for (const kind of ["welcome", "condition_met"] as const) {
+      const html = mdToHtml(hostile, kind);
+      expect(html).not.toMatch(/<(img|script|div|a)\b/i);
+      expect(html).not.toMatch(/href="(javascript|data):/i);
+      expect(html).toContain("&lt;script&gt;");
+      expect(html).toContain("x"); // a refused link keeps its text
+    }
+    expect(mdToHtml("[ok](https://example.test/a)")).toContain('<a href="https://example.test/a">ok</a>');
+  });
+
   it("the welcome email renders no tables (nl2br only); the condition email does", () => {
     const table = "| a | b |\n|---|---|\n| 1 | 2 |";
     expect(mdToHtml(table, "welcome")).not.toContain("<table>");

@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import type { VerificationEmail } from "../src/api/ctx";
 import { pyIso, pyUuid } from "../src/api/verification";
-import { call, E, id, newUser, setupApi } from "./api-helpers";
+import { apiEnv, call, E, id, newUser, setupApi } from "./api-helpers";
 
 beforeAll(setupApi);
 
@@ -35,6 +35,18 @@ describe("email verification", () => {
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({ verification_code: m.sent[0].code, expires_at: "2031-03-04T05:21:07.890000Z", attempts: 0 });
     expect(await E.DB.prepare("SELECT count(*) AS n FROM notification_sends WHERE user_id = ? AND notification_type = 'email_verification'").bind(u.userId).first("n")).toBe(1);
+  });
+
+  it("without an injected sender, the code goes through EMAIL, and outside production to ALERT_TO only", async () => {
+    const u = await newUser();
+    const sent: { to: string; subject: string; text: string }[] = [];
+    const env = apiEnv({ EMAIL: { send: async (m) => void sent.push(m) }, ALERT_TO: "ops@example.test" });
+    const res = await call("POST", `${V}/send`, { token: u.token, body: { email: "user@example.com" }, env, deps: { now: () => NOW } });
+    expect(res.status).toBe(200);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe("ops@example.test");
+    const { results } = await pending(u.userId, "user@example.com");
+    expect(sent[0].text).toContain(String(results[0].verification_code));
   });
 
   it("names the user by their email's local part without a first name; a resend replaces the pending code", async () => {

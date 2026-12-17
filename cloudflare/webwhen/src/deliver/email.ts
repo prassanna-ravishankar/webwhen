@@ -23,8 +23,8 @@ export interface Mailer {
 export interface MailConfig {
   mailer: Mailer | null;
   from: Sender;
-  // Staging: every email goes here instead of to its recipient, so nothing
-  // reaches a user. null in production.
+  // Outside production every email goes here instead of to its recipient, so
+  // nothing reaches a user. null in production.
   redirectTo: string | null;
 }
 
@@ -71,6 +71,8 @@ export async function sendEmail(mail: MailConfig, to: string, content: Rendered)
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const str = (v: unknown) => (typeof v === "string" ? v : "");
+// A subject is one header line: any run of whitespace, newlines included, is one space.
+const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
 // Plain text from the answer's HTML (rendered from markdown upstream).
 export function htmlToText(html: string): string {
@@ -137,7 +139,7 @@ export function renderConditionMet(p: Record<string, unknown>): Rendered {
     `<div style="border-left:2px solid #C9582A;padding-left:16px">${answer}</div>${sourcesHtml(sources)}${meta ? `<p style="margin:24px 0 0;font-size:13px;color:#6B6B70">${esc(meta)}</p>` : ""}${button(str(p.task_url), "Open the watch")}`,
   );
   const text = `${name}\n\n${htmlToText(answer)}${sourcesText(sources)}${meta ? `\n\n${meta}` : ""}${p.task_url ? `\n\nOpen the watch: ${str(p.task_url)}` : ""}\n`;
-  return { subject: name, html, text };
+  return { subject: oneLine(name), html, text };
 }
 
 // The first result of a new watch (Novu's welcome workflow).
@@ -152,7 +154,7 @@ export function renderWelcome(p: Record<string, unknown>): Rendered {
     `<p style="margin:0 0 16px;color:#3A3A3D">Here is what webwhen found on its first look.</p><div>${answer}</div>${sourcesHtml(sources)}<p style="margin:24px 0 0;font-size:14px;color:#6B6B70">${esc(next)}</p>${button(str(p.task_url), "Open the watch")}`,
   );
   const text = `Now watching: ${name}\n\nHere is what webwhen found on its first look.\n\n${htmlToText(answer)}${sourcesText(sources)}\n\n${next}${p.task_url ? `\n\nOpen the watch: ${str(p.task_url)}` : ""}\n`;
-  return { subject: `Now watching: ${name}`, html, text };
+  return { subject: oneLine(`Now watching: ${name}`), html, text };
 }
 
 // A notification address's verification code (Novu's verification workflow).

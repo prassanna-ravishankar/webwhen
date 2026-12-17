@@ -7,7 +7,7 @@
 // - the webhook rows: repositories/webhook.py, one row per execution whose
 //   attempt_number, next_retry_at, delivered_at and failed_at carry the outcome.
 
-import { Marked } from "marked";
+import { Marked, type RendererObject } from "marked";
 
 import { d1Time } from "../watch/time";
 import type { DeliveryRecords, EmailIntent, EmailSendStatus, WebhookConfig } from "./ports";
@@ -60,9 +60,23 @@ const isObject = (v: unknown) => typeof v === "object" && v !== null && !Array.i
 // without a blank one, and the condition email's GFM also links bare URLs and
 // renders ~~strikethrough~~. Plain paragraphs, line breaks, emphasis, links
 // and lists separated by blank lines come out the same.
-const BR = { br: () => "<br />\n" };
-const welcomeMarkdown = new Marked({ gfm: false, breaks: true, async: false, renderer: BR });
-const conditionMarkdown = new Marked({ gfm: true, breaks: true, async: false, renderer: BR });
+//
+// The text comes from the agent, which repeats web content, so the HTML is
+// constrained here: raw HTML is shown as text, images as their alt text, and
+// a link is a link only when it is http(s), else its text.
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const SAFE: RendererObject = {
+  br: () => "<br />\n",
+  html: ({ text }) => escapeHtml(text),
+  image: ({ text }) => escapeHtml(text),
+  link({ href, title, tokens }) {
+    const inner = this.parser.parseInline(tokens);
+    if (!/^https?:\/\//i.test(href)) return inner;
+    return `<a href="${escapeHtml(href)}"${title ? ` title="${escapeHtml(title)}"` : ""}>${inner}</a>`;
+  },
+};
+const welcomeMarkdown = new Marked({ gfm: false, breaks: true, async: false, renderer: SAFE });
+const conditionMarkdown = new Marked({ gfm: true, breaks: true, async: false, renderer: SAFE });
 
 export function mdToHtml(text: string, kind: EmailIntent["kind"] = "condition_met"): string {
   return ((kind === "welcome" ? welcomeMarkdown : conditionMarkdown).parse(text) as string).trimEnd();

@@ -3,7 +3,7 @@ import { introspectWorkflowInstance } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
 import { RetryableEmailError, renderConditionMet, renderVerification, renderWelcome, sendEmail, type Mailer } from "../src/deliver/email";
-import { mailConfig } from "../src/deliver/workflow";
+import { DeliverWorkflow, mailConfig } from "../src/deliver/workflow";
 import type { EmailIntent, Ports, WebhookConfig } from "../src/deliver/ports";
 import { sign } from "../src/deliver/signature";
 import { postWebhook, type WebhookEvent, webhookBody } from "../src/deliver/webhook";
@@ -125,13 +125,14 @@ describe("email client", () => {
     expect((e as Error).message).not.toContain("secret@");
   });
 
-  it("staging redirects every email to ALERT_TO, and sends nothing without it", async () => {
+  it("fails closed: only EMAIL_TO_RECIPIENTS=1 reaches recipients; otherwise ALERT_TO, or nothing", async () => {
     const m = mailer();
-    const cfg = mailConfig({ EMAIL: m, EMAIL_REDIRECT_TO_ALERT: "1", ALERT_TO: "ops@example.test" }, F);
+    const cfg = mailConfig({ EMAIL: m, ALERT_TO: "ops@example.test" }, F);
     await sendEmail(cfg, "user@example.test", CONTENT);
     expect(m.sent).toEqual([{ from: F, to: "ops@example.test", subject: "[staging] s", html: CONTENT.html, text: CONTENT.text }]);
-    expect(mailConfig({ EMAIL: m, EMAIL_REDIRECT_TO_ALERT: "1" }, F).mailer).toBeNull();
-    expect(mailConfig({ EMAIL: m }, F)).toEqual({ mailer: m, from: F, redirectTo: null });
+    expect(mailConfig({ EMAIL: m }, F).mailer).toBeNull();
+    expect(mailConfig({ EMAIL: m, EMAIL_TO_RECIPIENTS: "true", ALERT_TO: "ops@example.test" }, F).redirectTo).toBe("ops@example.test");
+    expect(mailConfig({ EMAIL: m, EMAIL_TO_RECIPIENTS: "1", ALERT_TO: "ops@example.test" }, F)).toEqual({ mailer: m, from: F, redirectTo: null });
   });
 });
 
@@ -157,6 +158,11 @@ describe("email templates", () => {
     expect(r.text).toContain("- A <b>: https://example.test/a?b=1&c=2");
     expect(r.text).toContain("Confidence 90% · Next check Dec 18, 2026 at 09:00 UTC");
     expect(r.html.match(/#C9582A/g)).toHaveLength(1);
+  });
+
+  it("a task name with newlines makes a one-line subject", () => {
+    expect(renderConditionMet({ task_name: "a\r\nBcc: x@example.test\n b" }).subject).toBe("a Bcc: x@example.test b");
+    expect(renderWelcome({ task_name: "a\nb" }).subject).toBe("Now watching: a b");
   });
 
   it("welcome and verification render with missing fields", () => {
@@ -381,6 +387,24 @@ describe("deliver workflow", () => {
     expect(outcome.email).toBe("limited");
     expect(w.mailRequests).toHaveLength(0);
     expect(w.emailRows).toEqual({});
+  });
+
+  it("a welcome email that runs out of retries is not recorded either", async () => {
+    const r = run({ webhook: null, email: { kind: "welcome", recipient: "one@example.test", payload: {} } });
+    const { outcome, world: w } = await deliver({ mailErrors: Array(5).fill("E_DAILY_LIMIT_EXCEEDED") }, r);
+    expect(outcome.email).toBe("failed");
+    expect(w.mailRequests).toHaveLength(5);
+    expect(w.emailRows).toEqual({});
+  });
+
+  it("the Workflow's own mail settings come from mailConfig: without EMAIL_TO_RECIPIENTS, email goes to ALERT_TO", () => {
+    const sent: unknown[] = [];
+    const env = { DB: E.DB, EMAIL: { send: async (m: unknown) => void sent.push(m) }, ALERT_TO: "ops@example.test" };
+    const ports = (DeliverWorkflow.prototype as unknown as { ports(this: { env: unknown }): Ports }).ports.call({ env });
+    expect(ports.mail.redirectTo).toBe("ops@example.test");
+    expect(ports.mail.from).toEqual({ email: "notify@mail.webwhen.ai", name: "webwhen" });
+    const prod = (DeliverWorkflow.prototype as unknown as { ports(this: { env: unknown }): Ports }).ports.call({ env: { ...env, EMAIL_TO_RECIPIENTS: "1" } });
+    expect(prod.mail.redirectTo).toBeNull();
   });
 
   it("a welcome email skips the limits and is not recorded, as today", async () => {

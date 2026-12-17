@@ -57,6 +57,9 @@
     "ACCOUNT_ID": "44de3741e899093fa63d8486dd17bf6d",
     "GATEWAY_ID": "webwhen",
     "FRONTEND_URL": "https://webwhen.ai",
+    // Production only (vars are not inherited by env.staging): email goes to
+    // its recipients. Without it every email goes to ALERT_TO.
+    "EMAIL_TO_RECIPIENTS": "1",
     "API_URL": "https://api.webwhen.ai"
   },
   "workflows": [{ "name": "webwhen-deliver", "binding": "DELIVER", "class_name": "DeliverWorkflow" }],
@@ -77,15 +80,14 @@
       "preview_urls": false,
       // Staging uses webwhen-dev and its own token (spend limit $10/week).
       // Its secrets are only these: no search or Composio keys, so it spends
-      // only on Gemini. EMAIL_REDIRECT_TO_ALERT sends every user email to
-      // ALERT_TO instead, so staging never reaches a user.
+      // only on Gemini. With no EMAIL_TO_RECIPIENTS in its vars, every user
+      // email goes to ALERT_TO instead, so staging never reaches a user.
       "secrets": { "required": ["GEMINI_API_KEY", "GATEWAY_TOKEN", "ALERT_TO"] },
       "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["alerts@mail.webwhen.ai", "notify@mail.webwhen.ai"] }],
       "vars": {
         "ACCOUNT_ID": "44de3741e899093fa63d8486dd17bf6d",
         "GATEWAY_ID": "webwhen-dev",
         "FRONTEND_URL": "https://staging.webwhen.ai",
-        "EMAIL_REDIRECT_TO_ALERT": "1",
         "API_URL": "https://api-staging.webwhen.ai"
       },
       "durable_objects": {
