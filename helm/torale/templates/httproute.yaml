@@ -201,8 +201,8 @@ spec:
 # routes only.
 #
 # .Values.httproute.noindex=true injects `X-Robots-Tag: noindex, nofollow` on
-# every rule via ResponseHeaderModifier. It was on during the rebrand soak and
-# is off since the 2026-05-03 cutover.
+# every rule via ResponseHeaderModifier. Production has had it off since the
+# 2026-05-03 cutover; values-staging.yaml keeps it on (#280).
 #
 # Cert: all webwhen hostnames share `webwhen-ai-origin-cert` (Cloudflare
 # Origin CA wildcard, 15-yr) attached to clusterkit-gateway via pre-shared
