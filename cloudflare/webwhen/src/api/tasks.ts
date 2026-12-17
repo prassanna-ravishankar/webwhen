@@ -5,7 +5,7 @@ import { d1Time } from "../watch/time";
 import type { User } from "./auth";
 import { executionOut, feedOut, taskOut } from "./format";
 import { HttpError, type Route } from "./http";
-import { bool, dict, dictOf, enumOf, type Field, int, listOf, model, nullable, parse, str, uuid } from "./validate";
+import { bool, dict, dictOf, enumOf, type Field, int, listOf, model, nullable, parse, type Parsed, type Spec, str, uuid } from "./validate";
 
 export interface Schedule {
   // Arm the watch's next run (WatchAgent.seed).
@@ -22,6 +22,16 @@ export interface TaskCtx {
   maxActiveTasks: number;
   now(): number;
   waitUntil(p: Promise<unknown>): void;
+  // The route's rate limit. slowapi's decorator checks it inside the
+  // endpoint, so after auth and validation: validated() calls it.
+  rateLimit(): Promise<void>;
+}
+
+// Validate the request, then apply the route's rate limit.
+async function validated(c: TaskCtx, params: Record<string, string>, spec: Spec): Promise<Parsed> {
+  const parsed = await parse(c.req, params, spec);
+  await c.rateLimit();
+  return parsed;
 }
 
 const STATES = ["active", "paused", "completed"] as const;
@@ -31,14 +41,21 @@ const VALID_TRANSITIONS = new Set(["paused>active", "active>paused", "active>com
 export const RUN_NOW_UNAVAILABLE = "Run now is not available on this runtime yet";
 const notFound = () => new HttpError(404, "Task not found");
 
-const NotificationConfig = model({
+// NotificationConfig. A create stores it with its defaults (model_dump());
+// an update stores only the fields sent (model_dump(exclude_unset=True)
+// reaches nested models).
+const notificationFields = {
   type: { check: enumOf(["email", "webhook"], "literal_error") },
   address: { check: nullable(str), default: () => null },
   template: { check: nullable(str), default: () => null },
   url: { check: nullable(str), default: () => null },
   method: { check: str, default: () => "POST" },
   headers: { check: nullable(dictOf(str)), default: () => null },
-});
+} satisfies Record<string, Field>;
+const NotificationConfig = model(notificationFields);
+const NotificationConfigSent = model(
+  Object.fromEntries(Object.entries(notificationFields).map(([k, f]) => [k, k === "type" ? f : { check: f.check, optional: true as const }])),
+);
 
 const TaskCreate = model({
   name: { check: str, default: () => "New Monitor" },
@@ -58,7 +75,7 @@ const TaskUpdate = model({
   state: opt(nullable(enumOf(STATES))),
   search_query: opt(nullable(str)),
   condition_description: opt(nullable(str)),
-  notifications: opt(nullable(listOf(NotificationConfig))),
+  notifications: opt(nullable(listOf(NotificationConfigSent))),
   context: opt(nullable(dict)),
   attached_connector_slugs: opt(nullable(listOf(str))),
 });
@@ -120,7 +137,7 @@ async function accessible(c: TaskCtx, taskId: string): Promise<boolean> {
 }
 
 async function createTask(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
-  const { body } = await parse(c.req, params, { body: TaskCreate });
+  const { body } = await validated(c, params, { body: TaskCreate });
   const u = user(c);
   if (body.state === "active") {
     const n = await c.db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE user_id = ? AND state = 'active'").bind(u.id).first<number>("n");
@@ -167,7 +184,7 @@ async function createTask(c: TaskCtx, params: Record<string, string>): Promise<u
 }
 
 async function listTasks(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
-  const { query } = await parse(c.req, params, { query: { state: { check: enumOf(STATES), default: () => null } } });
+  const { query } = await validated(c, params, { query: { state: { check: enumOf(STATES), default: () => null } } });
   const where = query.state ? "WHERE t.user_id = ? AND t.state = ?" : "WHERE t.user_id = ?";
   const binds = query.state ? [user(c).id, query.state] : [user(c).id];
   const { results } = await c.db.prepare(`${WITH_EXECUTION} ${where} ORDER BY t.created_at DESC`).bind(...binds).all<Row>();
@@ -175,7 +192,7 @@ async function listTasks(c: TaskCtx, params: Record<string, string>): Promise<un
 }
 
 async function feed(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
-  const { query } = await parse(c.req, params, { query: { limit: { check: int({ ge: 1, le: 100 }), default: () => 50 } } });
+  const { query } = await validated(c, params, { query: { limit: { check: int({ ge: 1, le: 100 }), default: () => 50 } } });
   const { results } = await c.db
     .prepare(
       `SELECT e.id, e.task_id, e.status, e.result, e.notification, e.grounding_sources, e.error_message,
@@ -191,7 +208,7 @@ async function feed(c: TaskCtx, params: Record<string, string>): Promise<unknown
 }
 
 async function getTask(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
-  const { path } = await parse(c.req, params, { path: TASK_ID });
+  const { path } = await validated(c, params, { path: TASK_ID });
   const taskId = path.task_id as string;
   const row = await withExecution(c, taskId);
   if (!row) throw notFound();
@@ -205,7 +222,7 @@ async function getTask(c: TaskCtx, params: Record<string, string>): Promise<unkn
 }
 
 async function setVisibility(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
-  const { path, body } = await parse(c.req, params, { path: TASK_ID, body: model({ is_public: { check: bool } }) });
+  const { path, body } = await validated(c, params, { path: TASK_ID, body: model({ is_public: { check: bool } }) });
   const row = await c.db
     .prepare("UPDATE tasks SET is_public = ? WHERE id = ? AND user_id = ? RETURNING id")
     .bind(body.is_public ? 1 : 0, path.task_id, user(c).id)
@@ -215,7 +232,7 @@ async function setVisibility(c: TaskCtx, params: Record<string, string>): Promis
 }
 
 async function forkTask(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
-  const { path, body } = await parse(c.req, params, { path: TASK_ID, body: model({ name: { check: nullable(str), default: () => null } }) });
+  const { path, body } = await validated(c, params, { path: TASK_ID, body: model({ name: { check: nullable(str), default: () => null } }) });
   const taskId = path.task_id as string;
   const source = await c.db.prepare("SELECT * FROM tasks WHERE id = ?").bind(taskId).first<Row>();
   if (!source) throw notFound();
@@ -252,7 +269,7 @@ async function forkTask(c: TaskCtx, params: Record<string, string>): Promise<unk
 }
 
 async function updateTask(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
-  const { path, body } = await parse(c.req, params, { path: TASK_ID, body: TaskUpdate });
+  const { path, body } = await validated(c, params, { path: TASK_ID, body: TaskUpdate });
   const taskId = path.task_id as string;
   const existing = await owned(c, taskId);
   if (!existing) throw notFound();
@@ -329,7 +346,7 @@ async function transition(c: TaskCtx, taskId: string, from: State, to: State): P
 }
 
 async function deleteTask(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
-  const { path } = await parse(c.req, params, { path: TASK_ID });
+  const { path } = await validated(c, params, { path: TASK_ID });
   const taskId = path.task_id as string;
   const row = await c.db.prepare("DELETE FROM tasks WHERE id = ? AND user_id = ? RETURNING id").bind(taskId, user(c).id).first();
   if (!row) throw notFound();
@@ -343,8 +360,10 @@ async function deleteTask(c: TaskCtx, params: Record<string, string>): Promise<u
 }
 
 async function executions(c: TaskCtx, params: Record<string, string>, notificationsOnly: boolean): Promise<unknown> {
-  const { path, query } = await parse(c.req, params, { path: TASK_ID, query: { limit: { check: int(), default: () => 100 } } });
+  const { path, query } = await validated(c, params, { path: TASK_ID, query: { limit: { check: int(), default: () => 100 } } });
   const isOwner = await accessible(c, path.task_id as string);
+  // Postgres refuses a negative LIMIT (a 500); SQLite would return every row.
+  if ((query.limit as number) < 0) throw new Error("LIMIT must not be negative");
   const { results } = await c.db
     .prepare(
       `SELECT id, task_id, status, started_at, completed_at, result, error_message, notification, grounding_sources, created_at

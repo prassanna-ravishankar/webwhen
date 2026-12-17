@@ -35,8 +35,8 @@ const FALSE = new Set(["0", "off", "f", "false", "n", "no"]);
 export const bool: Check<boolean> = (v, loc, errs) => {
   if (typeof v === "boolean") return v;
   if (v === 0 || v === 1) return v === 1;
-  if (typeof v === "string") {
-    const s = v.trim().toLowerCase();
+  if (typeof v === "string" || typeof v === "number") {
+    const s = typeof v === "string" ? v.toLowerCase() : "";
     if (TRUE.has(s)) return true;
     if (FALSE.has(s)) return false;
     errs.push({ type: "bool_parsing", loc, msg: "Input should be a valid boolean, unable to interpret input", input: v });
@@ -129,12 +129,13 @@ export const uuid: Check<string> = (v, loc, errs) => {
 // A query integer (always a string on the wire), with Query(ge, le) bounds.
 export function int(bounds: { ge?: number; le?: number } = {}): Check<number> {
   return (v, loc, errs) => {
+    // Pydantic also takes digit groups (1_000) and a zero fraction (5.0).
     const s = typeof v === "string" ? v.trim() : "";
-    if (!/^[+-]?\d+$/.test(s)) {
+    if (!/^[+-]?\d+(_\d+)*(\.0*)?$/.test(s)) {
       errs.push({ type: "int_parsing", loc, msg: "Input should be a valid integer, unable to parse string as an integer", input: v });
       return;
     }
-    const n = Number(s);
+    const n = Number(s.replace(/_/g, ""));
     if (bounds.ge !== undefined && n < bounds.ge) {
       errs.push({ type: "greater_than_equal", loc, msg: `Input should be greater than or equal to ${bounds.ge}`, input: v, ctx: { ge: bounds.ge } });
       return;
@@ -147,14 +148,15 @@ export function int(bounds: { ge?: number; le?: number } = {}): Check<number> {
   };
 }
 
-// The request body as FastAPI reads it: absent is missing; a JSON (or
-// untyped) body is parsed; any other content type is passed on as text.
+// The request body as FastAPI reads it (strict_content_type): absent is
+// missing; a body declared as JSON is parsed; anything else, including a body
+// with no content type, is passed on as text and fails the model.
 type Body = { kind: "missing" } | { kind: "invalid"; pos: number; error: string } | { kind: "value"; value: unknown };
 export async function readBody(req: Request): Promise<Body> {
   const text = await req.text();
   if (text === "") return { kind: "missing" };
   const type = req.headers.get("content-type");
-  const isJson = type === null || /^application\/([\w.+-]*\+)?json\b/i.test(type.split(";")[0].trim());
+  const isJson = type !== null && /^application\/([\w.+-]*\+)?json\b/i.test(type.split(";")[0].trim());
   if (!isJson) return { kind: "value", value: text };
   try {
     return { kind: "value", value: JSON.parse(text) };
@@ -184,7 +186,8 @@ export async function parse(req: Request, params: Record<string, string>, spec: 
   const query: Record<string, unknown> = {};
   const search = new URL(req.url).searchParams;
   for (const [name, f] of Object.entries(spec.query ?? {})) {
-    const raw = search.get(name);
+    // Starlette's QueryParams.get: the last value of a repeated parameter.
+    const raw = search.getAll(name).at(-1) ?? null;
     if (raw === null) query[name] = f.default ? f.default() : undefined;
     else query[name] = f.check(raw, ["query", name], errs);
   }

@@ -10,6 +10,8 @@ export class HttpError extends Error {
   constructor(
     readonly status: number,
     readonly detail: unknown,
+    // A body other than {"detail": ...}, as slowapi's 429 {"error": ...}.
+    readonly body?: unknown,
   ) {
     super(typeof detail === "string" ? detail : JSON.stringify(detail));
   }
@@ -45,7 +47,9 @@ const SECURITY_HEADERS: Record<string, string> = {
 };
 
 // Starlette's CORSMiddleware with allow_methods=["*"]: this list, in this form.
-const CORS_METHODS = "DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT, QUERY";
+const CORS_METHOD_LIST = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT", "QUERY"];
+const CORS_METHODS = CORS_METHOD_LIST.join(", ");
+const PREFLIGHT_VARY = "Origin, Access-Control-Request-Method, Access-Control-Request-Headers, Access-Control-Request-Private-Network";
 
 export function corsOrigins(frontendUrl: string): Set<string> {
   return new Set([frontendUrl, "https://webwhen.ai", "https://www.webwhen.ai", "https://staging.webwhen.ai", "http://localhost:5173", "http://localhost:3000"]);
@@ -58,7 +62,7 @@ export function json(body: unknown, status = 200): Response {
 }
 
 export function errorResponse(e: HttpError): Response {
-  return json({ detail: e.detail }, e.status);
+  return json(e.body ?? { detail: e.detail }, e.status);
 }
 
 interface Compiled<C> {
@@ -109,10 +113,11 @@ export function router<C>(routes: Route<C>[]): Handler<C> {
         return r;
       }
       if (path !== "/") {
-        const toggled = path.endsWith("/") ? path.slice(0, -1) : `${path}/`;
-        if (match(toggled).length > 0) {
+        // As Starlette: every trailing slash is stripped, or one is added.
+        const toggle = (p: string) => (p.endsWith("/") ? p.replace(/\/+$/, "") : `${p}/`);
+        if (match(toggle(path)).length > 0) {
           const to = new URL(url);
-          to.pathname = url.pathname.endsWith("/") ? url.pathname.slice(0, -1) : `${url.pathname}/`;
+          to.pathname = toggle(url.pathname);
           return new Response(null, { status: 307, headers: { location: to.toString() } });
         }
       }
@@ -128,22 +133,28 @@ export async function withMiddleware(req: Request, origins: Set<string>, inner: 
   const origin = req.headers.get("origin");
   let res: Response;
   if (req.method === "OPTIONS" && origin !== null && req.headers.has("access-control-request-method")) {
-    const allowed = origins.has(origin);
-    res = new Response(allowed ? "OK" : "Disallowed CORS origin", { status: allowed ? 200 : 400, headers: { "content-type": "text/plain; charset=utf-8" } });
-    if (allowed) res.headers.set("access-control-allow-origin", origin);
+    const failures: string[] = [];
+    if (!origins.has(origin)) failures.push("origin");
+    if (!CORS_METHOD_LIST.includes(req.headers.get("access-control-request-method")!)) failures.push("method");
+    if (req.headers.has("access-control-request-private-network")) failures.push("private-network");
+    const text = failures.length > 0 ? `Disallowed CORS ${failures.join(", ")}` : "OK";
+    res = new Response(text, { status: failures.length > 0 ? 400 : 200, headers: { "content-type": "text/plain; charset=utf-8" } });
+    res.headers.set("vary", PREFLIGHT_VARY);
+    if (origins.has(origin)) res.headers.set("access-control-allow-origin", origin);
     res.headers.set("access-control-allow-methods", CORS_METHODS);
     res.headers.set("access-control-max-age", "600");
     res.headers.set("access-control-allow-credentials", "true");
     const requested = req.headers.get("access-control-request-headers");
-    if (requested) res.headers.set("access-control-allow-headers", requested);
-    res.headers.set("vary", "Origin");
+    if (requested !== null) res.headers.set("access-control-allow-headers", requested);
   } else {
     res = await inner();
     // A Response from fetch or a redirect can be immutable: copy it first.
     res = new Response(res.body, res);
-    if (origin !== null && origins.has(origin)) {
-      res.headers.set("access-control-allow-origin", origin);
+    if (origin !== null) {
+      // Any Origin gets the credentials header and Vary; only an allowed one
+      // is named.
       res.headers.set("access-control-allow-credentials", "true");
+      if (origins.has(origin)) res.headers.set("access-control-allow-origin", origin);
       res.headers.append("vary", "Origin");
     }
   }

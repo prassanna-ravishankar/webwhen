@@ -1,7 +1,7 @@
-// The API Worker's request handler: the route table, rate limits, auth and
-// errors, in the FastAPI app's order (api/main.py). Rate limits run first, as
-// slowapi's middleware does; auth runs before a route validates its input, as
-// FastAPI resolves the auth dependency first.
+// The API Worker's request handler: the route table, auth, rate limits and
+// errors, in the FastAPI app's order (api/main.py): auth first, as FastAPI
+// resolves the auth dependency first, then the route validates its input,
+// then its rate limit applies, as slowapi's route decorator does.
 import { getAgentByName } from "agents";
 
 import type { WatchAgent } from "../watch/agent";
@@ -52,14 +52,11 @@ export async function handleApi(req: Request, env: ApiEnv, ctx: ExecutionContext
   return withMiddleware(req, corsOrigins(env.FRONTEND_URL || "https://webwhen.ai"), () =>
     api.dispatch(req, async (route, params) => {
       try {
-        if (route.rateLimit) {
-          const limiter = (env as unknown as Record<string, RateLimit | undefined>)[route.rateLimit.binding];
-          const key = `${route.method} ${route.path} ${await rateKey(req, route.rateLimit.key)}`;
-          if (limiter && !(await limiter.limit({ key })).success) {
-            return json({ error: `Rate limit exceeded: ${route.rateLimit.limit}` }, 429);
-          }
-        }
         const user = route.auth === "none" ? null : await authenticate(req, env, now);
+        // Admin roles come with the admin routes; until then, refuse (after
+        // auth, as require_admin authenticates first).
+        if (route.auth === "admin") throw new HttpError(403, "Admin access required");
+        let limited = !route.rateLimit;
         const c: TaskCtx = {
           req,
           db: env.DB,
@@ -68,8 +65,20 @@ export async function handleApi(req: Request, env: ApiEnv, ctx: ExecutionContext
           maxActiveTasks: Number(env.MAX_ACTIVE_TASKS_PER_USER ?? 50),
           now,
           waitUntil: (p) => ctx.waitUntil(p),
+          rateLimit: async () => {
+            limited = true;
+            const rl = route.rateLimit;
+            if (!rl) return;
+            const limiter = (env as unknown as Record<string, RateLimit | undefined>)[rl.binding];
+            const key = `${route.method} ${route.path} ${await rateKey(req, rl.key)}`;
+            if (limiter && !(await limiter.limit({ key })).success) {
+              const error = `Rate limit exceeded: ${rl.limit}`;
+              throw new HttpError(429, error, { error });
+            }
+          },
         };
         const body = await route.handle(c, params);
+        if (!limited) throw new Error(`${route.method} ${route.path} has a rate limit its handler never applied`);
         return route.status === 204 ? new Response(null, { status: 204 }) : json(body, route.status);
       } catch (e) {
         if (e instanceof HttpError) return errorResponse(e);

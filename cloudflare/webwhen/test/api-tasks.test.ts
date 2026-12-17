@@ -96,6 +96,8 @@ describe("HTTP surface", () => {
     const slash = await call("GET", "/api/v1/tasks?state=active");
     expect(slash.status).toBe(307);
     expect(slash.headers.get("location")).toBe("https://api.webwhen.ai/api/v1/tasks/?state=active");
+    // Every trailing slash is stripped, as Starlette's rstrip("/").
+    expect((await call("GET", "/api/v1/tasks/feed//")).headers.get("location")).toBe("https://api.webwhen.ai/api/v1/tasks/feed");
   });
 
   it("answers CORS as Starlette's middleware: preflight, allowed and other origins", async () => {
@@ -111,11 +113,18 @@ describe("HTTP surface", () => {
       "access-control-allow-headers": "authorization,content-type",
       "access-control-max-age": "600",
     });
+    expect(pre.headers.get("vary")).toBe("Origin, Access-Control-Request-Method, Access-Control-Request-Headers, Access-Control-Request-Private-Network");
     const denied = await call("OPTIONS", "/api/v1/tasks/", { headers: { origin: "https://evil.example.test", "access-control-request-method": "POST" } });
-    expect(denied.status).toBe(400);
+    expect(denied).toMatchObject({ status: 400, json: "Disallowed CORS origin" });
     expect(denied.headers.get("access-control-allow-origin")).toBeNull();
-    expect((await call("GET", "/health", { headers: { origin: ORIGIN } })).headers.get("access-control-allow-origin")).toBe(ORIGIN);
-    expect((await call("GET", "/health", { headers: { origin: "https://evil.example.test" } })).headers.get("access-control-allow-origin")).toBeNull();
+    const method = await call("OPTIONS", "/api/v1/tasks/", { headers: { origin: ORIGIN, "access-control-request-method": "TRACE", "access-control-request-private-network": "true" } });
+    expect(method).toMatchObject({ status: 400, json: "Disallowed CORS method, private-network" });
+    const allowed = await call("GET", "/health", { headers: { origin: ORIGIN } });
+    expect([allowed.headers.get("access-control-allow-origin"), allowed.headers.get("access-control-allow-credentials"), allowed.headers.get("vary")]).toEqual([ORIGIN, "true", "Origin"]);
+    // Starlette sends the credentials header and Vary for any origin; it names only an allowed one.
+    const other = await call("GET", "/health", { headers: { origin: "https://evil.example.test" } });
+    expect([other.headers.get("access-control-allow-origin"), other.headers.get("access-control-allow-credentials"), other.headers.get("vary")]).toEqual([null, "true", "Origin"]);
+    expect((await call("GET", "/health")).headers.get("vary")).toBeNull();
   });
 });
 
@@ -201,6 +210,14 @@ describe("validation (FastAPI's 422)", () => {
     expect((await call("GET", "/api/v1/tasks/feed?limit=0", { token: u.token })).json.detail).toEqual([
       { type: "greater_than_equal", loc: ["query", "limit"], msg: "Input should be greater than or equal to 1", input: "0", ctx: { ge: 1 } },
     ]);
+    // strict_content_type: a body without a JSON content type is text, and fails the model.
+    expect((await call("POST", "/api/v1/tasks/", { token: u.token, raw: '{"search_query":"q"}' })).json.detail[0]).toMatchObject({ type: "model_attributes_type", loc: ["body"] });
+    expect((await call("GET", "/api/v1/tasks/feed?limit=101", { token: u.token })).json.detail[0]).toMatchObject({ type: "less_than_equal", loc: ["query", "limit"] });
+    // A repeated parameter counts by its last value, as Starlette's QueryParams.get.
+    expect((await call("GET", "/api/v1/tasks/feed?limit=5&limit=500", { token: u.token })).status).toBe(422);
+    expect((await call("GET", "/api/v1/tasks/feed?limit=500&limit=5.0", { token: u.token })).status).toBe(200);
+    expect((await call("PATCH", "/api/v1/tasks/00000000-0000-4000-8000-000000000000/visibility", { token: u.token, body: { is_public: 2 } })).json.detail[0]).toMatchObject({ type: "bool_parsing" });
+    expect((await call("PATCH", "/api/v1/tasks/00000000-0000-4000-8000-000000000000/visibility", { token: u.token, body: { is_public: " true " } })).json.detail[0]).toMatchObject({ type: "bool_parsing" });
     // An unhyphenated, uppercase id parses, as Pydantic's UUID does.
     expect((await call("GET", "/api/v1/tasks/0000000000004000800000000000000A", { token: u.token })).status).toBe(404);
   });
@@ -426,6 +443,77 @@ describe("tasks", () => {
     expect(results.slice(0, 10).every((s) => s === 200)).toBe(true);
     const last = await call("POST", "/api/v1/tasks/", { token: u.token, body: { search_query: "q", name: "burst x", state: "paused" }, deps: deps() });
     expect(last).toMatchObject({ status: 429, json: { error: "Rate limit exceeded: 10 per 1 minute" } });
+  });
+
+  it("applies the limit after auth and validation, as slowapi's route decorator does", async () => {
+    const u = await newUser();
+    for (let i = 0; i < 12; i++) expect((await call("POST", "/api/v1/tasks/", { token: "contract-probe-invalid-token", body: { search_query: "q" } })).status).toBe(401);
+    for (let i = 0; i < 12; i++) expect((await call("POST", "/api/v1/tasks/", { token: u.token, body: {} })).status).toBe(422);
+    expect((await call("POST", "/api/v1/tasks/", { token: u.token, body: { search_query: "q", state: "paused" }, deps: deps() })).status).toBe(200);
+  });
+});
+
+describe("tasks: access and edges", () => {
+  let now = Date.parse("2031-01-01T00:00:00Z");
+  const deps = (extra: ApiDeps = {}): ApiDeps => ({ now: () => now, ...extra });
+  beforeEach(() => {
+    now += 3_600_000;
+  });
+  const create = async (u: { token: string }, body: Record<string, unknown> = {}) =>
+    (await call("POST", "/api/v1/tasks/", { token: u.token, body: { search_query: "q", ...body }, deps: deps() })).json;
+
+  it("another user cannot delete, publish or see the feed of a watch, even a public one", async () => {
+    const owner = await newUser();
+    const other = await newUser();
+    const t = await create(owner, { name: "Mine" });
+    await E.DB.prepare("UPDATE tasks SET is_public = 1 WHERE id = ?").bind(t.id).run();
+    await E.DB.prepare("INSERT INTO task_executions (id, task_id, status, started_at, notification) VALUES (?, ?, 'success', ?, 'n')").bind(id("c3"), t.id, d1Time(now)).run();
+    expect(await call("DELETE", `/api/v1/tasks/${t.id}`, { token: other.token, deps: deps() })).toMatchObject({ status: 404 });
+    expect(await E.DB.prepare("SELECT COUNT(*) AS n FROM tasks WHERE id = ?").bind(t.id).first<number>("n")).toBe(1);
+    expect((await (await watchOf(t.id)).pendingWakes()).length).toBe(1);
+    expect(await call("PATCH", `/api/v1/tasks/${t.id}/visibility`, { token: other.token, body: { is_public: false } })).toMatchObject({ status: 404 });
+    expect((await call("GET", "/api/v1/tasks/feed", { token: other.token })).json).toEqual([]);
+    expect((await call("GET", "/api/v1/tasks/feed", { token: owner.token })).json).toHaveLength(1);
+  });
+
+  it("an update stores only the notification fields sent; a failed transition restores every changed column", async () => {
+    const u = await newUser();
+    const t = await create(u, { notifications: [{ type: "webhook", url: "https://hooks.example.test/a" }] });
+    const cols = () =>
+      E.DB.prepare("SELECT name, notifications, notification_channels, notification_email, webhook_url, webhook_secret, state FROM tasks WHERE id = ?").bind(t.id).first();
+    const before = await cols();
+    const put = (body: unknown, extra: ApiDeps = {}) => call("PUT", `/api/v1/tasks/${t.id}`, { token: u.token, body, deps: deps(extra) });
+    const broken = { schedule: { seed: async () => {}, stop: async () => Promise.reject(new Error("watch down")) } };
+    expect((await put({ name: "N", notifications: [{ type: "email", address: "a@example.test" }], state: "paused" }, broken)).status).toBe(500);
+    expect(await cols()).toEqual(before);
+    expect((await put({ notifications: [{ type: "email", address: "a@example.test" }] })).json.notifications).toEqual([
+      { type: "email", address: "a@example.test", template: null, url: null, method: "POST", headers: null },
+    ]);
+    expect(await E.DB.prepare("SELECT notifications FROM tasks WHERE id = ?").bind(t.id).first<string>("notifications")).toBe('[{"type":"email","address":"a@example.test"}]');
+  });
+
+  it("completes and reactivates; a negative run limit fails as Postgres does", async () => {
+    const u = await newUser();
+    const t = await create(u);
+    const put = (state: string) => call("PUT", `/api/v1/tasks/${t.id}`, { token: u.token, body: { state }, deps: deps() });
+    expect((await put("completed")).json.state).toBe("completed");
+    expect(await (await watchOf(t.id)).pendingWakes()).toEqual([]);
+    expect((await put("active")).json.state).toBe("active");
+    expect((await (await watchOf(t.id)).pendingWakes()).length).toBe(1);
+    expect((await call("GET", `/api/v1/tasks/${t.id}/executions?limit=-1`, { token: u.token })).status).toBe(500);
+  });
+
+  it("a fork that cannot find a free name is a 409 and counts no subscriber", async () => {
+    const owner = await newUser();
+    const other = await newUser();
+    const t = await create(owner, { name: "Src" });
+    await E.DB.prepare("UPDATE tasks SET is_public = 1 WHERE id = ?").bind(t.id).run();
+    for (const name of ["Src (Copy)", "Src (Copy 2)", "Src (Copy 3)"]) await create(other, { name, state: "paused" });
+    expect(await call("POST", `/api/v1/tasks/${t.id}/fork`, { token: other.token, body: {} })).toMatchObject({
+      status: 409,
+      json: { detail: "Failed to generate unique task name after multiple attempts. Please provide a custom name." },
+    });
+    expect(await E.DB.prepare("SELECT subscriber_count FROM tasks WHERE id = ?").bind(t.id).first<number>("subscriber_count")).toBe(0);
   });
 });
 
