@@ -482,7 +482,6 @@ just cleanup-old-branches       # Delete branches >7 days old
 # One-time setup
 just k8s-auth       # Get cluster credentials
 just k8s-setup      # Create Cloud SQL + IAM
-just k8s-secrets    # Create K8s secrets from .env
 
 # Manual deploy (if not using CI/CD)
 just k8s-deploy-all # Deploy webwhen
