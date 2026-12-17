@@ -36,6 +36,8 @@ export interface Route<C> {
   raises: number[];
   // FastAPI's response_class, when not the default JSONResponse.
   responseClass?: string;
+  // A Starlette mount (StaticFiles), which extract.py records by kind only.
+  kind?: "static";
   handle(c: C, params: Record<string, string>): Promise<unknown>;
 }
 
@@ -166,7 +168,10 @@ export async function withMiddleware(req: Request, origins: Set<string>, inner: 
 
 // The route contract, in extract.py's form, for diff.py.
 export function contract<C>(routes: Route<C>[]): object[] {
-  return routes.map((r) => ({
+  return routes.map((r) =>
+    r.kind === "static"
+      ? { kind: r.kind, method: r.method, path: r.path }
+      : {
     auth: r.auth,
     kind: "api",
     method: r.method,
@@ -174,5 +179,6 @@ export function contract<C>(routes: Route<C>[]): object[] {
     raises: [...r.raises].sort((a, b) => a - b),
     rate_limit: r.rateLimit ? [{ key: r.rateLimit.key === "ip" ? "get_remote_address" : "get_user_or_ip", limit: r.rateLimit.limit }] : [],
     response: { class: r.responseClass ?? "JSONResponse", status: r.status },
-  }));
+        },
+  );
 }

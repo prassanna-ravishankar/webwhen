@@ -5,6 +5,7 @@ import { d1Time } from "../watch/time";
 import { type ApiCtx, validated } from "./ctx";
 import { apiTime, feedOut, taskOut } from "./format";
 import { HttpError, type Route } from "./http";
+import { rfc2822, xmlAttr, xmlText } from "./xml";
 import { feedRows, WITH_EXECUTION, withExecution } from "./tasks";
 import { emailStr, enumOf, int, model, nullable, str, uuid } from "./validate";
 
@@ -57,20 +58,9 @@ async function publicTaskById(c: ApiCtx, params: Record<string, string>): Promis
 
 // --- RSS ----------------------------------------------------------------------
 
-// ElementTree's escaping: text escapes & < >; attributes also " and newlines.
-const xmlText = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const xmlAttr = (s: string) => xmlText(s).replace(/"/g, "&quot;").replace(/\n/g, "&#10;").replace(/\r/g, "&#13;").replace(/\t/g, "&#09;");
 // An element; ElementTree writes one with empty text as <tag />.
 const el = (tag: string, text: string, attrs = "") => (text === "" ? `<${tag}${attrs} />` : `<${tag}${attrs}>${xmlText(text)}</${tag}>`);
 
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const pad = (n: number) => String(n).padStart(2, "0");
-// email.utils.format_datetime of a UTC time.
-function rfc2822(ms: number): string {
-  const d = new Date(ms);
-  return `${DAYS[d.getUTCDay()]}, ${pad(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} +0000`;
-}
 
 // datetime.isoformat() of a D1 time: +00:00, microseconds only when nonzero.
 function pyIso(v: string): string {

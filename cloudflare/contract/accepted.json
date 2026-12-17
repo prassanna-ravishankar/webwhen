@@ -1,4 +1,4 @@
 {
-  "*GET /api/v1/*og/tasks/*": "Fixed on purpose: the OG image route is mounted at a doubled /api/v1/api/v1/og/ prefix on GKE; the port serves /api/v1/og/tasks/{task_id}.jpg (#460)",
+  "*GET /api/v1/*og/tasks/*": "Dropped (2026-12-17): the OG image route is mounted at a doubled /api/v1/api/v1/og/ prefix on GKE and has no caller; the frontend's share image is its own /og-image.webp",
   "routes POST /api/v1/email-verification/send raises": "Python's 503 is its shadow-mode refusal (WEBWHEN_SHADOW); the Worker has no shadow mode, so it never raises it"
 }
