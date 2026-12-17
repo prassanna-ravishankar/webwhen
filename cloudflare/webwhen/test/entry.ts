@@ -21,6 +21,7 @@ export interface Env extends DeliverEnv {
   TURN: DurableObjectNamespace<TurnWatch>;
   JUDGE: DurableObjectNamespace<TestJudge>;
   DB: D1Database;
+  RL_10: RateLimit;
   TEST_MIGRATIONS: D1Migration[];
 }
 
