@@ -1,5 +1,6 @@
 import { type ApiEnv, handleApi } from "./api/app";
 import { checkHealth, type HealthEnv } from "./watch/health";
+import { seedIfRequested } from "./watch/seed";
 
 export { JudgeAgent } from "./agent/runtime";
 export { DeliverWorkflow } from "./deliver/workflow";
@@ -12,6 +13,7 @@ export default {
     return handleApi(req, env, ctx);
   },
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(checkHealth(env, controller.scheduledTime));
+    // A pending seed request first, so the health check sees its wakes.
+    ctx.waitUntil(seedIfRequested(env).then(() => checkHealth(env, controller.scheduledTime)));
   },
 } satisfies ExportedHandler<Env>;
