@@ -195,7 +195,7 @@ export async function feedRows(c: ApiCtx, where: string, binds: unknown[], limit
          t.is_public AS task_is_public, t.user_id AS task_user_id
        FROM task_executions e JOIN tasks t ON e.task_id = t.id
        WHERE ${where} AND e.status = 'success' AND e.notification IS NOT NULL
-       ORDER BY e.started_at DESC LIMIT ?`,
+       ORDER BY e.started_at DESC NULLS FIRST LIMIT ?`,
     )
     .bind(...binds, limit)
     .all<Row>();
@@ -369,7 +369,7 @@ async function executions(c: ApiCtx, params: Record<string, string>, notificatio
     .prepare(
       `SELECT id, task_id, status, started_at, completed_at, result, error_message, notification, grounding_sources, created_at
        FROM task_executions WHERE task_id = ?${notificationsOnly ? " AND notification IS NOT NULL" : ""}
-       ORDER BY started_at DESC LIMIT ?`,
+       ORDER BY started_at DESC NULLS FIRST LIMIT ?`,
     )
     .bind(path.task_id, query.limit)
     .all<Row>();

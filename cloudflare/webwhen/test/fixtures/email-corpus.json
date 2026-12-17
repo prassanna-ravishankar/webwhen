@@ -1,0 +1,310 @@
+[
+ {
+  "input": "a@example.com",
+  "email": "a@example.com"
+ },
+ {
+  "input": "New.Person@Example.COM",
+  "email": "New.Person@example.com"
+ },
+ {
+  "input": "a b@c.com",
+  "reason": "The email address contains invalid characters before the @-sign: SPACE."
+ },
+ {
+  "input": "a@@b.com",
+  "reason": "The part after the @-sign contains invalid characters: '@'."
+ },
+ {
+  "input": "a@b.com,c@d.com",
+  "reason": "The part after the @-sign contains invalid characters: ',', '@'."
+ },
+ {
+  "input": "a..b@c.com",
+  "reason": "An email address cannot have two periods in a row."
+ },
+ {
+  "input": ".a@c.com",
+  "reason": "An email address cannot start with a period."
+ },
+ {
+  "input": "a.@c.com",
+  "reason": "An email address cannot have a period immediately before the @-sign."
+ },
+ {
+  "input": "a@-b.com",
+  "reason": "An email address cannot have a hyphen immediately after the @-sign."
+ },
+ {
+  "input": "a@b-.com",
+  "reason": "An email address cannot have a period and a hyphen next to each other."
+ },
+ {
+  "input": "a@b_c.com",
+  "reason": "The part after the @-sign contains invalid characters: '_'."
+ },
+ {
+  "input": "a@b..com",
+  "reason": "An email address cannot have two periods in a row."
+ },
+ {
+  "input": "a@.b.com",
+  "reason": "An email address cannot have a period immediately after the @-sign."
+ },
+ {
+  "input": "a@b.com.",
+  "reason": "An email address cannot end with a period."
+ },
+ {
+  "input": "a@b.-c.com",
+  "reason": "An email address cannot have a period and a hyphen next to each other."
+ },
+ {
+  "input": "a@ab--c.com",
+  "reason": "An email address cannot have two letters followed by two dashes immediately after the @-sign or after a period, except Punycode."
+ },
+ {
+  "input": "a\t@b.com",
+  "reason": "The email address contains invalid characters before the @-sign: U+0009."
+ },
+ {
+  "input": "a(b)@c.com",
+  "reason": "The email address contains invalid characters before the @-sign: '(', ')'."
+ },
+ {
+  "input": "a<b@c.com",
+  "reason": "An open angle bracket at the start of the email address has to be followed by a close angle bracket at the end."
+ },
+ {
+  "input": "a>b@c.com",
+  "reason": "The email address contains invalid characters before the @-sign: '>'."
+ },
+ {
+  "input": "a,b@c.com",
+  "reason": "The email address contains invalid characters before the @-sign: ','."
+ },
+ {
+  "input": "a;b@c.com",
+  "reason": "The email address contains invalid characters before the @-sign: ';'."
+ },
+ {
+  "input": "a[b]@c.com",
+  "reason": "The email address contains invalid characters before the @-sign: '[', ']'."
+ },
+ {
+  "input": "a\\b@c.com",
+  "reason": "The email address contains invalid characters before the @-sign: \"\\\"."
+ },
+ {
+  "input": "a'b@c.com",
+  "email": "a'b@c.com"
+ },
+ {
+  "input": "a+tag@c.com",
+  "email": "a+tag@c.com"
+ },
+ {
+  "input": "a!#$%&*/=?^`{|}~@c.com",
+  "email": "a!#$%&*/=?^`{|}~@c.com"
+ },
+ {
+  "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@b.com",
+  "email": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@b.com"
+ },
+ {
+  "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@b.com",
+  "email": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@b.com"
+ },
+ {
+  "input": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com",
+  "email": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com"
+ },
+ {
+  "input": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com",
+  "reason": "After the @-sign, periods cannot be separated by so many characters (1 character too many)."
+ },
+ {
+  "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@b.com",
+  "reason": "The email address is too long (52 characters too many)."
+ },
+ {
+  "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "reason": "Length must not exceed 2048 characters"
+ },
+ {
+  "input": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com",
+  "reason": "The email address is too long after the @-sign (55 characters too many)."
+ },
+ {
+  "input": "a@b.com ",
+  "email": "a@b.com"
+ },
+ {
+  "input": " a@b.com ",
+  "email": "a@b.com"
+ },
+ {
+  "input": "a@b.com\n",
+  "email": "a@b.com"
+ },
+ {
+  "input": "John <a@b.com>",
+  "email": "a@b.com"
+ },
+ {
+  "input": "John Doe <a@b.com>",
+  "email": "a@b.com"
+ },
+ {
+  "input": "<a@b.com>",
+  "email": "a@b.com"
+ },
+ {
+  "input": "a@b",
+  "reason": "The part after the @-sign is not valid. It should have a period."
+ },
+ {
+  "input": "a@b.c1",
+  "reason": "The part after the @-sign is not valid. It is not within a valid top-level domain."
+ },
+ {
+  "input": "a@b.123",
+  "reason": "The part after the @-sign is not valid. It is not within a valid top-level domain."
+ },
+ {
+  "input": "@b.com",
+  "reason": "There must be something before the @-sign."
+ },
+ {
+  "input": "a@",
+  "reason": "There must be something after the @-sign."
+ },
+ {
+  "input": "ab.com",
+  "reason": "An email address must have an @-sign."
+ },
+ {
+  "input": "",
+  "reason": "An email address must have an @-sign."
+ },
+ {
+  "input": " ",
+  "reason": "An email address must have an @-sign."
+ },
+ {
+  "input": "a@b.test",
+  "reason": "The part after the @-sign is a special-use or reserved name that cannot be used with email."
+ },
+ {
+  "input": "a@b.localhost",
+  "reason": "The part after the @-sign is a special-use or reserved name that cannot be used with email."
+ },
+ {
+  "input": "a@local",
+  "reason": "The part after the @-sign is not valid. It should have a period."
+ },
+ {
+  "input": "a@x.onion",
+  "reason": "The part after the @-sign is a special-use or reserved name that cannot be used with email."
+ },
+ {
+  "input": "a@b.arpa",
+  "reason": "The part after the @-sign is a special-use or reserved name that cannot be used with email."
+ },
+ {
+  "input": "a@b.invalid",
+  "reason": "The part after the @-sign is a special-use or reserved name that cannot be used with email."
+ },
+ {
+  "input": "Info@Example.com",
+  "email": "info@example.com"
+ },
+ {
+  "input": "POSTMASTER@b.com",
+  "email": "postmaster@b.com"
+ },
+ {
+  "input": "a@[1.2.3.4]",
+  "reason": "A bracketed IP address after the @-sign is not allowed here."
+ },
+ {
+  "input": "a@b.com\u0000",
+  "reason": "The part after the @-sign contains invalid characters: U+0000."
+ },
+ {
+  "input": "a@b.com",
+  "reason": "The email address contains invalid characters before the @-sign: U+007F."
+ },
+ {
+  "input": "a@b\u0001.com",
+  "reason": "The part after the @-sign contains invalid characters: U+0001."
+ },
+ {
+  "input": "a@B.Com",
+  "email": "a@b.com"
+ },
+ {
+  "input": "a@b.co.uk",
+  "email": "a@b.co.uk"
+ },
+ {
+  "input": "a-b_c.d@e-f.gh",
+  "email": "a-b_c.d@e-f.gh"
+ },
+ {
+  "input": "a@1.2.3.4",
+  "reason": "The part after the @-sign is not valid. It is not within a valid top-level domain."
+ },
+ {
+  "input": "a@b.c",
+  "email": "a@b.c"
+ },
+ {
+  "input": "a@b.co-",
+  "reason": "An email address cannot end with a hyphen."
+ },
+ {
+  "input": "a@b c.com",
+  "reason": "The part after the @-sign contains invalid characters: SPACE."
+ },
+ {
+  "input": "a@b,c.com",
+  "reason": "The part after the @-sign contains invalid characters: ','."
+ },
+ {
+  "input": "a@b;c.com",
+  "reason": "The part after the @-sign contains invalid characters: ';'."
+ },
+ {
+  "input": "a@b/c.com",
+  "reason": "The part after the @-sign contains invalid characters: '/'."
+ },
+ {
+  "input": "a@b'c.com",
+  "reason": "The part after the @-sign contains invalid characters: \"'\"."
+ },
+ {
+  "input": "a@b!c.com",
+  "reason": "The part after the @-sign contains invalid characters: '!'."
+ },
+ {
+  "input": "Jo.hn <a@b.com>",
+  "reason": "The display name contains invalid characters when not quoted: '.'."
+ },
+ {
+  "input": "a@b.com>",
+  "reason": "The part after the @-sign contains invalid characters: '>'."
+ },
+ {
+  "input": "<a@b.com",
+  "reason": "An open angle bracket at the start of the email address has to be followed by a close angle bracket at the end."
+ },
+ {
+  "input": "John <a@b.com> x",
+  "reason": "There can't be anything after the email address."
+ },
+ {
+  "input": "a@b.com <c@d.com>",
+  "reason": "The part after the @-sign contains invalid characters: '<', '>', '@', SPACE."
+ }
+]

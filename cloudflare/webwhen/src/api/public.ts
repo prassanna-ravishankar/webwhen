@@ -29,7 +29,8 @@ const PAGE = {
 
 async function listPublic(c: ApiCtx, params: Record<string, string>): Promise<unknown> {
   const { query } = await validated(c, params, { query: PAGE });
-  const order = query.sort_by === "popular" ? "ORDER BY t.view_count DESC, t.created_at DESC" : "ORDER BY t.created_at DESC";
+  // Postgres puts NULLs first in a DESC sort; SQLite, last unless told.
+  const order = query.sort_by === "popular" ? "ORDER BY t.view_count DESC NULLS FIRST, t.created_at DESC" : "ORDER BY t.created_at DESC";
   const [{ results }, total] = await Promise.all([
     c.db.prepare(`${WITH_EXECUTION} WHERE t.is_public = 1 ${order} LIMIT ? OFFSET ?`).bind(query.limit, query.offset).all<Row>(),
     c.db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE is_public = 1").first<number>("n"),
@@ -116,7 +117,7 @@ async function taskRss(c: ApiCtx, params: Record<string, string>): Promise<unkno
       parts.push("\n\nSources:");
       for (const s of sources) {
         const url = typeof s?.url === "string" ? s.url : "";
-        // source.get("title", url): a present null prints as None.
+        // source.get("title", url) in an f-string: a present null prints as None.
         const sourceTitle = s && "title" in s ? (s.title === null ? "None" : String(s.title)) : url;
         if (url.startsWith("https://") || url.startsWith("http://")) parts.push(`- ${sourceTitle}: ${url}`);
       }
@@ -139,7 +140,7 @@ async function taskRss(c: ApiCtx, params: Record<string, string>): Promise<unkno
     '<rss xmlns:atom="http://www.w3.org/2005/Atom" version="2.0"><channel>' +
     el("title", `${task.name as string} - Torale Monitor`) +
     el("link", link) +
-    el("description", `Monitoring results for: ${task.condition_description as string}`) +
+    el("description", `Monitoring results for: ${task.condition_description ?? "None"}`) +
     el("language", "en-us") +
     `<atom:link rel="self" type="application/rss+xml" href="${xmlAttr(self.toString())}" />` +
     items.join("") +

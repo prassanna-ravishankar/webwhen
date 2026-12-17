@@ -44,7 +44,16 @@ describe("public routes match the Python API's answers", () => {
     }
   });
 
-  it("counts a public view; a private task stays hidden", async () => {
+  it("sorts as Postgres: NULL views first when popular; None for a NULL condition", async () => {
+    const [t1, t2] = seed.tasks;
+    await E.DB.prepare("UPDATE tasks SET view_count = NULL WHERE id = ?").bind(t1.id).run();
+    const popular = await call("GET", "/api/v1/public/tasks?sort_by=popular");
+    expect(popular.json.tasks.map((t: { id: string }) => t.id)).toEqual([t1.id, t2.id]);
+    await E.DB.prepare("UPDATE tasks SET view_count = 3, condition_description = NULL WHERE id = ?").bind(t1.id).run();
+    expect((await call("GET", `/tasks/${t1.id}/rss`)).json).toContain("<description>Monitoring results for: None</description>");
+  });
+
+  it("counts a public view", async () => {
     const id = seed.tasks[0].id;
     const before = await E.DB.prepare("SELECT view_count FROM tasks WHERE id = ?").bind(id).first<number>("view_count");
     expect((await call("GET", `/api/v1/public/tasks/id/${id}`)).status).toBe(200);
