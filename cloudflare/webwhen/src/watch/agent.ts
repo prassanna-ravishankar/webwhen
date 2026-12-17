@@ -68,7 +68,7 @@ export interface WatchEnv {
 
 /** The judge as the turn calls it: one run, from a fresh session. */
 export interface Judge {
-  judge(state: RunState, opts?: { deadlineMs?: number }): Promise<JudgeResult>;
+  judge(state: RunState, opts?: { deadlineMs?: number; seedNotes?: string | null }): Promise<JudgeResult>;
 }
 
 /** What a turn uses outside this object. Tests replace any of it. */
@@ -172,7 +172,7 @@ export class WatchAgent<E extends WatchEnv = WatchEnv> extends Agent<E> {
       // The judge stops itself at the budget; the race is a backstop for a
       // judge object that does not answer at all.
       const budget = this.turnBudgetMs();
-      const r = await withDeadline(ports.judge(taskId).judge(state, { deadlineMs: budget }), budget + this.judgeGraceMs());
+      const r = await withDeadline(ports.judge(taskId).judge(state, { deadlineMs: budget, seedNotes: task.agentNotes }), budget + this.judgeGraceMs());
       const v = r.verdict;
       console.log(JSON.stringify({ event: "watch_judged", taskId, executionId, notify: v.notification !== null, salvage: r.salvage?.outcome ?? null, ...r.usage }));
 

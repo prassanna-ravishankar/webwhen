@@ -14,6 +14,8 @@ export interface TaskForRun {
   condition: string | null;
   lastKnownState: string | null;
   connectors: string[];
+  // The watch's notes from before the move (tasks.agent_notes), or null.
+  agentNotes: string | null;
 }
 
 /** task_executions.result, as AgentExecutionResult.model_dump_json() writes it. */
@@ -216,7 +218,7 @@ export class D1RunRecords implements RunRecords {
 
   async loadTask(taskId: string): Promise<TaskForRun | null> {
     const row = await this.db
-      .prepare("SELECT user_id, name, search_query, condition_description, last_known_state, attached_connector_slugs FROM tasks WHERE id = ?")
+      .prepare("SELECT user_id, name, search_query, condition_description, last_known_state, attached_connector_slugs, agent_notes FROM tasks WHERE id = ?")
       .bind(taskId)
       .first<{
         user_id: string;
@@ -225,6 +227,7 @@ export class D1RunRecords implements RunRecords {
         condition_description: string | null;
         last_known_state: string | null;
         attached_connector_slugs: string;
+        agent_notes: string | null;
       }>();
     if (!row) return null;
     return {
@@ -234,6 +237,7 @@ export class D1RunRecords implements RunRecords {
       condition: row.condition_description,
       lastKnownState: knownState(row.last_known_state),
       connectors: parseJson<string[]>(row.attached_connector_slugs, [], Array.isArray),
+      agentNotes: row.agent_notes?.trim() || null,
     };
   }
 

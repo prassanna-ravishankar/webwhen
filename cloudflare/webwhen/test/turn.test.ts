@@ -258,6 +258,17 @@ describe("reruns after a cut-off", () => {
 });
 
 describe("what the judge is told", () => {
+  it("the watch's agent_notes reach the judge's memory on its first run", async () => {
+    const taskId = await addWatch();
+    await E.DB.prepare("UPDATE tasks SET agent_notes = ? WHERE id = ?").bind("From mem0: the maker posts on Tuesdays.", taskId).run();
+    await E.JUDGE.get(E.JUDGE.idFromName(taskId)).script([final()]);
+    const stub = await getAgentByName(E.TURN, taskId);
+    await stub.seed(taskId, d1Time(DUE));
+    await fireAt(stub, DUE);
+    const seen = (await E.JUDGE.get(E.JUDGE.idFromName(taskId)).seenCalls()) as unknown as { system: string }[];
+    expect(seen[0].system).toContain("From mem0: the maker posts on Tuesdays.");
+  });
+
   it("the last notification comes from its own run, even past the 5-run history", async () => {
     const { taskId, stub } = await start([final()]);
     const rows = [];

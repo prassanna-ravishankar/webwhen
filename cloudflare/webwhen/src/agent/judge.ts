@@ -196,8 +196,11 @@ export abstract class WatchJudge<E extends Cloudflare.Env = Cloudflare.Env> exte
    * One run, from a fresh session. With a deadline, the run (and its salvage)
    * is aborted when it passes, and the call throws a timeout.
    */
-  async judge(state: RunState, opts: { deadlineMs?: number } = {}): Promise<JudgeResult> {
+  async judge(state: RunState, opts: { deadlineMs?: number; seedNotes?: string | null } = {}): Promise<JudgeResult> {
     if (this.run) throw new Error("a run is already in progress");
+    // Notes from before the move go in only while the memory block is empty:
+    // once the judge has written its own notes, those are the notes.
+    if (opts.seedNotes && !this.context.getBlock("memory")?.content.trim()) await this.seed(opts.seedNotes);
     const abort = new AbortController();
     const timer = opts.deadlineMs ? setTimeout(() => abort.abort(), opts.deadlineMs) : undefined;
     const timedOut = () => new Error(`judge timed out after ${Math.round((opts.deadlineMs ?? 0) / 1000)} s`);
