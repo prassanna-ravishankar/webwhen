@@ -37,10 +37,10 @@ export const rsa = () =>
 
 export const apiEnv = (extra: Partial<ApiEnv> = {}) => ({ ...E, CLERK_JWT_KEY: pem, ...extra }) as unknown as ApiEnv;
 
-export async function call(method: string, path: string, opts: { token?: string; body?: unknown; raw?: string; headers?: Record<string, string>; env?: ApiEnv; deps?: ApiDeps } = {}) {
+export async function call(method: string, path: string, opts: { token?: string; body?: unknown; raw?: string | Uint8Array; headers?: Record<string, string>; env?: ApiEnv; deps?: ApiDeps } = {}) {
   const headers: Record<string, string> = { ...opts.headers };
   if (opts.token) headers.authorization = `Bearer ${opts.token}`;
-  let body: string | undefined = opts.raw;
+  let body: string | Uint8Array | undefined = opts.raw;
   if (opts.body !== undefined) {
     body = JSON.stringify(opts.body);
     headers["content-type"] ??= "application/json";
@@ -55,7 +55,7 @@ export async function call(method: string, path: string, opts: { token?: string;
   } catch {
     json = text;
   }
-  return { status: res.status, headers: res.headers, json: json as any };
+  return { status: res.status, headers: res.headers, json: json as any, text };
 }
 
 export async function newUser() {

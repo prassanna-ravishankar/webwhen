@@ -3,6 +3,7 @@
 import { postWebhook, webhookBody, type WebhookEvent } from "../deliver/webhook";
 import { type ApiCtx, caller, tokenUrlsafe, validated } from "./ctx";
 import { HttpError, type Route } from "./http";
+import { PyJsonDecodeError, pyDumps, pyLoads, type PyValue } from "./pyjson";
 import { httpUrl } from "./url";
 import { pyIso, pyUuid } from "./verification";
 import { bool, int, model, nullable, str } from "./validate";
@@ -71,30 +72,30 @@ async function testWebhook(c: ApiCtx, params: Record<string, string>): Promise<u
 // looked up; a string is searched for the substring and a list for the
 // element, and then subscripting either with a string raises (a 500), as
 // does `in` on a number, a boolean or null.
-function pyIn(key: string, body: unknown): boolean {
+function pyIn(key: string, body: PyValue): boolean {
   if (typeof body === "string") return body.includes(key);
   if (Array.isArray(body)) return body.some((v) => v === key);
-  if (body !== null && typeof body === "object") return key in body;
-  throw new Error(`argument of type '${body === null ? "NoneType" : typeof body}' is not iterable`);
+  if (body instanceof Map) return body.has(key);
+  throw new Error("argument is not iterable");
 }
-function pyGet(body: unknown, key: string): unknown {
-  if (body !== null && typeof body === "object" && !Array.isArray(body)) return (body as Row)[key];
+function pyGet(body: PyValue, key: string): PyValue | undefined {
+  if (body instanceof Map) return body.get(key);
   throw new Error("indices must be integers");
 }
 
 async function verifyWebhook(c: ApiCtx): Promise<unknown> {
-  // request.json(): the body as UTF-8 JSON, whatever the content type. Bad
-  // UTF-8 is not a JSONDecodeError in Python either: a 500. A UTF-8 BOM is
-  // dropped, as json.loads decodes bytes with one as utf-8-sig.
-  const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(await c.req.arrayBuffer());
-  let body: unknown;
+  // request.json() is json.loads on the body bytes, whatever the content
+  // type; only its JSONDecodeError is caught.
+  let body: PyValue;
   try {
-    body = JSON.parse(text);
-  } catch {
-    throw new HttpError(400, "Invalid verification request: not valid JSON");
+    body = pyLoads(new Uint8Array(await c.req.arrayBuffer()));
+  } catch (e) {
+    if (e instanceof PyJsonDecodeError) throw new HttpError(400, "Invalid verification request: not valid JSON");
+    throw e;
   }
-  if (pyIn("challenge", body)) return { challenge: pyGet(body, "challenge") };
-  if (pyIn("type", body) && pyGet(body, "type") === "url_verification") return { challenge: (body as Row).challenge ?? "" };
+  const echo = (v: PyValue) => new Response(`{"challenge":${pyDumps(v)}}`, { headers: { "content-type": "application/json" } });
+  if (pyIn("challenge", body)) return echo(pyGet(body, "challenge") as PyValue);
+  if (pyIn("type", body) && pyGet(body, "type") === "url_verification") return echo((body as Map<string, PyValue>).get("challenge") ?? "");
   return { message: "Verification endpoint" };
 }
 

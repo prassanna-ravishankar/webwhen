@@ -36,6 +36,19 @@ INPUTS = [
     "https://xn--4ca0bs.de/", "https://xn--xample-9ua.com/", "https://XN--BCHER-KVA.example/", "https://xn--abc.com/",
     "https://xn--.com/", "https://xn--a-ecp.ru/", "https://xn--80ak6aa92e.com/", "https://xn--ls8h.la/", "https://xn--zca.com/",
     "https://xn--55qx5d.cn/", "https://xn--fiqs8s/", "https://xn--1234.com/", "https://xn--e1afmkfd.xn--p1ai/",
+    # length counts UTF-8 bytes
+    "https://example.com/" + "a" * 2062 + "\u00fc", "https://example.com/" + "\u00fc" * 1100, "https://example.com/" + "a" * 2061 + "\u00fc",
+    # hosts the runtime's UTS46 maps away or misjudges
+    "https://\u2061.com/", "https://\uffa0.com/", "https://\u3164.com/", "https://\u1160.com/", "https://\u2132.com/",
+    "https://xn--a-0hc.com/", "https://xn--x1b4256j.com/", "https://xn--tvg8126c.com/", "https://xn--09d.com/", "https://b\u00fccher.de/",
+    "https://%C3%BC.de/", "https://\u00ad/", "ftp://xn--zz.com/",
+    # ^ and friends in the path, query and fragment
+    "https://example.com/a^b", "http://example.com/^/x?q=^#^", "https://example.com/a%5Eb^",
+    # host errors beside a bad port; percent-encoded hosts
+    "https://a b:x/", "https://1.2.3.256:x/", "https://[::1]x/", "https://[::1]]/", "https://a.0x:z/", "https://%2e00/", "https://a.%30x/",
+    "https://example.com:99999/", "https://example.com:x/", "https://:80/",
+    # non-special schemes
+    "foo://a b/", "mailto://x y", "foo://@/", "foo://[/", "foo://x:y/", "foo://ok/", "foo:bar",
 ]
 
 

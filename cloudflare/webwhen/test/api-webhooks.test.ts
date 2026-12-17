@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { sign } from "../src/deliver/signature";
 import { call, E, id, newUser, setupApi } from "./api-helpers";
+import verifyCorpus from "./fixtures/verify-corpus.json";
 
 beforeAll(setupApi);
 
@@ -69,6 +70,14 @@ describe("webhook test delivery", () => {
     expect(hit.headers.get("X-Webwhen-Signature")).toBe(await sign(hit.body, "s3cret", Math.floor(NOW / 1000)));
   });
 
+  it("signs with an empty secret, as Python's hmac does", async () => {
+    const u = await newUser();
+    const r = receiver(200);
+    const res = await call("POST", `${W}/test`, { token: u.token, body: { webhook_url: "https://hooks.example.com/", webhook_secret: "" }, deps: r.deps });
+    expect(res.status).toBe(200);
+    expect(r.seen[0].headers.get("X-Webwhen-Signature")).toBe(await sign(r.seen[0].body, "", Math.floor(NOW / 1000)));
+  });
+
   it("answers 400 with the failure", async () => {
     const u = await newUser();
     const res = await call("POST", `${W}/test`, { token: u.token, body: { webhook_url: "https://hooks.example.com/", webhook_secret: "s" }, deps: receiver(500, "nope").deps });
@@ -77,31 +86,15 @@ describe("webhook test delivery", () => {
 });
 
 describe("webhook verify", () => {
-  // Answers recorded from Python's verify_webhook.
-  const cases: [string, number, unknown][] = [
-    ['{"challenge": "abc"}', 200, { challenge: "abc" }],
-    ['{"type": "url_verification"}', 200, { challenge: "" }],
-    ['{"type": "url_verification", "challenge": 7}', 200, { challenge: 7 }],
-    ['{"type": "other"}', 200, { message: "Verification endpoint" }],
-    ["{}", 200, { message: "Verification endpoint" }],
-    ['["challenge"]', 500, null],
-    ['["type"]', 500, null],
-    ['["x"]', 200, { message: "Verification endpoint" }],
-    ['"has challenge"', 500, null],
-    ['"a type"', 500, null],
-    ['"plain"', 200, { message: "Verification endpoint" }],
-    ["5", 500, null],
-    ["true", 500, null],
-    ["null", 500, null],
-    ["", 400, { detail: "Invalid verification request: not valid JSON" }],
-    ["{bad", 400, { detail: "Invalid verification request: not valid JSON" }],
-    ['﻿{"challenge": 1}', 200, { challenge: 1 }],
-  ];
-  for (const [raw, status, json] of cases) {
-    it(`answers ${JSON.stringify(raw)} with ${status}`, async () => {
+  // Status and exact body recorded from the Python router
+  // (fixtures/make_verify_corpus.py); a 500's body is not compared.
+  for (const c of verifyCorpus as { body_b64: string; status: number; response: string | null }[]) {
+    const raw = Uint8Array.from(atob(c.body_b64), (ch) => ch.charCodeAt(0));
+    const name = new TextDecoder().decode(raw).slice(0, 50);
+    it(`${JSON.stringify(name)} (${raw.length} bytes) answers ${c.status}`, async () => {
       const res = await call("POST", `${W}/verify`, { raw, headers: { "content-type": "application/json" } });
-      expect(res.status).toBe(status);
-      if (json !== null) expect(res.json).toEqual(json);
+      expect(res.status).toBe(c.status);
+      if (c.response !== null) expect(res.text).toBe(c.response);
     });
   }
 });

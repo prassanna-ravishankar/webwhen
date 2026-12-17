@@ -1,92 +1,111 @@
-// Pydantic's HttpUrl: rust-url parses it, and the WHATWG URL parser here is
-// the same standard, so a valid input normalizes to URL.href (str(HttpUrl)).
-// JS only throws "Invalid URL" on a failure, so the reason rust-url gives is
-// worked out from the input's authority. Tested against answers recorded from
-// pydantic (test/fixtures/url-corpus.json).
+// Pydantic's HttpUrl: rust-url parses it, and the WHATWG URL parser here
+// follows the same standard, so a valid ASCII-host input normalizes to
+// URL.href (str(HttpUrl)). JS only throws "Invalid URL" on a failure, so the
+// reason rust-url gives is worked out from the input's authority. Tested
+// against answers recorded from pydantic (test/fixtures/url-corpus.json).
+//
+// Refused with IDN_NOT_PORTED (url_parsing, as Python's IDNA errors are):
+// hosts that are internationalized, as raw non-ASCII, percent-encoded
+// non-ASCII or xn-- labels. The runtime's UTS46 tables differ from rust-url's
+// (it maps away code points rust-url rejects, and checks no bidi rules), so
+// these are not accepted at all. Python accepts the valid ones.
 import type { Check } from "./validate";
 
-const MAX_LENGTH = 2083;
+export const IDN_NOT_PORTED = "internationalized domain names are not supported here";
+const MAX_BYTES = 2083;
 const SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
-// The WHATWG parser strips leading and trailing C0 controls and spaces, and
-// removes tabs and newlines anywhere.
-const clean = (v: string) => v.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, "").replace(/[\t\n\r]/g, "");
 const SPECIAL = new Set(["http", "https", "ws", "wss", "ftp", "file"]);
+// WHATWG strips leading and trailing C0 controls and spaces, and removes tabs
+// and newlines anywhere.
+const clean = (v: string) => v.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, "").replace(/[\t\n\r]/g, "");
+// WHATWG's forbidden host code points (opaque hosts), and the domain ones,
+// which add C0 controls, % and DEL.
+const FORBIDDEN_HOST = /[\x00\t\n\r #/:<>?@[\\\]^|]/;
+const FORBIDDEN_DOMAIN = /[\x00-\x20#/:<>?@[\\\]^|%\x7f]/;
+// Code points UTS46 maps to nothing.
+const IGNORED = /[\u00ad\u034f\u180b-\u180f\u200b\u2060\ufe00-\ufe0f\ufeff]/gu;
 
-// rust-url's ParseError for an input the WHATWG parser refused.
+// The authority of a cleaned URL with a scheme: [userinfo@]host[:port].
+function authority(s: string, scheme: string, special: boolean): string | null {
+  const rest = s.slice(scheme.length + 1);
+  if (special) return rest.replace(/^[/\\]+/, "").split(/[/\\?#]/)[0];
+  return rest.startsWith("//") ? rest.slice(2).split(/[/?#]/)[0] : null;
+}
+
+// Split host and port, keeping an IPv6 literal whole.
+function hostPort(hp: string): { host: string; port: string | null } {
+  const end = hp.startsWith("[") ? hp.indexOf("]") + 1 : 0;
+  const colon = hp.indexOf(":", end > 0 ? end : 0);
+  return colon < 0 ? { host: hp, port: null } : { host: hp.slice(0, colon), port: hp.slice(colon + 1) };
+}
+
+const pctDecodedBytes = (s: string): number[] => {
+  const out: number[] = [];
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "%" && /^[0-9a-fA-F]{2}$/.test(s.slice(i + 1, i + 3))) {
+      out.push(parseInt(s.slice(i + 1, i + 3), 16));
+      i += 2;
+    } else out.push(...new TextEncoder().encode(s[i]));
+  }
+  return out;
+};
+const internationalHost = (host: string) => /[^\x00-\x7f]/.test(host) || pctDecodedBytes(host).some((b) => b >= 0x80);
+
+// rust-url's ParseError for an input the WHATWG parser refused. The host is
+// checked before the port, as rust-url does.
 function parseError(v: string): string {
   const s = clean(v);
   const m = SCHEME.exec(s);
-  if (!m || !SPECIAL.has(m[0].slice(0, -1).toLowerCase())) return "relative URL without a base";
-  const rest = s.slice(m[0].length).replace(/^[/\\]+/, "");
-  const authority = rest.split(/[/\\?#]/)[0];
-  const host = authority.slice(authority.lastIndexOf("@") + 1);
+  if (!m) return "relative URL without a base";
+  const scheme = m[0].slice(0, -1).toLowerCase();
+  const special = SPECIAL.has(scheme);
+  const auth = authority(s, scheme, special);
+  if (auth === null) return "relative URL without a base";
+  const at = auth.lastIndexOf("@");
+  const { host, port } = hostPort(auth.slice(at + 1));
+  const portBad = port !== null && port !== "" && (!/^\d+$/.test(port) || Number(port) > 65535);
+  if (host === "") return special || at >= 0 || port !== null ? "empty host" : portBad ? "invalid port number" : "relative URL without a base";
   if (host.startsWith("[")) {
-    const close = host.indexOf("]");
-    if (close < 0) return "invalid IPv6 address";
-    const port = host.slice(close + 1);
-    return port === "" || port === ":" || /^:\d+$/.test(port) ? (/^:\d+$/.test(port) && Number(port.slice(1)) > 65535 ? "invalid port number" : "invalid IPv6 address") : "invalid port number";
-  }
-  const colon = host.indexOf(":");
-  const name = colon < 0 ? host : host.slice(0, colon);
-  if (name === "") return "empty host";
-  if (colon >= 0) {
-    const port = host.slice(colon + 1);
-    if (port !== "" && (!/^\d+$/.test(port) || Number(port) > 65535)) return "invalid port number";
-  }
-  // A host whose last label is numeric is parsed as IPv4.
-  const labels = name.replace(/\.$/, "").split(".");
-  if (/^(0[xX][0-9a-fA-F]*|\d+)$/.test(labels[labels.length - 1])) return "invalid IPv4 address";
-  return "invalid international domain name";
-}
-
-// RFC 3492 decoding of one Punycode label body; null when malformed.
-function punyDecode(input: string): number[] | null {
-  const base = 36, tMin = 1, tMax = 26, skew = 38, damp = 700;
-  const out: number[] = [];
-  const cut = input.lastIndexOf("-");
-  for (const ch of cut > 0 ? input.slice(0, cut) : "") {
-    if (ch.charCodeAt(0) >= 0x80) return null;
-    out.push(ch.charCodeAt(0));
-  }
-  const digit = (c: number) => (c >= 48 && c < 58 ? c - 22 : c >= 65 && c < 91 ? c - 65 : c >= 97 && c < 123 ? c - 97 : base);
-  const adapt = (delta: number, points: number, first: boolean) => {
-    delta = first ? Math.floor(delta / damp) : delta >> 1;
-    delta += Math.floor(delta / points);
-    let k = 0;
-    for (; delta > ((base - tMin) * tMax) >> 1; k += base) delta = Math.floor(delta / (base - tMin));
-    return k + Math.floor(((base - tMin + 1) * delta) / (delta + skew));
-  };
-  let n = 128, i = 0, bias = 72;
-  for (let pos = cut > 0 ? cut + 1 : 0; pos < input.length; ) {
-    const oldi = i;
-    for (let w = 1, k = base; ; k += base) {
-      if (pos >= input.length) return null;
-      const d = digit(input.charCodeAt(pos++));
-      if (d >= base) return null;
-      i += d * w;
-      if (i > 0x7fffffff) return null;
-      const t = k <= bias ? tMin : k >= bias + tMax ? tMax : k - bias;
-      if (d < t) break;
-      w *= base - t;
+    if (!host.endsWith("]")) return "invalid IPv6 address";
+    try {
+      new URL(`https://${host}/`);
+    } catch {
+      return "invalid IPv6 address";
     }
-    bias = adapt(i - oldi, out.length + 1, oldi === 0);
-    n += Math.floor(i / (out.length + 1));
-    i %= out.length + 1;
-    if (n > 0x10ffff) return null;
-    out.splice(i++, 0, n);
+    return portBad ? "invalid port number" : "invalid IPv6 address";
   }
-  return out;
+  if (!special) return FORBIDDEN_HOST.test(host.replace(/%[0-9a-fA-F]{2}/g, "")) ? "invalid domain character" : portBad ? "invalid port number" : "relative URL without a base";
+  // rust-url percent-decodes the host and runs UTS46 on it (an
+  // internationalized host is not ported; see above), then parses IPv4,
+  // then the port.
+  const decoded = new TextDecoder().decode(new Uint8Array(pctDecodedBytes(host)));
+  if (decoded.replace(IGNORED, "") === "") return "empty host";
+  if (internationalHost(host) || decoded.split(".").some((l) => /^xn--/i.test(l))) return IDN_NOT_PORTED;
+  if (FORBIDDEN_DOMAIN.test(decoded)) return "invalid international domain name";
+  const labels = decoded.replace(/\.$/, "").split(".");
+  if (/^(0[xX][0-9a-fA-F]*|\d+)$/.test(labels[labels.length - 1])) {
+    try {
+      new URL(`https://${host}/`);
+    } catch {
+      return "invalid IPv4 address";
+    }
+  }
+  return portBad ? "invalid port number" : "invalid international domain name";
 }
 
-// IDNA's check on an xn-- label the WHATWG parser passes through as is (UTS46,
-// non-transitional): it must decode, to something not all ASCII, that its
-// mapping (NFKC and lowercase, approximately) leaves unchanged, with no
-// control or unassigned code points and no leading combining mark.
-function validALabel(label: string): boolean {
-  const cps = punyDecode(label.slice(4).toLowerCase());
-  if (!cps || cps.length === 0 || cps.every((c) => c < 0x80)) return false;
-  const u = String.fromCodePoint(...cps);
-  return u === u.normalize("NFKC").toLowerCase() && !/[\p{C}.]/u.test(u) && !/^\p{M}/u.test(u);
+// rust-url leaves a literal ^ in the path, where the runtime encodes it as
+// %5E: put back the ones the input had (a %5E the input wrote stays).
+function pathCaret(v: string, url: URL): string {
+  const SENTINEL = "";
+  if (!v.includes("^") || v.includes(SENTINEL) || /%EF%A3%BF/i.test(v)) return url.href;
+  let marked: URL;
+  try {
+    marked = new URL(v.replaceAll("^", SENTINEL));
+  } catch {
+    return url.href;
+  }
+  const tail = url.pathname + url.search + url.hash;
+  return url.href.slice(0, url.href.length - tail.length) + marked.pathname.replaceAll("%EF%A3%BF", "^") + url.search + url.hash;
 }
 
 export const httpUrl: Check<string> = (v, loc, errs) => {
@@ -94,8 +113,9 @@ export const httpUrl: Check<string> = (v, loc, errs) => {
     errs.push({ type: "url_type", loc, msg: "URL input should be a string or URL", input: v });
     return;
   }
-  if (v.length > MAX_LENGTH) {
-    errs.push({ type: "url_too_long", loc, msg: `URL should have at most ${MAX_LENGTH} characters`, input: v, ctx: { max_length: MAX_LENGTH } });
+  // pydantic-core counts the UTF-8 bytes of the raw input.
+  if (new TextEncoder().encode(v).length > MAX_BYTES) {
+    errs.push({ type: "url_too_long", loc, msg: `URL should have at most ${MAX_BYTES} characters`, input: v, ctx: { max_length: MAX_BYTES } });
     return;
   }
   const parsing = (error: string) => errs.push({ type: "url_parsing", loc, msg: `Input should be a valid URL, ${error}`, input: v, ctx: { error } });
@@ -106,11 +126,16 @@ export const httpUrl: Check<string> = (v, loc, errs) => {
   } catch {
     return void parsing(parseError(v));
   }
+  // rust-url parses the host before pydantic checks the scheme, so an
+  // internationalized host is refused first.
+  const special = SPECIAL.has(url.protocol.slice(0, -1));
+  const auth = authority(clean(v), url.protocol.slice(0, -1), special) ?? "";
+  const rawHost = hostPort(auth.slice(auth.lastIndexOf("@") + 1)).host;
+  if (special && (internationalHost(rawHost) || url.hostname.split(".").some((l) => /^xn--/i.test(l)))) return void parsing(IDN_NOT_PORTED);
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     errs.push({ type: "url_scheme", loc, msg: "URL scheme should be 'http' or 'https'", input: v, ctx: { expected_schemes: "'http' or 'https'" } });
     return;
   }
   if (url.hostname === "") return void parsing("empty host");
-  if (url.hostname.split(".").some((l) => /^xn--/i.test(l) && !validALabel(l))) return void parsing("invalid international domain name");
-  return url.href;
+  return pathCaret(v, url);
 };
