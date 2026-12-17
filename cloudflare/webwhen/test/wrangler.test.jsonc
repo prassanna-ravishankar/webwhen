@@ -23,6 +23,9 @@
     { "tag": "v3", "new_sqlite_classes": ["TurnWatch"] }
   ],
   // One Rate Limiting binding per limit the API uses; the route sets the key.
-  "ratelimits": [{ "name": "RL_10", "namespace_id": "1010", "simple": { "limit": 10, "period": 60 } }],
+  "ratelimits": [
+    { "name": "RL_10", "namespace_id": "1010", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RL_3", "namespace_id": "1003", "simple": { "limit": 3, "period": 60 } }
+  ],
   "d1_databases": [{ "binding": "DB", "database_name": "webwhen-test", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../migrations" }]
 }

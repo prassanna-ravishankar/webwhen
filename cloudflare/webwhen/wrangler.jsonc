@@ -20,7 +20,10 @@
   ],
   // The watch health check (detects only).
   // One Rate Limiting binding per limit the API uses; the route sets the key.
-  "ratelimits": [{ "name": "RL_10", "namespace_id": "1010", "simple": { "limit": 10, "period": 60 } }],
+  "ratelimits": [
+    { "name": "RL_10", "namespace_id": "1010", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RL_3", "namespace_id": "1003", "simple": { "limit": 3, "period": 60 } }
+  ],
   "triggers": { "crons": ["*/15 * * * *"] },
   "d1_databases": [
     {

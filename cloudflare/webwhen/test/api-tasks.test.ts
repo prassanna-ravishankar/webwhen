@@ -1,84 +1,16 @@
 // The API's HTTP surface, auth and /api/v1/tasks, against the FastAPI app it
 // replaces. Reference values (422 bodies, uuid5, bcrypt hashes) were produced
 // by the backend's own code. Synthetic data only.
-import { applyD1Migrations, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
-import { env } from "cloudflare:workers";
-import { getAgentByName } from "agents";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import baseline from "../../contract/fixtures/gke-api.json";
-import { type ApiDeps, type ApiEnv, handleApi } from "../src/api/app";
+import type { ApiDeps } from "../src/api/app";
 import { uuid5Dns } from "../src/api/auth";
 import { routeContract } from "../src/api/routes";
 import { d1Time } from "../src/watch/time";
-import type { Env } from "./entry";
+import { apiEnv, call, E, id, newUser, ORIGIN, rsa, seq, setupApi, token, watchOf } from "./api-helpers";
 
-const E = env as unknown as Env;
-const ORIGIN = "https://webwhen.ai";
-let n = 0;
-const id = (p: string) => `${p}000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
-
-// A Clerk-shaped RS256 session token signed with a key made for the run.
-// @clerk/backend 3 accepts only the session-token category in the header.
-let pem = "";
-let signer: CryptoKey;
-const b64url = (b: ArrayBuffer | Uint8Array | string) =>
-  btoa(typeof b === "string" ? b : String.fromCharCode(...new Uint8Array(b as ArrayBuffer)))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-async function token(sub: string, claims: Record<string, unknown> = {}, key: CryptoKey = signer): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
-  const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT", kid: "ins_test", cat: "cl_B7d4PD111AAA" }));
-  const body = b64url(JSON.stringify({ sub, iat: now - 5, nbf: now - 5, exp: now + 60, iss: "https://clerk.example.test", ...claims }));
-  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${head}.${body}`));
-  return `${head}.${body}.${b64url(sig)}`;
-}
-const rsa = () =>
-  crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, [
-    "sign",
-    "verify",
-  ]) as Promise<CryptoKeyPair>;
-
-const apiEnv = (extra: Partial<ApiEnv> = {}) => ({ ...E, CLERK_JWT_KEY: pem, ...extra }) as unknown as ApiEnv;
-
-async function call(method: string, path: string, opts: { token?: string; body?: unknown; raw?: string; headers?: Record<string, string>; env?: ApiEnv; deps?: ApiDeps } = {}) {
-  const headers: Record<string, string> = { ...opts.headers };
-  if (opts.token) headers.authorization = `Bearer ${opts.token}`;
-  let body: string | undefined = opts.raw;
-  if (opts.body !== undefined) {
-    body = JSON.stringify(opts.body);
-    headers["content-type"] ??= "application/json";
-  }
-  const ctx = createExecutionContext();
-  const res = await handleApi(new Request(`https://api.webwhen.ai${path}`, { method, headers, body }), opts.env ?? apiEnv(), ctx, opts.deps);
-  await waitOnExecutionContext(ctx);
-  const text = await res.text();
-  let json: unknown = null;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    json = text;
-  }
-  return { status: res.status, headers: res.headers, json: json as any };
-}
-
-async function newUser() {
-  const userId = id("a1");
-  const clerk = `user_${userId.slice(0, 8)}${n}`;
-  await E.DB.prepare("INSERT INTO users (id, clerk_user_id, email) VALUES (?, ?, ?)").bind(userId, clerk, `${clerk}@example.test`).run();
-  return { userId, clerk, token: await token(clerk) };
-}
-
-const watchOf = (taskId: string) => getAgentByName(E.WATCH, taskId);
-
-beforeAll(async () => {
-  await applyD1Migrations(E.DB, E.TEST_MIGRATIONS);
-  const pair = await rsa();
-  signer = pair.privateKey;
-  const spki = (await crypto.subtle.exportKey("spki", pair.publicKey)) as ArrayBuffer;
-  pem = `-----BEGIN PUBLIC KEY-----\n${btoa(String.fromCharCode(...new Uint8Array(spki))).match(/.{1,64}/g)!.join("\n")}\n-----END PUBLIC KEY-----`;
-});
+beforeAll(setupApi);
 
 describe("HTTP surface", () => {
   it("adds the security headers, and routes as Starlette: 404, 405 with Allow, 307 to the slashed path", async () => {

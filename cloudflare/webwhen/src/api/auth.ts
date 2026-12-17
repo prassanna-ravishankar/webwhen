@@ -18,6 +18,8 @@ export interface User {
   clerkUserId: string;
   // Null until the user's row exists (sync-user creates it).
   email: string | null;
+  // A Clerk session, or an API key (whose email is the row's).
+  via: "clerk" | "api_key";
 }
 
 export interface AuthEnv {
@@ -76,7 +78,7 @@ async function clerkUser(token: string, env: AuthEnv): Promise<User> {
   }
   if (typeof sub !== "string" || !sub) throw unauthorized("Invalid authentication token");
   const row = await env.DB.prepare("SELECT id, email FROM users WHERE clerk_user_id = ?").bind(sub).first<{ id: string; email: string }>();
-  return { id: row?.id ?? (await uuid5Dns(`auth:${sub}`)), clerkUserId: sub, email: row?.email ?? null };
+  return { id: row?.id ?? (await uuid5Dns(`auth:${sub}`)), clerkUserId: sub, email: row?.email ?? null, via: "clerk" };
 }
 
 async function apiKeyUser(key: string, env: AuthEnv, nowMs: () => number): Promise<User> {
@@ -89,7 +91,7 @@ async function apiKeyUser(key: string, env: AuthEnv, nowMs: () => number): Promi
     .first<{ key_id: string; user_id: string; key_hash: string; clerk_user_id: string; email: string }>();
   if (!row || !(await bcrypt.compare(key, row.key_hash))) throw unauthorized("Invalid API key");
   await env.DB.prepare("UPDATE api_keys SET last_used_at = ? WHERE id = ?").bind(d1Time(nowMs()), row.key_id).run();
-  return { id: row.user_id, clerkUserId: row.clerk_user_id, email: row.email };
+  return { id: row.user_id, clerkUserId: row.clerk_user_id, email: row.email, via: "api_key" };
 }
 
 // uuid.uuid5(uuid.NAMESPACE_DNS, name).
