@@ -79,9 +79,10 @@
       "preview_urls": false,
       // Staging uses webwhen-dev and its own token (spend limit $10/week).
       // Its secrets are only these: no search or Composio keys, so it spends
-      // only on Gemini. With no EMAIL_TO_RECIPIENTS in its vars, every user
+      // only on Gemini; CLERK_SECRET_KEY (the shared Clerk instance) for the
+      // rehearsal's sign-in. With no EMAIL_TO_RECIPIENTS in its vars, every user
       // email goes to ALERT_TO instead, so staging never reaches a user.
-      "secrets": { "required": ["GEMINI_API_KEY", "GATEWAY_TOKEN", "ALERT_TO"] },
+      "secrets": { "required": ["GEMINI_API_KEY", "GATEWAY_TOKEN", "ALERT_TO", "CLERK_SECRET_KEY"] },
       "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["alerts@mail.webwhen.ai", "notify@mail.webwhen.ai"] }],
       "vars": {
         "ACCOUNT_ID": "44de3741e899093fa63d8486dd17bf6d",
