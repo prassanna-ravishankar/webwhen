@@ -16,6 +16,7 @@ export { TestJudge } from "./judge-entry";
 export interface Env extends DeliverEnv {
   WORLD: DurableObjectNamespace<FakeWorld>;
   DELIVER: Workflow;
+  DELIVER_D1: Workflow;
   WATCH: DurableObjectNamespace<TestWatch>;
   TURN: DurableObjectNamespace<TurnWatch>;
   JUDGE: DurableObjectNamespace<TestJudge>;
@@ -131,8 +132,10 @@ export class FakeWorld extends DurableObject<Env> implements DeliveryRecords {
     return this.s.webhook;
   }
 
-  async openWebhook(d: { executionId: string; url: string; payload: string; fingerprint: string }): Promise<void> {
-    this.s.deliveries[d.executionId] ??= { url: d.url, payload: d.payload, fingerprint: d.fingerprint, attempts: [], closed: null };
+  async openWebhook(d: { executionId: string; url: string; payload: string; fingerprint: string }): Promise<{ fingerprint: string; state: "open" | "delivered" | "failed" }> {
+    const row = (this.s.deliveries[d.executionId] ??= { url: d.url, payload: d.payload, fingerprint: d.fingerprint, attempts: [], closed: null });
+    const state = row.attempts.some((a) => a.ok) ? "delivered" : row.closed !== null || row.attempts.some((a) => !a.ok && a.nextRetryAtMs === null) ? "failed" : "open";
+    return { fingerprint: row.fingerprint, state };
   }
 
   async recordWebhookAttempt(a: Omit<AttemptRow, "recordedAtMs"> & { executionId: string }): Promise<void> {
@@ -200,6 +203,18 @@ export class TestDeliverWorkflow extends DeliverWorkflow<Env> {
       fetch: (input, init) => world.fetch(new Request(input, init)),
       novu: { apiUrl: NOVU_URL, secretKey: "test-only" },
       now: () => Date.now(),
+    };
+  }
+}
+
+// The production ports (D1 records), with Novu and the receivers on FakeWorld.
+export class D1DeliverWorkflow extends DeliverWorkflow<Env> {
+  protected ports(): Ports {
+    const world = this.env.WORLD.get(this.env.WORLD.idFromName("world"));
+    return {
+      ...super.ports(),
+      fetch: (input, init) => world.fetch(new Request(input, init)),
+      novu: { apiUrl: NOVU_URL, secretKey: "test-only" },
     };
   }
 }

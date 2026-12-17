@@ -47,8 +47,12 @@ export interface DeliveryRecords {
   // webhooks are off or incomplete.
   webhookConfig(taskId: string): Promise<WebhookConfig | null>;
   // One webhook_deliveries row per execution, holding the immutable event.
-  // Idempotent per execution.
-  openWebhook(d: { executionId: string; taskId: string; url: string; payload: string; fingerprint: string }): Promise<void>;
+  // Idempotent per execution: a repeat open changes nothing and returns the
+  // stored row's fingerprint and state, which attempts are checked against.
+  openWebhook(d: { executionId: string; taskId: string; url: string; payload: string; fingerprint: string }): Promise<{
+    fingerprint: string;
+    state: "open" | "delivered" | "failed";
+  }>;
   // The outcome of attempt N. Idempotent per (execution, attempt); an attempt
   // never overwrites a later one. nextRetryAtMs null with ok false is final.
   recordWebhookAttempt(a: {
