@@ -7,7 +7,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { DeliveryRecords, EmailIntent, EmailSendStatus, Ports, WebhookConfig } from "../src/deliver/ports";
 import type { WebhookEvent } from "../src/deliver/webhook";
 import { type DeliverEnv, DeliverWorkflow } from "../src/deliver/workflow";
-import { type TurnResult, type WakePayload, WatchAgent } from "../src/watch/agent";
+import { type TurnPorts, type TurnResult, type WakePayload, WatchAgent } from "../src/watch/agent";
 import type { WatchStore } from "../src/watch/store";
 import type { TestJudge } from "./judge-entry";
 
@@ -17,6 +17,7 @@ export interface Env extends DeliverEnv {
   WORLD: DurableObjectNamespace<FakeWorld>;
   DELIVER: Workflow;
   WATCH: DurableObjectNamespace<TestWatch>;
+  TURN: DurableObjectNamespace<TurnWatch>;
   JUDGE: DurableObjectNamespace<TestJudge>;
   DB: D1Database;
   TEST_MIGRATIONS: D1Migration[];
@@ -289,5 +290,77 @@ export class TestWatch extends WatchAgent<Env> {
     if (step === "hang") return new Promise<never>(() => {});
     if (step === "throw") throw new Error("injected: turn failed");
     return step ?? { nextRun: null };
+  }
+}
+
+// --- The real turn -----------------------------------------------------------
+
+// The production turn against D1, the scripted TestJudge and the Deliver
+// Workflow wired to FakeWorld, with faults on its ports. Faults live in memory,
+// so an eviction clears them, as a restart would.
+export interface TurnFaults {
+  judgeError?: string; // the judge call throws this
+  judgeHang?: boolean; // the judge never answers
+  hangAfterDeliver?: boolean; // delivery starts, then the turn is stuck
+  budgetMs?: number;
+  graceMs?: number;
+  hangAfterRecord?: boolean; // the result is written, then the turn is stuck
+  recordFailureDown?: boolean;
+  mergeDown?: boolean;
+  deliverFails?: boolean;
+}
+
+export class TurnWatch extends WatchAgent<Env> {
+  private f: TurnFaults = {};
+
+  async setTurnFaults(f: TurnFaults): Promise<void> {
+    this.f = f;
+  }
+
+  async current(): Promise<unknown> {
+    return this.ctx.storage.get("run");
+  }
+
+  protected turnBudgetMs(): number {
+    return this.f.budgetMs ?? super.turnBudgetMs();
+  }
+
+  protected judgeGraceMs(): number {
+    return this.f.graceMs ?? super.judgeGraceMs();
+  }
+
+  protected turnPorts(): TurnPorts {
+    const real = super.turnPorts();
+    const f = this.f;
+    const records = real.records;
+    return {
+      records: {
+        openExecution: (...a) => records.openExecution(...a),
+        loadTask: (id) => records.loadTask(id),
+        history: (id, n) => records.history(id, n),
+        lastNotification: (id) => records.lastNotification(id),
+        recordSuccess: async (...a) => {
+          await records.recordSuccess(...a);
+          if (f.hangAfterRecord) await new Promise<never>(() => {});
+        },
+        rename: (...a) => records.rename(...a),
+        // The real merge logs and returns on a D1 error; so does this one.
+        mergeResult: (...a) => (f.mergeDown ? Promise.resolve() : records.mergeResult(...a)),
+        recordFailure: (r) => (f.recordFailureDown ? Promise.reject(new Error("injected: D1 unreachable")) : records.recordFailure(r)),
+      },
+      judge: (taskId) => {
+        if (f.judgeError) {
+          const message = f.judgeError;
+          return { judge: () => Promise.reject(new Error(message)) };
+        }
+        if (f.judgeHang) return { judge: () => new Promise<never>(() => {}) };
+        return real.judge(taskId);
+      },
+      deliver: async (p) => {
+        if (f.deliverFails) throw new Error("injected: workflow binding unavailable");
+        await real.deliver(p);
+        if (f.hangAfterDeliver) await new Promise<never>(() => {});
+      },
+    };
   }
 }
