@@ -10,6 +10,7 @@ import { model, str, uuid } from "./validate";
 type Row = Record<string, unknown>;
 
 const SYNC_FIRST = "User not found. Please sync user first.";
+const ACTIVE_KEY = "You already have an active API key. Please revoke it before creating a new one.";
 const bit = (v: unknown) => v === 1 || v === true;
 
 // UserRead, in its field order.
@@ -124,14 +125,20 @@ async function createKey(c: ApiCtx, params: Record<string, string>): Promise<unk
     .bind(caller(c).clerkUserId)
     .first<{ id: string; active: number }>();
   if (!u) throw new HttpError(404, SYNC_FIRST);
-  if (u.active > 0) throw new HttpError(400, "You already have an active API key. Please revoke it before creating a new one.");
+  if (u.active > 0) throw new HttpError(400, ACTIVE_KEY);
   const key = `sk_${tokenUrlsafe(32)}`;
   const hash = await bcrypt.hash(key, 12);
+  // Guarded: a concurrent create (another token of the same user) that got
+  // its key in first leaves this one refused, not a second active key.
   const row = await c.db
-    .prepare("INSERT INTO api_keys (id, user_id, key_prefix, key_hash, name, created_at, is_active) VALUES (?, ?, ?, ?, ?, ?, 1) RETURNING *")
-    .bind(crypto.randomUUID(), u.id, `${key.slice(0, 15)}...`, hash, (body as { name: string }).name, d1Time(c.now()))
+    .prepare(
+      `INSERT INTO api_keys (id, user_id, key_prefix, key_hash, name, created_at, is_active)
+       SELECT ?, ?, ?, ?, ?, ?, 1 WHERE NOT EXISTS (SELECT 1 FROM api_keys WHERE user_id = ? AND is_active = 1) RETURNING *`,
+    )
+    .bind(crypto.randomUUID(), u.id, `${key.slice(0, 15)}...`, hash, (body as { name: string }).name, d1Time(c.now()), u.id)
     .first<Row>();
-  return { key, key_info: keyOut(row!) };
+  if (!row) throw new HttpError(400, ACTIVE_KEY);
+  return { key, key_info: keyOut(row) };
 }
 
 async function listKeys(c: ApiCtx, params: Record<string, string>): Promise<unknown> {
@@ -146,6 +153,8 @@ async function revokeKey(c: ApiCtx, params: Record<string, string>): Promise<unk
   const { path } = await validated(c, params, { path: { key_id: uuid } });
   const u = await byClerkId(c);
   if (!u) throw new HttpError(404, "User not found");
+  // Python's query also sets updated_at, a column api_keys does not have, so
+  // every revoke there is a 500 (#470). This one revokes.
   const row = await c.db.prepare("UPDATE api_keys SET is_active = 0 WHERE id = ? AND user_id = ? RETURNING id").bind(path.key_id, u.id).first();
   if (!row) throw new HttpError(404, "API key not found");
   return { status: "revoked" };

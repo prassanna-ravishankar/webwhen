@@ -69,6 +69,18 @@ describe("/auth/sync-user", () => {
     expect(await verified(clerk)).toEqual(["alt@example.test"]);
   });
 
+  it("a NULL list takes the new email; an email already listed is not added twice", async () => {
+    const clerk = fresh();
+    const t = await token(clerk);
+    await call("POST", "/auth/sync-user", { token: t, deps: profile({ email: `${clerk}@example.test` }) });
+    await E.DB.prepare("UPDATE users SET verified_notification_emails = NULL WHERE clerk_user_id = ?").bind(clerk).run();
+    await call("POST", "/auth/sync-user", { token: t, deps: profile({ email: `b.${clerk}@example.test` }) });
+    expect(await verified(clerk)).toEqual([`b.${clerk}@example.test`]);
+    await E.DB.prepare("UPDATE users SET verified_notification_emails = ? WHERE clerk_user_id = ?").bind(JSON.stringify([`b.${clerk}@example.test`, `c.${clerk}@example.test`]), clerk).run();
+    await call("POST", "/auth/sync-user", { token: t, deps: profile({ email: `c.${clerk}@example.test` }) });
+    expect(await verified(clerk)).toEqual([`c.${clerk}@example.test`]);
+  });
+
   it("answers Clerk failures as Python's auth dependency does", async () => {
     const t = await token(fresh());
     expect(await call("POST", "/auth/sync-user", { token: t, deps: profile(new Error("clerk down")) })).toMatchObject({
@@ -99,6 +111,7 @@ describe("/auth/api-keys", () => {
     expect(key).toMatch(/^sk_[A-Za-z0-9_-]{43}$/);
     expect(Object.keys(made.json.key_info)).toEqual(["id", "user_id", "key_prefix", "name", "created_at", "last_used_at", "is_active"]);
     expect(made.json.key_info).toMatchObject({ user_id: u.userId, key_prefix: `${key.slice(0, 15)}...`, name: "ci", last_used_at: null, is_active: true });
+    expect(made.json.key_info.created_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{6})?Z$/);
     const hash = await E.DB.prepare("SELECT key_hash FROM api_keys WHERE id = ?").bind(made.json.key_info.id).first<string>("key_hash");
     expect(hash).toMatch(/^\$2b\$12\$/);
     expect(await bcrypt.compare(key, hash!)).toBe(true);
@@ -119,6 +132,10 @@ describe("/auth/api-keys", () => {
     expect(await call("DELETE", `/auth/api-keys/${made.json.key_info.id}`, { token: u.token })).toMatchObject({ status: 200, json: { status: "revoked" } });
     expect(await call("GET", "/auth/me", { token: key })).toMatchObject({ status: 401, json: { detail: "Invalid API key" } });
     expect((await call("GET", "/auth/api-keys", { token: u.token })).json[0].is_active).toBe(false);
+    // Revoked, a new key can be made; the list is newest first.
+    const second = await call("POST", "/auth/api-keys", { token: u.token, body: { name: "second" } });
+    expect(second.status).toBe(200);
+    expect((await call("GET", "/auth/api-keys", { token: u.token })).json.map((x: { name: string }) => x.name)).toEqual(["second", "ci"]);
     expect((await call("GET", "/auth/api-keys", { token: await token(fresh()) })).json).toEqual([]);
   });
 
@@ -127,6 +144,25 @@ describe("/auth/api-keys", () => {
     const key = (await call("POST", "/auth/api-keys", { token: u.token, body: { name: "sdk" } })).json.key;
     const synced = await call("POST", "/auth/sync-user", { token: key, deps: profile(new Error("clerk down")) });
     expect(synced).toMatchObject({ status: 200, json: { created: false, user: { email: `${u.clerk}@example.test`, first_name: null } } });
+  });
+
+  it("a key can revoke itself; it stops working at once", async () => {
+    const u = await newUser();
+    const made = (await call("POST", "/auth/api-keys", { token: u.token, body: { name: "self" } })).json;
+    expect(await call("DELETE", `/auth/api-keys/${made.key_info.id}`, { token: made.key })).toMatchObject({ status: 200, json: { status: "revoked" } });
+    expect(await call("GET", "/auth/me", { token: made.key })).toMatchObject({ status: 401, json: { detail: "Invalid API key" } });
+  });
+
+  it("refuses a second active key made concurrently through another token", async () => {
+    const u = await newUser();
+    const key = (await call("POST", "/auth/api-keys", { token: u.token, body: { name: "one" } })).json.key;
+    await E.DB.prepare("UPDATE api_keys SET is_active = 0 WHERE key_prefix = ?").bind(`${key.slice(0, 15)}...`).run();
+    const [a, b] = await Promise.all([
+      call("POST", "/auth/api-keys", { token: u.token, body: { name: "a" } }),
+      call("POST", "/auth/api-keys", { token: await token(u.clerk, { sid: "other" }), body: { name: "b" } }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 400]);
+    expect(await E.DB.prepare("SELECT COUNT(*) AS n FROM api_keys WHERE user_id = ? AND is_active = 1").bind(u.userId).first<number>("n")).toBe(1);
   });
 
   it("limits creation to 3 a minute, after validation", async () => {
