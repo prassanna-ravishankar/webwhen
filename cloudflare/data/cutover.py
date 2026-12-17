@@ -30,6 +30,7 @@ from migrate import ALL_TABLES, d1_query, read_export, scheduler_mismatches, tar
 from spec import TABLES
 
 DUE_MARGIN = timedelta(minutes=45)
+TICK_SLACK = timedelta(seconds=60)
 
 
 def _now(text: str | None) -> datetime:
@@ -46,16 +47,20 @@ def gate_counts(export, now: datetime) -> dict[str, int]:
     due_soon = sum(
         1 for t in active if (due := _ts(t["next_run"])) is not None and due < now + DUE_MARGIN
     )
-    running = sum(1 for e in export.rows.get("task_executions", []) if e["status"] == "running")
+    # Both pending (row created, run not started) and running are in flight.
+    in_flight = sum(
+        1 for e in export.rows.get("task_executions", []) if e["status"] in ("pending", "running")
+    )
+    # Rows without config_hash predate managed delivery: nothing retries them.
     pending = sum(
         1
         for d in export.rows.get("webhook_deliveries", [])
-        if d["delivered_at"] is None and d["failed_at"] is None
+        if d["config_hash"] is not None and d["delivered_at"] is None and d["failed_at"] is None
     )
     return {
         "active watches": len(active),
         "scheduler mismatches": scheduler_mismatches(export),
-        "running executions": running,
+        "in-flight executions": in_flight,
         "pending webhook deliveries": pending,
         "active watches due within 45 min": due_soon,
     }
@@ -120,7 +125,9 @@ def seeded_problems(
     if report_row is None:
         return problems + ["no health report yet"]
     checked = _ts(report_row["checked_at"])
-    if since is not None and (checked is None or checked <= since):
+    # A report is stamped with its tick's scheduled time, which can be a few
+    # seconds before the claim; the report before that is a full tick earlier.
+    if since is not None and (checked is None or checked <= since - TICK_SLACK):
         problems.append("no health report since the request")
     report = json.loads(report_row["report"])
     if report.get("active") != active:

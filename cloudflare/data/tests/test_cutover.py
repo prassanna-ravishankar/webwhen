@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from cutover import DUE_MARGIN, gate_counts, seeded_problems
-from migrate import DATABASE, Export, d1_query, wrangler
+from migrate import DATABASE, WORKER_DIR, Export, d1_query, wrangler
 from spec import TABLES
 
 HERE = Path(__file__).resolve().parent
@@ -57,7 +57,7 @@ def test_gate_passes_a_quiet_freeze():
     assert counts == {
         "active watches": 1,
         "scheduler mismatches": 0,
-        "running executions": 0,
+        "in-flight executions": 0,
         "pending webhook deliveries": 0,
         "active watches due within 45 min": 0,
     }
@@ -72,9 +72,15 @@ def test_gate_counts_every_reason_to_stop():
         _export(
             [due, drifted],
             [_job(due, soon), _job(drifted, later + DUE_MARGIN)],
-            [_row("task_executions", status="running"), _row("task_executions", status="success")],
             [
-                _row("webhook_deliveries", delivered_at=None, failed_at=None),
+                _row("task_executions", status="running"),
+                _row("task_executions", status="pending"),
+                _row("task_executions", status="success"),
+            ],
+            [
+                _row("webhook_deliveries", config_hash="h", delivered_at=None, failed_at=None),
+                # Legacy (no config_hash): never retried, so never pending.
+                _row("webhook_deliveries", config_hash=None, delivered_at=None, failed_at=None),
                 _row(
                     "webhook_deliveries", delivered_at="2030-01-01T00:00:00+00:00", failed_at=None
                 ),
@@ -86,7 +92,7 @@ def test_gate_counts_every_reason_to_stop():
         NOW,
     )
     assert counts["scheduler mismatches"] == 1
-    assert counts["running executions"] == 1
+    assert counts["in-flight executions"] == 2
     assert counts["pending webhook deliveries"] == 1
     assert counts["active watches due within 45 min"] == 1
 
@@ -102,7 +108,10 @@ def test_seeded_wants_a_claimed_request_and_a_clean_report_after_it():
         "seed request not claimed yet (or re-requested after an error)"
     ]
     assert seeded_problems(0, None, 2, since) == ["no health report yet"]
-    old = {**report, "checked_at": "2030-01-07T09:00:00.000Z"}
+    # Stamped with the tick's scheduled time, just before the request: still counts.
+    tick = {**report, "checked_at": "2030-01-07T09:00:30.000Z"}
+    assert seeded_problems(0, tick, 2, since) == []
+    old = {**report, "checked_at": "2030-01-07T08:45:00.000Z"}
     assert seeded_problems(0, old, 2, since) == ["no health report since the request"]
     drift = {
         **report,
@@ -125,10 +134,9 @@ def _cutover(*args: str) -> subprocess.CompletedProcess:
 
 def test_flags_on_a_local_d1(tmp_path):
     local = ["--local", "--persist-to", str(tmp_path / "d1")]
-    try:
-        wrangler("d1", "migrations", "apply", DATABASE, *local)
-    except SystemExit as e:  # wrangler not installed in this checkout
-        pytest.skip(str(e))
+    if not (WORKER_DIR / "node_modules" / ".bin" / "wrangler").exists():
+        pytest.skip("wrangler is not installed in cloudflare/webwhen")
+    wrangler("d1", "migrations", "apply", DATABASE, *local)  # a failure here fails the test
 
     # Migrations leave the kill switch on.
     assert _cutover("paused", *local).returncode == 0
