@@ -1,0 +1,211 @@
+{
+  "users": [
+    {
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "clerk_user_id": "user_seed_one",
+      "email": "one@example.test",
+      "is_active": true,
+      "created_at": "2030-01-01T00:00:00.000000Z",
+      "updated_at": "2030-01-01T00:00:00.000000Z"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "clerk_user_id": "user_seed_two",
+      "email": "two@example.test",
+      "is_active": true,
+      "created_at": "2030-01-01T00:00:00.000000Z",
+      "updated_at": "2030-01-01T00:00:00.000000Z"
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "clerk_user_id": "user_seed_off",
+      "email": "off@example.test",
+      "is_active": false,
+      "created_at": "2030-01-01T00:00:00.000000Z",
+      "updated_at": "2030-01-01T00:00:00.000000Z"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "b1000000-0000-4000-8000-000000000001",
+      "user_id": "a1000000-0000-4000-8000-000000000001",
+      "name": "Widget & <launch>",
+      "search_query": "Has the synthetic widget shipped?",
+      "condition_description": "General availability \"announced\"",
+      "state": "active",
+      "is_public": true,
+      "view_count": 3,
+      "subscriber_count": 1,
+      "notifications": "[{\"type\": \"email\", \"address\": \"one@example.test\"}]",
+      "notification_channels": "[\"email\"]",
+      "attached_connector_slugs": "[]",
+      "last_known_state": "{\"evidence\": \"Shipped on Tuesday.\"}",
+      "last_execution_id": "c1000000-0000-4000-8000-000000000002",
+      "next_run": "2030-02-01T09:00:00.000000Z",
+      "created_at": "2030-01-02T10:00:00.000000Z",
+      "updated_at": "2030-01-03T10:00:00.250000Z",
+      "state_changed_at": "2030-01-02T10:00:00.000000Z"
+    },
+    {
+      "id": "b1000000-0000-4000-8000-000000000002",
+      "user_id": "a1000000-0000-4000-8000-000000000002",
+      "name": "Quiet public watch",
+      "search_query": "Is the synthetic venue open?",
+      "condition_description": "Doors open",
+      "state": "paused",
+      "is_public": true,
+      "view_count": 9,
+      "subscriber_count": 0,
+      "notifications": "[]",
+      "notification_channels": "[]",
+      "attached_connector_slugs": "[]",
+      "last_known_state": null,
+      "last_execution_id": null,
+      "next_run": null,
+      "created_at": "2030-01-01T10:00:00.000000Z",
+      "updated_at": "2030-01-01T10:00:00.000000Z",
+      "state_changed_at": "2030-01-01T10:00:00.000000Z"
+    },
+    {
+      "id": "b1000000-0000-4000-8000-000000000003",
+      "user_id": "a1000000-0000-4000-8000-000000000001",
+      "name": "Private watch",
+      "search_query": "Private question",
+      "condition_description": "Private condition",
+      "state": "active",
+      "is_public": false,
+      "view_count": 0,
+      "subscriber_count": 0,
+      "notifications": "[]",
+      "notification_channels": "[]",
+      "attached_connector_slugs": "[]",
+      "last_known_state": null,
+      "last_execution_id": null,
+      "next_run": "2030-02-01T09:00:00.000000Z",
+      "created_at": "2030-01-04T10:00:00.000000Z",
+      "updated_at": "2030-01-04T10:00:00.000000Z",
+      "state_changed_at": "2030-01-04T10:00:00.000000Z"
+    }
+  ],
+  "task_executions": [
+    {
+      "id": "c1000000-0000-4000-8000-000000000001",
+      "task_id": "b1000000-0000-4000-8000-000000000001",
+      "status": "success",
+      "started_at": "2030-01-02T11:00:00.000000Z",
+      "completed_at": "2030-01-02T11:01:30.123456Z",
+      "result": "{\"evidence\": \"No announcement yet; the maker's page lists the widget as 'coming soon' with no date, and the press room has nothing newer than last month. Checked twice.\", \"next_run\": \"2030-01-03T11:00:00+00:00\", \"confidence\": 70}",
+      "notification": null,
+      "grounding_sources": "[{\"url\": \"https://example.test/news?a=1&b=2\", \"title\": \"News <room>\"}, {\"url\": \"ftp://example.test/skip\", \"title\": \"skipped\"}]",
+      "created_at": "2030-01-02T11:00:00.000000Z"
+    },
+    {
+      "id": "c1000000-0000-4000-8000-000000000002",
+      "task_id": "b1000000-0000-4000-8000-000000000001",
+      "status": "success",
+      "started_at": "2030-01-03T11:00:00.000000Z",
+      "completed_at": "2030-01-03T11:02:00.000000Z",
+      "result": "{\"evidence\": \"Shipped on Tuesday.\", \"next_run\": null, \"confidence\": 95}",
+      "notification": "The widget shipped & is \"generally available\".",
+      "grounding_sources": "[{\"url\": \"https://example.test/launch\", \"title\": \"Launch\"}]",
+      "created_at": "2030-01-03T11:00:00.000000Z"
+    },
+    {
+      "id": "c1000000-0000-4000-8000-000000000003",
+      "task_id": "b1000000-0000-4000-8000-000000000001",
+      "status": "failed",
+      "started_at": "2030-01-03T12:00:00.000000Z",
+      "completed_at": "2030-01-03T12:00:05.000000Z",
+      "result": null,
+      "notification": null,
+      "grounding_sources": null,
+      "created_at": "2030-01-03T12:00:00.000000Z"
+    },
+    {
+      "id": "c1000000-0000-4000-8000-000000000004",
+      "task_id": "b1000000-0000-4000-8000-000000000003",
+      "status": "success",
+      "started_at": "2030-01-04T11:00:00.000000Z",
+      "completed_at": "2030-01-04T11:01:00.000000Z",
+      "result": "{\"evidence\": \"Private.\"}",
+      "notification": "Private moment",
+      "grounding_sources": "[]",
+      "created_at": "2030-01-04T11:00:00.000000Z"
+    },
+    {
+      "id": "c1000000-0000-4000-8000-000000000005",
+      "task_id": "b1000000-0000-4000-8000-000000000002",
+      "status": "success",
+      "started_at": "2030-01-01T11:00:00.000000Z",
+      "completed_at": "2030-01-01T11:00:40.000000Z",
+      "result": "{}",
+      "notification": null,
+      "grounding_sources": "[]",
+      "created_at": "2030-01-01T11:00:00.000000Z"
+    }
+  ],
+  "task_templates": [
+    {
+      "id": "d1000000-0000-4000-8000-000000000001",
+      "name": "Product launch",
+      "description": "Know when it ships.",
+      "category": "Shopping",
+      "icon": "package",
+      "search_query": "Has X launched?",
+      "condition_description": "X is available",
+      "is_active": true,
+      "created_at": "2030-01-01T00:00:00.000000Z",
+      "updated_at": "2030-01-01T00:00:00.000000Z"
+    },
+    {
+      "id": "d1000000-0000-4000-8000-000000000002",
+      "name": "Back in stock",
+      "description": "Restocks.",
+      "category": "Shopping",
+      "icon": null,
+      "search_query": "Is X in stock?",
+      "condition_description": "X in stock",
+      "is_active": true,
+      "created_at": "2030-01-01T00:00:00.000000Z",
+      "updated_at": "2030-01-01T00:00:00.000000Z"
+    },
+    {
+      "id": "d1000000-0000-4000-8000-000000000003",
+      "name": "Release date",
+      "description": "Dates.",
+      "category": "Media",
+      "icon": "film",
+      "search_query": "When is X out?",
+      "condition_description": "Date announced",
+      "is_active": true,
+      "created_at": "2030-01-01T00:00:00.000000Z",
+      "updated_at": "2030-01-01T00:00:00.000000Z"
+    },
+    {
+      "id": "d1000000-0000-4000-8000-000000000004",
+      "name": "Retired",
+      "description": "Gone.",
+      "category": "Media",
+      "icon": null,
+      "search_query": "q",
+      "condition_description": "c",
+      "is_active": false,
+      "created_at": "2030-01-01T00:00:00.000000Z",
+      "updated_at": "2030-01-01T00:00:00.000000Z"
+    }
+  ],
+  "waitlist": [
+    {
+      "id": "e1000000-0000-4000-8000-000000000001",
+      "email": "first@example.test",
+      "status": "pending",
+      "created_at": "2030-01-01T00:00:00.000000Z"
+    },
+    {
+      "id": "e1000000-0000-4000-8000-000000000002",
+      "email": "invited@example.test",
+      "status": "invited",
+      "created_at": "2030-01-01T00:00:01.000000Z"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 // The API's HTTP surface, auth and /api/v1/tasks, against the FastAPI app it
 // replaces. Reference values (422 bodies, uuid5, bcrypt hashes) were produced
 // by the backend's own code. Synthetic data only.
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import baseline from "../../contract/fixtures/gke-api.json";
 import type { ApiDeps } from "../src/api/app";
@@ -11,6 +11,14 @@ import { d1Time } from "../src/watch/time";
 import { apiEnv, call, E, id, newUser, ORIGIN, rsa, seq, setupApi, token, watchOf } from "./api-helpers";
 
 beforeAll(setupApi);
+
+const frozen = (ms: number) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(ms);
+};
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("HTTP surface", () => {
   it("adds the security headers, and routes as Starlette: 404, 405 with Allow, 307 to the slashed path", async () => {
@@ -198,6 +206,9 @@ describe("tasks", () => {
   });
 
   it("a paused create arms nothing; run_immediately opens a pending run and arms it now", async () => {
+    // Run now arms its wake at the agent's Date.now(): freeze it at the test's
+    // clock (years ahead), so the wake does not fire during the test.
+    frozen(now);
     const u = await newUser();
     const paused = await create(u, { state: "paused" });
     expect(await (await watchOf(paused.id)).pendingWakes()).toEqual([]);
@@ -218,6 +229,9 @@ describe("tasks", () => {
   });
 
   it("POST /execute runs an owned watch now; force replaces an open run; others get 404", async () => {
+    // Run now arms its wake at the agent's Date.now(): freeze it at the test's
+    // clock (years ahead), so the wake does not fire during the test.
+    frozen(now);
     const u = await newUser();
     const other = await newUser();
     const t = await create(u, { state: "paused" });
@@ -241,6 +255,9 @@ describe("tasks", () => {
   });
 
   it("a paused create with run_immediately runs once and arms nothing after", async () => {
+    // Run now arms its wake at the agent's Date.now(): freeze it at the test's
+    // clock (years ahead), so the wake does not fire during the test.
+    frozen(now);
     const u = await newUser();
     const t = await create(u, { state: "paused", run_immediately: true });
     expect(t.immediate_execution_error).toBeNull();

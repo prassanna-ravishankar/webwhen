@@ -2,6 +2,7 @@
 // table drives the router and the route contract (cloudflare/contract/).
 import { contract, type Route } from "./http";
 import type { ApiCtx } from "./ctx";
+import { publicTaskRoutes, rssRoutes, statsRoutes, templateRoutes, waitlistRoutes } from "./public";
 import { taskRoutes } from "./tasks";
 import { userRoutes } from "./users";
 
@@ -15,7 +16,16 @@ const healthRoute: Route<ApiCtx> = {
   handle: async () => ({ status: "healthy", scheduler_leader: true }),
 };
 
-export const routes: Route<ApiCtx>[] = [...userRoutes, ...taskRoutes, healthRoute];
+export const routes: Route<ApiCtx>[] = [
+  ...userRoutes,
+  ...waitlistRoutes,
+  ...rssRoutes,
+  ...taskRoutes,
+  ...templateRoutes,
+  ...publicTaskRoutes,
+  healthRoute,
+  ...statsRoutes,
+];
 
 // The route contract, in extract.py's form, for cloudflare/contract/diff.py.
 export const routeContract = () => contract(routes);

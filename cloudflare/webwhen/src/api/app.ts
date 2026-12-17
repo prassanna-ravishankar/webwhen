@@ -15,9 +15,12 @@ export interface ApiEnv extends AuthEnv {
   WATCH: DurableObjectNamespace<WatchAgent>;
   FRONTEND_URL?: string;
   MAX_ACTIVE_TASKS_PER_USER?: string;
+  MAX_USERS?: string;
   // Rate Limiting bindings, one per limit (RL_10: 10 per 1 minute).
   RL_10?: RateLimit;
   RL_3?: RateLimit;
+  RL_5?: RateLimit;
+  RL_20?: RateLimit;
 }
 
 export interface ApiDeps {
@@ -84,6 +87,8 @@ export async function handleApi(req: Request, env: ApiEnv, ctx: ExecutionContext
           schedule,
           clerkProfile,
           maxActiveTasks: Number(env.MAX_ACTIVE_TASKS_PER_USER ?? 50),
+          maxUsers: Number(env.MAX_USERS ?? 100),
+          frontendUrl: env.FRONTEND_URL || "https://webwhen.ai",
           now,
           waitUntil: (p) => ctx.waitUntil(p),
           rateLimit: async () => {
@@ -100,6 +105,7 @@ export async function handleApi(req: Request, env: ApiEnv, ctx: ExecutionContext
         };
         const body = await route.handle(c, params);
         if (!limited) throw new Error(`${route.method} ${route.path} has a rate limit its handler never applied`);
+        if (body instanceof Response) return body;
         return route.status === 204 ? new Response(null, { status: 204 }) : json(body, route.status);
       } catch (e) {
         if (e instanceof HttpError) return errorResponse(e);

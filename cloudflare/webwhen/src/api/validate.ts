@@ -2,6 +2,7 @@
 // path first, then query, then body in model field order, each in Pydantic's
 // shape ({type, loc, msg, input, ctx?}). The checks implement the Pydantic
 // types the routes use, in Pydantic's lax mode.
+import { validateEmail } from "./email";
 import { HttpError } from "./http";
 
 export type Loc = (string | number)[];
@@ -23,6 +24,16 @@ const quoted = (values: readonly string[]) =>
 export const str: Check<string> = (v, loc, errs) => {
   if (typeof v === "string") return v;
   errs.push({ type: "string_type", loc, msg: "Input should be a valid string", input: v });
+};
+
+// Pydantic's EmailStr: a 422 value_error with email-validator's reason, or
+// the normalized address.
+export const emailStr: Check<string> = (v, loc, errs) => {
+  const s = str(v, loc, errs);
+  if (s === undefined) return;
+  const r = validateEmail(s);
+  if ("email" in r) return r.email;
+  errs.push({ type: "value_error", loc, msg: `value is not a valid email address: ${r.reason}`, input: v, ctx: { reason: r.reason } });
 };
 
 export const nullable =
