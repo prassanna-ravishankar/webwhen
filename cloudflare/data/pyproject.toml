@@ -7,6 +7,9 @@ dependencies = ["asyncpg>=0.30"]
 
 [dependency-groups]
 dev = ["pytest>=8"]
+# notes.py's real mem0 client (the agent's version); tests use a fake.
+# uv run --group notes notes.py emit ...
+notes = ["mem0ai==2.2.1"]
 
 [tool.uv]
 package = false
@@ -23,4 +26,4 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 [tool.ruff.lint.isort]
-known-first-party = ["canonical", "spec", "migrate", "export_pg"]
+known-first-party = ["canonical", "spec", "migrate", "export_pg", "notes"]
