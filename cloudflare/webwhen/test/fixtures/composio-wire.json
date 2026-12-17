@@ -1,0 +1,1798 @@
+{
+ "user_id": "5a5a5a5a-0000-4000-8000-000000000001",
+ "callback_url": "https://api.example.test/api/v1/connectors/callback?user_id=5a5a5a5a-0000-4000-8000-000000000001",
+ "cases": [
+  {
+   "name": "list",
+   "call": "list",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": [
+       {
+        "id": "ca_1",
+        "status": "ACTIVE",
+        "toolkit": {
+         "slug": "notion"
+        },
+        "status_reason": null
+       },
+       {
+        "id": "ca_2",
+        "status": "EXPIRED",
+        "toolkit": "github",
+        "status_reason": "token expired"
+       }
+      ],
+      "next_cursor": null
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "value": [
+    {
+     "connected_account_id": "ca_1",
+     "toolkit_slug": "notion",
+     "status": "ACTIVE",
+     "status_reason": null
+    },
+    {
+     "connected_account_id": "ca_2",
+     "toolkit_slug": "github",
+     "status": "EXPIRED",
+     "status_reason": "token expired"
+    }
+   ]
+  },
+  {
+   "name": "list pages",
+   "call": "list",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": [
+       {
+        "id": "ca_1",
+        "status": "ACTIVE",
+        "toolkit": "notion",
+        "status_reason": null
+       }
+      ],
+      "next_cursor": "a b+c/=*~"
+     }
+    },
+    {
+     "status": 200,
+     "body": {
+      "items": [
+       {
+        "id": "ca_2",
+        "status": "INITIATED",
+        "toolkit": "linear",
+        "status_reason": null
+       }
+      ],
+      "next_cursor": null
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?cursor=a+b%2Bc%2F%3D%2A~&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "value": [
+    {
+     "connected_account_id": "ca_1",
+     "toolkit_slug": "notion",
+     "status": "ACTIVE",
+     "status_reason": null
+    },
+    {
+     "connected_account_id": "ca_2",
+     "toolkit_slug": "linear",
+     "status": "INITIATED",
+     "status_reason": null
+    }
+   ]
+  },
+  {
+   "name": "list malformed items",
+   "call": "list",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": [
+       {
+        "id": "x"
+       },
+       {
+        "id": "ca_1",
+        "status": "ACTIVE",
+        "toolkit": null,
+        "status_reason": null
+       },
+       "x",
+       {
+        "id": "ca_2",
+        "status": "ACTIVE",
+        "toolkit": "notion",
+        "status_reason": null
+       }
+      ],
+      "next_cursor": null
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "value": [
+    {
+     "connected_account_id": "ca_2",
+     "toolkit_slug": "notion",
+     "status": "ACTIVE",
+     "status_reason": null
+    }
+   ]
+  },
+  {
+   "name": "list items string",
+   "call": "list",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": "abc"
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "value": []
+  },
+  {
+   "name": "list items object",
+   "call": "list",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": {
+       "a": 1
+      }
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "value": []
+  },
+  {
+   "name": "list items number",
+   "call": "list",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": 5
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "list items missing",
+   "call": "list",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "next_cursor": null
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "client"
+  },
+  {
+   "name": "list unknown status",
+   "call": "list",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": [
+       {
+        "id": "ca_1",
+        "status": "WEIRD",
+        "toolkit": "notion",
+        "status_reason": null
+       }
+      ],
+      "next_cursor": null
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "list reason not str",
+   "call": "list",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": [
+       {
+        "id": "ca_1",
+        "status": "ACTIVE",
+        "toolkit": "notion",
+        "status_reason": 5
+       }
+      ],
+      "next_cursor": null
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "list bad json",
+   "call": "list",
+   "responses": [
+    {
+     "status": 200,
+     "raw": "not json"
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "list text body",
+   "call": "list",
+   "responses": [
+    {
+     "status": 200,
+     "raw": "not json",
+     "headers": {
+      "content-type": "text/plain"
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "client"
+  },
+  {
+   "name": "list 503 then ok",
+   "call": "list",
+   "responses": [
+    {
+     "status": 503
+    },
+    {
+     "status": 200,
+     "body": {
+      "items": [],
+      "next_cursor": null
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "1"
+     },
+     "body": null
+    }
+   ],
+   "value": []
+  },
+  {
+   "name": "list 503 x3",
+   "call": "list",
+   "responses": [
+    {
+     "status": 503
+    },
+    {
+     "status": 503
+    },
+    {
+     "status": 503
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "1"
+     },
+     "body": null
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "2"
+     },
+     "body": null
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "list 400",
+   "call": "list",
+   "responses": [
+    {
+     "status": 400,
+     "body": {
+      "error": "bad"
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "list 400 should-retry",
+   "call": "list",
+   "responses": [
+    {
+     "status": 400,
+     "headers": {
+      "x-should-retry": "true"
+     }
+    },
+    {
+     "status": 200,
+     "body": {
+      "items": [],
+      "next_cursor": null
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    },
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "1"
+     },
+     "body": null
+    }
+   ],
+   "value": []
+  },
+  {
+   "name": "list 500 should-not-retry",
+   "call": "list",
+   "responses": [
+    {
+     "status": 500,
+     "headers": {
+      "x-should-retry": "false"
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "initiate",
+   "call": "initiate",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": [],
+      "next_cursor": null
+     }
+    },
+    {
+     "status": 201,
+     "body": {
+      "id": "ca_new",
+      "connectionData": {
+       "authScheme": "OAUTH2",
+       "val": {
+        "status": "INITIATED",
+        "redirectUrl": "https://auth.example.test/x"
+       }
+      }
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/connected_accounts",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": {
+      "auth_config": {
+       "id": "ac_aVNdb5ddTSeA"
+      },
+      "connection": {
+       "user_id": "5a5a5a5a-0000-4000-8000-000000000001",
+       "callback_url": "https://api.example.test/api/v1/connectors/callback?user_id=5a5a5a5a-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   ],
+   "value": {
+    "connected_account_id": "ca_new",
+    "status": "INITIATED",
+    "redirect_url": "https://auth.example.test/x"
+   }
+  },
+  {
+   "name": "initiate snake redirect",
+   "call": "initiate",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": [],
+      "next_cursor": null
+     }
+    },
+    {
+     "status": 201,
+     "body": {
+      "id": "ca_new",
+      "connectionData": {
+       "authScheme": "OAUTH2",
+       "val": {
+        "status": "INITIATED",
+        "redirect_url": "https://s.example.test/"
+       }
+      }
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/connected_accounts",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": {
+      "auth_config": {
+       "id": "ac_aVNdb5ddTSeA"
+      },
+      "connection": {
+       "user_id": "5a5a5a5a-0000-4000-8000-000000000001",
+       "callback_url": "https://api.example.test/api/v1/connectors/callback?user_id=5a5a5a5a-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   ],
+   "value": {
+    "connected_account_id": "ca_new",
+    "status": "INITIATED",
+    "redirect_url": "https://s.example.test/"
+   }
+  },
+  {
+   "name": "initiate initializing",
+   "call": "initiate",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": [],
+      "next_cursor": null
+     }
+    },
+    {
+     "status": 201,
+     "body": {
+      "id": "ca_new",
+      "connectionData": {
+       "authScheme": "OAUTH2",
+       "val": {
+        "status": "INITIALIZING",
+        "redirectUrl": "https://r.example.test/"
+       }
+      }
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/connected_accounts",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": {
+      "auth_config": {
+       "id": "ac_aVNdb5ddTSeA"
+      },
+      "connection": {
+       "user_id": "5a5a5a5a-0000-4000-8000-000000000001",
+       "callback_url": "https://api.example.test/api/v1/connectors/callback?user_id=5a5a5a5a-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   ],
+   "value": {
+    "connected_account_id": "ca_new",
+    "status": "INITIALIZING",
+    "redirect_url": null
+   }
+  },
+  {
+   "name": "initiate active",
+   "call": "initiate",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": [],
+      "next_cursor": null
+     }
+    },
+    {
+     "status": 201,
+     "body": {
+      "id": "ca_new",
+      "connectionData": {
+       "authScheme": "OAUTH2",
+       "val": {
+        "status": "ACTIVE",
+        "redirectUrl": "https://r.example.test/"
+       }
+      }
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/connected_accounts",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": {
+      "auth_config": {
+       "id": "ac_aVNdb5ddTSeA"
+      },
+      "connection": {
+       "user_id": "5a5a5a5a-0000-4000-8000-000000000001",
+       "callback_url": "https://api.example.test/api/v1/connectors/callback?user_id=5a5a5a5a-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   ],
+   "value": {
+    "connected_account_id": "ca_new",
+    "status": "ACTIVE",
+    "redirect_url": null
+   }
+  },
+  {
+   "name": "initiate oauth1",
+   "call": "initiate",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": [],
+      "next_cursor": null
+     }
+    },
+    {
+     "status": 201,
+     "body": {
+      "id": "ca_new",
+      "connectionData": {
+       "authScheme": "OAUTH1",
+       "val": {
+        "status": "INITIATED",
+        "redirectUrl": "https://r.example.test/"
+       }
+      }
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/connected_accounts",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": {
+      "auth_config": {
+       "id": "ac_aVNdb5ddTSeA"
+      },
+      "connection": {
+       "user_id": "5a5a5a5a-0000-4000-8000-000000000001",
+       "callback_url": "https://api.example.test/api/v1/connectors/callback?user_id=5a5a5a5a-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   ],
+   "value": {
+    "connected_account_id": "ca_new",
+    "status": "INITIATED",
+    "redirect_url": null
+   }
+  },
+  {
+   "name": "initiate redirect not str",
+   "call": "initiate",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": [],
+      "next_cursor": null
+     }
+    },
+    {
+     "status": 201,
+     "body": {
+      "id": "ca_new",
+      "connectionData": {
+       "authScheme": "OAUTH2",
+       "val": {
+        "status": "INITIATED",
+        "redirectUrl": 5
+       }
+      }
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/connected_accounts",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": {
+      "auth_config": {
+       "id": "ac_aVNdb5ddTSeA"
+      },
+      "connection": {
+       "user_id": "5a5a5a5a-0000-4000-8000-000000000001",
+       "callback_url": "https://api.example.test/api/v1/connectors/callback?user_id=5a5a5a5a-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   ],
+   "value": {
+    "connected_account_id": "ca_new",
+    "status": "INITIATED",
+    "redirect_url": null
+   }
+  },
+  {
+   "name": "initiate no status",
+   "call": "initiate",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": [],
+      "next_cursor": null
+     }
+    },
+    {
+     "status": 201,
+     "body": {
+      "id": "ca_new",
+      "connectionData": {
+       "authScheme": "OAUTH2",
+       "val": {
+        "redirectUrl": "https://r.example.test/"
+       }
+      }
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/connected_accounts",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": {
+      "auth_config": {
+       "id": "ac_aVNdb5ddTSeA"
+      },
+      "connection": {
+       "user_id": "5a5a5a5a-0000-4000-8000-000000000001",
+       "callback_url": "https://api.example.test/api/v1/connectors/callback?user_id=5a5a5a5a-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   ],
+   "error": "client"
+  },
+  {
+   "name": "initiate no connectionData",
+   "call": "initiate",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": [],
+      "next_cursor": null
+     }
+    },
+    {
+     "status": 201,
+     "body": {
+      "id": "ca_new"
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/connected_accounts",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": {
+      "auth_config": {
+       "id": "ac_aVNdb5ddTSeA"
+      },
+      "connection": {
+       "user_id": "5a5a5a5a-0000-4000-8000-000000000001",
+       "callback_url": "https://api.example.test/api/v1/connectors/callback?user_id=5a5a5a5a-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "initiate val null",
+   "call": "initiate",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": [],
+      "next_cursor": null
+     }
+    },
+    {
+     "status": 201,
+     "body": {
+      "id": "ca_new",
+      "connectionData": {
+       "authScheme": "OAUTH2",
+       "val": null
+      }
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/connected_accounts",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": {
+      "auth_config": {
+       "id": "ac_aVNdb5ddTSeA"
+      },
+      "connection": {
+       "user_id": "5a5a5a5a-0000-4000-8000-000000000001",
+       "callback_url": "https://api.example.test/api/v1/connectors/callback?user_id=5a5a5a5a-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "initiate already active",
+   "call": "initiate",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": [
+       {
+        "id": "ca_1",
+        "status": "ACTIVE",
+        "toolkit": "notion",
+        "status_reason": null
+       }
+      ],
+      "next_cursor": null
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "initiate pre-check items string",
+   "call": "initiate",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": "x"
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "initiate pre-check items empty object",
+   "call": "initiate",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": {}
+     }
+    },
+    {
+     "status": 201,
+     "body": {
+      "id": "ca_new",
+      "connectionData": {
+       "authScheme": "OAUTH2",
+       "val": {
+        "status": "INITIATED",
+        "redirectUrl": "r"
+       }
+      }
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/connected_accounts",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": {
+      "auth_config": {
+       "id": "ac_aVNdb5ddTSeA"
+      },
+      "connection": {
+       "user_id": "5a5a5a5a-0000-4000-8000-000000000001",
+       "callback_url": "https://api.example.test/api/v1/connectors/callback?user_id=5a5a5a5a-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   ],
+   "value": {
+    "connected_account_id": "ca_new",
+    "status": "INITIATED",
+    "redirect_url": "r"
+   }
+  },
+  {
+   "name": "initiate create 409",
+   "call": "initiate",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "items": [],
+      "next_cursor": null
+     }
+    },
+    {
+     "status": 409
+    },
+    {
+     "status": 409
+    },
+    {
+     "status": 409
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "path": "/api/v3/connected_accounts?auth_config_ids=ac_aVNdb5ddTSeA&statuses=ACTIVE&user_ids=5a5a5a5a-0000-4000-8000-000000000001",
+     "headers": {
+      "accept": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/connected_accounts",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": {
+      "auth_config": {
+       "id": "ac_aVNdb5ddTSeA"
+      },
+      "connection": {
+       "user_id": "5a5a5a5a-0000-4000-8000-000000000001",
+       "callback_url": "https://api.example.test/api/v1/connectors/callback?user_id=5a5a5a5a-0000-4000-8000-000000000001"
+      }
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/connected_accounts",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "1"
+     },
+     "body": {
+      "auth_config": {
+       "id": "ac_aVNdb5ddTSeA"
+      },
+      "connection": {
+       "user_id": "5a5a5a5a-0000-4000-8000-000000000001",
+       "callback_url": "https://api.example.test/api/v1/connectors/callback?user_id=5a5a5a5a-0000-4000-8000-000000000001"
+      }
+     }
+    },
+    {
+     "method": "POST",
+     "path": "/api/v3/connected_accounts",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "2"
+     },
+     "body": {
+      "auth_config": {
+       "id": "ac_aVNdb5ddTSeA"
+      },
+      "connection": {
+       "user_id": "5a5a5a5a-0000-4000-8000-000000000001",
+       "callback_url": "https://api.example.test/api/v1/connectors/callback?user_id=5a5a5a5a-0000-4000-8000-000000000001"
+      }
+     }
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "delete",
+   "call": "delete",
+   "responses": [
+    {
+     "status": 200,
+     "body": {
+      "success": true
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "DELETE",
+     "path": "/api/v3/connected_accounts/ca%2Fn%201",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "value": null
+  },
+  {
+   "name": "delete 204 empty",
+   "call": "delete",
+   "responses": [
+    {
+     "status": 204,
+     "raw": ""
+    }
+   ],
+   "requests": [
+    {
+     "method": "DELETE",
+     "path": "/api/v3/connected_accounts/ca%2Fn%201",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "other"
+  },
+  {
+   "name": "delete 404",
+   "call": "delete",
+   "responses": [
+    {
+     "status": 404,
+     "body": {
+      "error": "nope"
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "DELETE",
+     "path": "/api/v3/connected_accounts/ca%2Fn%201",
+     "headers": {
+      "accept": "application/json",
+      "content-type": "application/json",
+      "user-agent": "HttpClient/Python 1.33.0",
+      "x-framework": "openai",
+      "x-runtime": "LOCAL_CPYTHON",
+      "x-sdk-version": "0.11.5",
+      "x-source": "PYTHON_SDK",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "1.33.0",
+      "x-stainless-read-timeout": "60",
+      "x-stainless-retry-count": "0"
+     },
+     "body": null
+    }
+   ],
+   "error": "other"
+  }
+ ]
+}
