@@ -59,8 +59,9 @@ function verificationEmails(env: ApiEnv): ApiCtx["sendVerificationEmail"] {
 }
 
 // Clerk's users.get: the primary email and first name. Only sync-user reads
-// it, so CLERK_SECRET_KEY must be set beside CLERK_JWT_KEY, or a new user can
-// never sync (503). A failure's text is @clerk/backend's, not the Python SDK's.
+// it. Without CLERK_SECRET_KEY a session caller is refused in authenticate();
+// an API-key caller gets here and the 503 below, as in Python. A failure's text
+// is @clerk/backend's, not the Python SDK's.
 function clerkProfiles(env: ApiEnv): ApiCtx["clerkProfile"] {
   return async (clerkUserId) => {
     if (!env.CLERK_SECRET_KEY) throw new HttpError(503, "Clerk client not initialized");

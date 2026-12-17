@@ -2,10 +2,13 @@
 // a bearer token that starts with sk_ is an API key (bcrypt, looked up by its
 // prefix); anything else is a Clerk session token.
 //
-// One deliberate change (plan, inventory row 35): the Clerk token is verified
-// here without a network call when CLERK_JWT_KEY is set, and the user's email
-// comes from D1, not from a Clerk users.get on every request. Clerk is only
-// read where a route needs Clerk's own data (user sync, roles).
+// One deliberate change (plan, inventory row 35): the user's email comes from
+// D1, not from a Clerk users.get on every request. Clerk is only read where a
+// route needs Clerk's own data (user sync, roles). The token is verified against
+// the instance JWKS, which @clerk/backend fetches with the secret key, caches
+// per isolate for five minutes and refetches on an unknown kid. So any key Clerk
+// signs with is accepted by its kid, including across a rotation; a kid the
+// JWKS doesn't hold is a 401.
 import { verifyToken } from "@clerk/backend";
 import bcrypt from "bcryptjs";
 
@@ -24,7 +27,6 @@ export interface User {
 
 export interface AuthEnv {
   DB: D1Database;
-  CLERK_JWT_KEY?: string;
   CLERK_SECRET_KEY?: string;
 }
 
@@ -65,10 +67,10 @@ export async function authenticate(req: Request, env: AuthEnv, nowMs: () => numb
 }
 
 async function clerkUser(token: string, env: AuthEnv): Promise<User> {
-  if (!env.CLERK_JWT_KEY && !env.CLERK_SECRET_KEY) throw new HttpError(503, "Clerk authentication not configured");
+  if (!env.CLERK_SECRET_KEY) throw new HttpError(503, "Clerk authentication not configured");
   let sub: unknown;
   try {
-    const payload = await verifyToken(token, { jwtKey: env.CLERK_JWT_KEY, secretKey: env.CLERK_SECRET_KEY });
+    const payload = await verifyToken(token, { secretKey: env.CLERK_SECRET_KEY });
     sub = payload.sub;
   } catch (e) {
     const reason = (e as { reason?: unknown }).reason;

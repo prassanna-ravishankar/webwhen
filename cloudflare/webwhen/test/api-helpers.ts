@@ -3,6 +3,7 @@
 import { applyD1Migrations, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { getAgentByName } from "agents";
+import { vi } from "vitest";
 
 import { type ApiDeps, type ApiEnv, handleApi } from "../src/api/app";
 import type { Env } from "./entry";
@@ -15,16 +16,31 @@ export const id = (p: string) => `${p}000000-0000-4000-8000-${String(++n).padSta
 
 // A Clerk-shaped RS256 session token signed with a key made for the run.
 // @clerk/backend 3 accepts only the session-token category in the header.
-let pem = "";
+// The API verifies against the instance JWKS, which @clerk/backend fetches
+// from the Backend API with the secret key; setupApi stubs that one URL.
+export const RUN_KID = "ins_test";
+export const JWKS_URL = "https://api.clerk.com/v1/jwks";
 let signer: CryptoKey;
+let jwks: JsonWebKey[] = [];
+let jwksFetches = 0;
+export const jwksFetchCount = () => jwksFetches;
+// Publish another signing key in the instance JWKS, as a rotation would.
+export async function addJwk(publicKey: CryptoKey, kid: string): Promise<void> {
+  jwks.push({ ...((await crypto.subtle.exportKey("jwk", publicKey)) as JsonWebKey), kid, alg: "RS256", use: "sig" } as JsonWebKey);
+}
 const b64url = (b: ArrayBuffer | Uint8Array | string) =>
   btoa(typeof b === "string" ? b : String.fromCharCode(...new Uint8Array(b as ArrayBuffer)))
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=+$/, "");
-export async function token(sub: string, claims: Record<string, unknown> = {}, key: CryptoKey = signer): Promise<string> {
+export async function token(
+  sub: string,
+  claims: Record<string, unknown> = {},
+  key: CryptoKey = signer,
+  header: Record<string, unknown> = {},
+): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT", kid: "ins_test", cat: "cl_B7d4PD111AAA" }));
+  const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT", kid: RUN_KID, cat: "cl_B7d4PD111AAA", ...header }));
   const body = b64url(JSON.stringify({ sub, iat: now - 5, nbf: now - 5, exp: now + 60, iss: "https://clerk.example.test", ...claims }));
   const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${head}.${body}`));
   return `${head}.${body}.${b64url(sig)}`;
@@ -35,7 +51,7 @@ export const rsa = () =>
     "verify",
   ]) as Promise<CryptoKeyPair>;
 
-export const apiEnv = (extra: Partial<ApiEnv> = {}) => ({ ...E, CLERK_JWT_KEY: pem, ...extra }) as unknown as ApiEnv;
+export const apiEnv = (extra: Partial<ApiEnv> = {}) => ({ ...E, CLERK_SECRET_KEY: "sk_test_run", ...extra }) as unknown as ApiEnv;
 
 export async function call(method: string, path: string, opts: { token?: string; body?: unknown; raw?: string | Uint8Array; headers?: Record<string, string>; env?: ApiEnv; deps?: ApiDeps; origin?: string } = {}) {
   const headers: Record<string, string> = { ...opts.headers };
@@ -67,13 +83,25 @@ export async function newUser() {
 
 export const watchOf = (taskId: string) => getAgentByName(E.WATCH, taskId);
 
-export const pemKey = () => pem;
-
-// Call from beforeAll: the D1 schema and the run's signing key.
+// Call from beforeAll: the D1 schema, the run's signing key and the JWKS stub.
 export async function setupApi(): Promise<void> {
   await applyD1Migrations(E.DB, E.TEST_MIGRATIONS);
   const pair = await rsa();
   signer = pair.privateKey;
-  const spki = (await crypto.subtle.exportKey("spki", pair.publicKey)) as ArrayBuffer;
-  pem = `-----BEGIN PUBLIC KEY-----\n${btoa(String.fromCharCode(...new Uint8Array(spki))).match(/.{1,64}/g)!.join("\n")}\n-----END PUBLIC KEY-----`;
+  jwks = [];
+  await addJwk(pair.publicKey, RUN_KID);
+  // @clerk/backend binds fetch at import unless NODE_ENV is "test" (its
+  // runtime.fetch reads it per call), and the workers pool leaves it unset.
+  process.env.NODE_ENV = "test";
+  if (vi.isMockFunction(globalThis.fetch)) return; // stubbed by an earlier call
+  const realFetch = globalThis.fetch;
+  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url !== JWKS_URL) {
+      if (url.startsWith("https://api.clerk.com/")) throw new Error(`test reached the real Clerk API: ${url}`);
+      return realFetch(input, init);
+    }
+    jwksFetches++;
+    return Promise.resolve(Response.json({ keys: jwks }));
+  });
 }

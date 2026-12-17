@@ -9,7 +9,7 @@ import type { ApiDeps } from "../src/api/app";
 import { uuid5Dns } from "../src/api/auth";
 import { routeContract } from "../src/api/routes";
 import { d1Time } from "../src/watch/time";
-import { apiEnv, call, E, id, newUser, ORIGIN, rsa, seq, setupApi, token, watchOf } from "./api-helpers";
+import { addJwk, apiEnv, call, E, id, jwksFetchCount, newUser, ORIGIN, rsa, RUN_KID, seq, setupApi, token, watchOf } from "./api-helpers";
 
 beforeAll(setupApi);
 
@@ -116,10 +116,45 @@ describe("auth", () => {
       status: 401,
       json: { detail: "Token verification failed: Token signature is invalid and could not be verified." },
     });
-    const unconfigured = apiEnv({ CLERK_JWT_KEY: undefined, CLERK_SECRET_KEY: undefined });
+    const unconfigured = apiEnv({ CLERK_SECRET_KEY: undefined });
     expect(await call("GET", "/api/v1/tasks/", { token: await token("user_x"), env: unconfigured })).toMatchObject({
       status: 503,
       json: { detail: "Clerk authentication not configured" },
+    });
+  });
+
+  it("accepts a token signed by any key in the instance JWKS, chosen by kid", async () => {
+    // A secret of its own: @clerk/backend caches the JWKS per secret key.
+    const env = apiEnv({ CLERK_SECRET_KEY: "sk_test_rotation" });
+    const before = jwksFetchCount();
+    const u = await newUser();
+    expect(await call("GET", "/api/v1/tasks/", { token: u.token, env })).toMatchObject({ status: 200 });
+    expect(jwksFetchCount()).toBe(before + 1);
+    expect(await call("GET", "/api/v1/tasks/", { token: await token(u.clerk), env })).toMatchObject({ status: 200 });
+    expect(jwksFetchCount()).toBe(before + 1); // cached
+
+    // The instance's second key: its kid is not cached yet, so the JWKS is
+    // fetched again and the token verifies with that key.
+    const second = await rsa();
+    const kid = `${RUN_KID}:jwk_second`;
+    await addJwk(second.publicKey, kid);
+    expect(await call("GET", "/api/v1/tasks/", { token: await token(u.clerk, {}, second.privateKey, { kid }), env })).toMatchObject({ status: 200 });
+    expect(jwksFetchCount()).toBe(before + 2);
+    // Each key verifies only its own kid's tokens.
+    expect(await call("GET", "/api/v1/tasks/", { token: await token(u.clerk, {}, second.privateKey), env })).toMatchObject({
+      status: 401,
+      json: { detail: "Token verification failed: Token signature is invalid and could not be verified." },
+    });
+
+    // A kid the JWKS doesn't hold, even signed by a real key, is a 401.
+    expect(await call("GET", "/api/v1/tasks/", { token: await token(u.clerk, {}, undefined, { kid: "ins_unknown" }), env })).toMatchObject({
+      status: 401,
+      json: { detail: "Token verification failed: Unable to find a signing key in JWKS that matches the kid of the provided session token." },
+    });
+    // So is a token without the session-token category (the cutover's `cat` check).
+    expect(await call("GET", "/api/v1/tasks/", { token: await token(u.clerk, {}, undefined, { cat: undefined }), env })).toMatchObject({
+      status: 401,
+      json: { detail: "Token verification failed: Token is invalid and could not be verified." },
     });
   });
 

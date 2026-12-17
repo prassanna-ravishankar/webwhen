@@ -88,7 +88,11 @@ describe("/auth/sync-user", () => {
       json: { detail: "Failed to fetch user data: clerk down" },
     });
     expect(await call("POST", "/auth/sync-user", { token: t, deps: profile({}) })).toMatchObject({ status: 400, json: { detail: "User has no email address" } });
-    expect(await call("POST", "/auth/sync-user", { token: t })).toMatchObject({ status: 503, json: { detail: "Clerk client not initialized" } });
+    // No secret key: no token verifies, so sync-user never reaches Clerk.
+    expect(await call("POST", "/auth/sync-user", { token: t, env: apiEnv({ CLERK_SECRET_KEY: undefined }) })).toMatchObject({
+      status: 503,
+      json: { detail: "Clerk authentication not configured" },
+    });
   });
 
   it("an email another user holds is a 500, as the UNIQUE violation is in Python", async () => {

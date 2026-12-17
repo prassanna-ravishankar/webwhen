@@ -13,9 +13,11 @@
   "workers_dev": false,
   "preview_urls": false,
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
-  // Secrets (wrangler secret put, per environment): CLERK_SECRET_KEY, and
-  // CLERK_JWT_KEY (the instance's PEM public key; middleware.ts passes it to
-  // clerkMiddleware so session tokens verify with no network call).
+  // Secrets (wrangler secret put, per environment; the Hermes items "webwhen
+  // <env> worker-secrets"). A deploy fails while one listed is unset; the
+  // first deploy of a new Worker must bring them in a --secrets-file.
+  // CLERK_SECRET_KEY also fetches the JWKS that session tokens verify against.
+  "secrets": { "required": ["CLERK_SECRET_KEY"] },
   // OpenNext's bindings: the self reference re-renders stale ISR pages, R2
   // holds the incremental cache, and the DO queue dedupes revalidations.
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "webwhen-web" }],
@@ -25,6 +27,7 @@
   "env": {
     "staging": {
       "name": "webwhen-web-staging",
+      "secrets": { "required": ["CLERK_SECRET_KEY"] },
       "workers_dev": false,
       "preview_urls": false,
       "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "webwhen-web-staging" }],
