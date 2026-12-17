@@ -20,6 +20,16 @@ export interface ClerkProfile {
   firstName: string | null;
 }
 
+// A verification email (novu_service.send_verification_email). key makes a
+// retried trigger idempotent. Never throws: Python ignores the outcome.
+export interface VerificationEmail {
+  key: string;
+  email: string;
+  code: string;
+  userName: string;
+  expiresInMinutes: number;
+}
+
 export interface ApiCtx {
   req: Request;
   db: D1Database;
@@ -37,6 +47,7 @@ export interface ApiCtx {
   // The route's rate limit. slowapi's decorator checks it inside the
   // endpoint, so after auth and validation: validated() calls it.
   rateLimit(): Promise<void>;
+  sendVerificationEmail(m: VerificationEmail): Promise<void>;
 }
 
 // Validate the request, then apply the route's rate limit.
