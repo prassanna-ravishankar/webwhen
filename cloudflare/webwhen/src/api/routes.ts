@@ -6,6 +6,7 @@ import { publicTaskRoutes, rssRoutes, statsRoutes, templateRoutes, waitlistRoute
 import { taskRoutes } from "./tasks";
 import { userRoutes } from "./users";
 import { notificationRoutes, verificationRoutes } from "./verification";
+import { webhookRoutes } from "./webhooks";
 
 const healthRoute: Route<ApiCtx> = {
   method: "GET",
@@ -24,6 +25,7 @@ export const routes: Route<ApiCtx>[] = [
   ...taskRoutes,
   ...templateRoutes,
   ...verificationRoutes,
+  ...webhookRoutes,
   ...notificationRoutes,
   ...publicTaskRoutes,
   healthRoute,
