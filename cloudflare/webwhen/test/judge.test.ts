@@ -105,6 +105,16 @@ describe("seeded notes from before the move", () => {
     expect(system).not.toContain("stale note");
   });
 
+  it("go in once: a memory block the judge emptied is not seeded again", async () => {
+    const j = judge("seed-once");
+    await j.script([final()]);
+    await j.check(state(), "From mem0: once only.");
+    await j.seed(" ");
+    await j.script([final()]);
+    await j.check(state(), "From mem0: once only.");
+    expect((await j.seenCalls())[0].system).not.toContain("From mem0: once only.");
+  });
+
   it("go into the memory block", async () => {
     const j = judge("seed");
     await j.seed("The maker posts news on its newsroom page on Tuesdays.");
