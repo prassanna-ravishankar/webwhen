@@ -248,7 +248,11 @@ NOT_COPIED: dict[str, Table] = {
 ALL_TABLES: dict[str, Table] = {**TABLES, **ARCHIVE_ONLY, **NOT_COPIED}
 
 # Columns that exist in D1 only, added after the move (never copied either
-# way): tasks.agent_notes holds the watch's notes from mem0, written at cutover.
-D1_ONLY: dict[str, frozenset[str]] = {"tasks": frozenset({"agent_notes"})}
+# way): tasks.agent_notes holds the watch's notes from mem0, written at cutover;
+# notification_sends.provider_message_id the Email Sending message id.
+D1_ONLY: dict[str, frozenset[str]] = {
+    "tasks": frozenset({"agent_notes"}),
+    "notification_sends": frozenset({"provider_message_id"}),
+}
 
 assert set(LOAD_ORDER) == set(TABLES), "LOAD_ORDER must list every copied table"

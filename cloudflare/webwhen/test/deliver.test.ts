@@ -110,8 +110,10 @@ describe("email client", () => {
 
   it("sends from the configured address and classifies error codes", async () => {
     const m = mailer();
-    expect(await sendEmail({ mailer: m, from: F, redirectTo: null }, "a@example.test", CONTENT)).toEqual({ status: "sent" });
+    expect(await sendEmail({ mailer: m, from: F, redirectTo: null }, "a@example.test", CONTENT)).toEqual({ status: "sent", messageId: null });
     expect(m.sent).toEqual([{ from: F, to: "a@example.test", ...CONTENT }]);
+    const withId: Mailer = { send: async () => ({ messageId: "<abc@mail.webwhen.ai>" }) };
+    expect(await sendEmail({ mailer: withId, from: F, redirectTo: null }, "a@example.test", CONTENT)).toEqual({ status: "sent", messageId: "<abc@mail.webwhen.ai>" });
     for (const code of ["E_DAILY_LIMIT_EXCEEDED", "E_RATE_LIMIT_EXCEEDED", "E_SOMETHING_NEW"]) {
       await expect(sendEmail({ mailer: mailer(code), from: F, redirectTo: null }, "a", CONTENT)).rejects.toBeInstanceOf(RetryableEmailError);
     }
@@ -210,7 +212,7 @@ describe("deliver workflow", () => {
     const { outcome, world: w } = await deliver({}, r);
     expect(outcome).toEqual({ email: "sent", webhook: "delivered", webhookAttempts: 1 });
     expect(w.emailsSent).toBe(1);
-    expect(w.emailRows[r.p.executionId]).toMatchObject({ status: "success", error: null, recipient: "one@example.test" });
+    expect(w.emailRows[r.p.executionId]).toMatchObject({ status: "success", error: null, recipient: "one@example.test", messageId: "fake-message-id" });
     expect(w.hookRequests).toHaveLength(1);
     const [req] = w.hookRequests;
     expect(req.body).toBe(webhookBody(r.delivery.webhook!));

@@ -245,11 +245,11 @@ describe("email records and limits", () => {
       ),
     );
     expect(await r.emailCounts(f.userId, f.account, T)).toEqual({ userDay: 2, recipientHour: 1 });
-    const rec = { executionId: f.executionId, userId: f.userId, taskId: f.taskId, recipient: f.account, status: "success" as const, error: null };
+    const rec = { executionId: f.executionId, userId: f.userId, taskId: f.taskId, recipient: f.account, status: "success" as const, error: null, messageId: "msg-1" };
     await r.recordEmail(rec);
-    await r.recordEmail({ ...rec, status: "failed", error: "repeat" });
-    const sent = await E.DB.prepare("SELECT status, error_message FROM notification_sends WHERE execution_id = ?").bind(f.executionId).all();
-    expect(sent.results).toEqual([{ status: "success", error_message: null }]);
+    await r.recordEmail({ ...rec, status: "failed", error: "repeat", messageId: null });
+    const sent = await E.DB.prepare("SELECT status, error_message, provider_message_id FROM notification_sends WHERE execution_id = ?").bind(f.executionId).all();
+    expect(sent.results).toEqual([{ status: "success", error_message: null, provider_message_id: "msg-1" }]);
   });
 });
 

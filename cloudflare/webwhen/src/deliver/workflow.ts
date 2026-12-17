@@ -54,7 +54,7 @@ export interface DeliverOutcome {
   webhookAttempts: number;
 }
 
-type EmailStepResult = { status: "sent" | "skipped" } | { status: "failed" | "limited"; error: string };
+type EmailStepResult = { status: "sent"; messageId: string | null } | { status: "skipped" } | { status: "failed" | "limited"; error: string };
 
 type AttemptStepResult =
   | { kind: "delivered" | "failed"; httpStatus: number | null; error: string | null; signature: string }
@@ -137,7 +137,7 @@ export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends Workflow
             if (!(e instanceof RetryableEmailError) || ctx.attempt <= EMAIL_SEND_RETRIES) throw e;
             r = { status: "failed", error: e.message };
           }
-          return r.status === "failed" ? { kind: email.kind, status: "failed", error: r.error } : { kind: email.kind, status: r.status };
+          return { kind: email.kind, ...r };
         },
       );
       kind = sent.kind;
@@ -151,6 +151,7 @@ export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends Workflow
     if (kind === "condition_met" && result.status !== "limited") {
       const status = result.status === "sent" ? "success" : result.status;
       const error = "error" in result ? result.error : null;
+      const messageId = result.status === "sent" ? result.messageId : null;
       try {
         await step.do("email:record", async () => {
           const ports = this.ports();
@@ -164,6 +165,7 @@ export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends Workflow
             recipient: email?.recipient ?? "",
             status,
             error,
+            messageId,
           });
         });
       } catch {
