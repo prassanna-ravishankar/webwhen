@@ -30,7 +30,7 @@ const PAGE = {
 async function listPublic(c: ApiCtx, params: Record<string, string>): Promise<unknown> {
   const { query } = await validated(c, params, { query: PAGE });
   // Postgres puts NULLs first in a DESC sort; SQLite, last unless told.
-  const order = query.sort_by === "popular" ? "ORDER BY t.view_count DESC NULLS FIRST, t.created_at DESC" : "ORDER BY t.created_at DESC";
+  const order = query.sort_by === "popular" ? "ORDER BY t.view_count DESC NULLS FIRST, t.created_at DESC NULLS FIRST" : "ORDER BY t.created_at DESC NULLS FIRST";
   const [{ results }, total] = await Promise.all([
     c.db.prepare(`${WITH_EXECUTION} WHERE t.is_public = 1 ${order} LIMIT ? OFFSET ?`).bind(query.limit, query.offset).all<Row>(),
     c.db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE is_public = 1").first<number>("n"),

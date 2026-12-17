@@ -27,6 +27,14 @@ INPUTS = [
     "a@b\x01.com", "a@B.Com", "a@b.co.uk", "a-b_c.d@e-f.gh", "a@1.2.3.4", "a@b.c", "a@b.co-",
     "a@b c.com", "a@b,c.com", "a@b;c.com", "a@b/c.com", "a@b'c.com", "a@b!c.com",
     "Jo.hn <a@b.com>", "a@b.com>", "<a@b.com", "John <a@b.com> x", "a@b.com <c@d.com>",
+    "<a@b.com\n>", "<\na@b.com>", "John <a@b.com\n>", "John <\na@b.com>", "a@b.com\x1c", "a@b.com\x1d",
+    "a@b.com\x1e", "\x1fa@b.com", "<\x1ca@b.com>", "John\x1cDoe <a@b.com>", "\x1c<a@b.com>", "<a@b.com>\x1c",
+    "John\x1c<a@b.com> x", "\x1c@\x1c", "a@[1.2.3]", "a@[foo]", "a@[]", "a@[IPv6:zz]", "a@[x:y]", "a@[x y:z]",
+    "a@[01.2.3.4]", "a@" + ("b" * 63 + ".") * 3 + "b" * 60 + ".COM", "a@" + ("b" * 63 + ".") * 3 + "b" * 58 + ".COM",
+    "a@" + ("b" * 63 + ".") * 3 + "b" * 60 + ".com", 'a@b"c.com', 'a@b.com"', "a@b'c\"d.com", 'a"b@c.com',
+    "a'b\"c@d.com", 'John "<a@b.com>', '"John"<a@b.com> x', '"John" <a@b.com>', '"a"@b.com', '"a"x@b.com',
+    "a@xn--a.ab--c.com", "a@xn--zz.com", "a@b.com\ufeff", "\ufeffa@b.com", "a@b.com\x85", "<a@b.com\x85>",
+    "John\x85<a@b.com>", "é@b.com", "a@bücher.com", "a@b.com\u3000", "a@b.com\r",
 ]
 
 

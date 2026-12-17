@@ -182,7 +182,7 @@ async function listTasks(c: ApiCtx, params: Record<string, string>): Promise<unk
   const { query } = await validated(c, params, { query: { state: { check: enumOf(STATES), default: () => null } } });
   const where = query.state ? "WHERE t.user_id = ? AND t.state = ?" : "WHERE t.user_id = ?";
   const binds = query.state ? [user(c).id, query.state] : [user(c).id];
-  const { results } = await c.db.prepare(`${WITH_EXECUTION} ${where} ORDER BY t.created_at DESC`).bind(...binds).all<Row>();
+  const { results } = await c.db.prepare(`${WITH_EXECUTION} ${where} ORDER BY t.created_at DESC NULLS FIRST`).bind(...binds).all<Row>();
   return results.map((r) => taskOut(r));
 }
 

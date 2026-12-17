@@ -306,5 +306,185 @@
  {
   "input": "a@b.com <c@d.com>",
   "reason": "The part after the @-sign contains invalid characters: '<', '>', '@', SPACE."
+ },
+ {
+  "input": "<a@b.com\n>",
+  "reason": "The part after the @-sign contains invalid characters: U+000A."
+ },
+ {
+  "input": "<\na@b.com>",
+  "reason": "The email address contains invalid characters before the @-sign: U+000A."
+ },
+ {
+  "input": "John <a@b.com\n>",
+  "reason": "The part after the @-sign contains invalid characters: U+000A."
+ },
+ {
+  "input": "John <\na@b.com>",
+  "reason": "The email address contains invalid characters before the @-sign: U+000A."
+ },
+ {
+  "input": "a@b.com\u001c",
+  "email": "a@b.com"
+ },
+ {
+  "input": "a@b.com\u001d",
+  "email": "a@b.com"
+ },
+ {
+  "input": "a@b.com\u001e",
+  "email": "a@b.com"
+ },
+ {
+  "input": "\u001fa@b.com",
+  "email": "a@b.com"
+ },
+ {
+  "input": "<\u001ca@b.com>",
+  "email": "a@b.com"
+ },
+ {
+  "input": "John\u001cDoe <a@b.com>",
+  "email": "a@b.com"
+ },
+ {
+  "input": "\u001c<a@b.com>",
+  "email": "a@b.com"
+ },
+ {
+  "input": "<a@b.com>\u001c",
+  "email": "a@b.com"
+ },
+ {
+  "input": "John\u001c<a@b.com> x",
+  "reason": "There can't be anything after the email address."
+ },
+ {
+  "input": "\u001c@\u001c",
+  "reason": "There must be something before the @-sign."
+ },
+ {
+  "input": "a@[1.2.3]",
+  "reason": "The address in brackets after the @-sign is not valid: It is not an IPv4 address (Expected 4 octets in '1.2.3') or is missing an address literal tag."
+ },
+ {
+  "input": "a@[foo]",
+  "reason": "The part after the @-sign in brackets is not an IPv4 address and has no address literal tag."
+ },
+ {
+  "input": "a@[]",
+  "reason": "The part after the @-sign in brackets is not an IPv4 address and has no address literal tag."
+ },
+ {
+  "input": "a@[IPv6:zz]",
+  "reason": "The IPv6 address in brackets after the @-sign is not valid (At least 3 parts expected in 'zz')."
+ },
+ {
+  "input": "a@[x:y]",
+  "reason": "The part after the @-sign contains an invalid address literal tag in brackets."
+ },
+ {
+  "input": "a@[x y:z]",
+  "reason": "The part after the @-sign contains invalid characters in brackets: SPACE."
+ },
+ {
+  "input": "a@[01.2.3.4]",
+  "reason": "The address in brackets after the @-sign is not valid: It is not an IPv4 address (Leading zeros are not permitted in '01' in '01.2.3.4') or is missing an address literal tag."
+ },
+ {
+  "input": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.COM",
+  "reason": "The email address is too long after the @-sign (3 bytes too many after IDNA encoding)."
+ },
+ {
+  "input": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.COM",
+  "reason": "The email address is too long after the @-sign (1 byte too many after IDNA encoding)."
+ },
+ {
+  "input": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com",
+  "reason": "The email address is too long after the @-sign (3 characters too many)."
+ },
+ {
+  "input": "a@b\"c.com",
+  "reason": "The part after the @-sign contains invalid characters: '\"'."
+ },
+ {
+  "input": "a@b.com\"",
+  "reason": "The part after the @-sign contains invalid characters: '\"'."
+ },
+ {
+  "input": "a@b'c\"d.com",
+  "reason": "The part after the @-sign contains invalid characters: \"'\", '\"'."
+ },
+ {
+  "input": "a\"b@c.com",
+  "reason": "An email address must have an @-sign."
+ },
+ {
+  "input": "a'b\"c@d.com",
+  "reason": "An email address must have an @-sign."
+ },
+ {
+  "input": "John \"<a@b.com>",
+  "reason": "An email address must have an @-sign."
+ },
+ {
+  "input": "\"John\"<a@b.com> x",
+  "reason": "There can't be anything after the email address."
+ },
+ {
+  "input": "\"John\" <a@b.com>",
+  "email": "a@b.com"
+ },
+ {
+  "input": "\"a\"@b.com",
+  "reason": "Quoting the part before the @-sign is not allowed here."
+ },
+ {
+  "input": "\"a\"x@b.com",
+  "reason": "Extra character(s) found after close quote: 'x'"
+ },
+ {
+  "input": "a@xn--a.ab--c.com",
+  "reason": "An email address cannot have two letters followed by two dashes immediately after the @-sign or after a period, except Punycode."
+ },
+ {
+  "input": "a@xn--zz.com",
+  "reason": "The part after the @-sign is not valid IDNA (Invalid A-label)."
+ },
+ {
+  "input": "a@b.com﻿",
+  "reason": "The email address contains unsafe characters: ZERO WIDTH NO-BREAK SPACE."
+ },
+ {
+  "input": "﻿a@b.com",
+  "reason": "The email address contains unsafe characters: ZERO WIDTH NO-BREAK SPACE."
+ },
+ {
+  "input": "a@b.com",
+  "email": "a@b.com"
+ },
+ {
+  "input": "<a@b.com>",
+  "email": "a@b.com"
+ },
+ {
+  "input": "John<a@b.com>",
+  "email": "a@b.com"
+ },
+ {
+  "input": "é@b.com",
+  "email": "é@b.com"
+ },
+ {
+  "input": "a@bücher.com",
+  "email": "a@bücher.com"
+ },
+ {
+  "input": "a@b.com　",
+  "email": "a@b.com"
+ },
+ {
+  "input": "a@b.com\r",
+  "email": "a@b.com"
  }
 ]
