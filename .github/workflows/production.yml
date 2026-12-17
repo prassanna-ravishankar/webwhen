@@ -20,7 +20,7 @@ on:
         required: false
         default: 'main'
       extra_values:
-        description: 'Optional helm values overlay to layer on top of values-production.yaml (e.g. helm/torale/values-webwhen-soak.yaml). Empty for a normal prod sync.'
+        description: 'Optional helm values overlay to layer on top of values-production.yaml. Empty for a normal prod sync.'
         required: false
         default: ''
 
@@ -170,7 +170,7 @@ jobs:
         uses: helmfile/helmfile-action@v2.0.5
         env:
           IMAGE_TAG: ${{ env.IMAGE_TAG }}
-          # Optional helm values overlay (e.g. soak window, hotfix-from-branch).
+          # Optional helm values overlay (e.g. hotfix-from-branch).
           # Empty on push events; set via workflow_dispatch input. Helmfile
           # honours it via the EXTRA_VALUES env var below in helmfile.yaml.gotmpl.
           EXTRA_VALUES: ${{ inputs.extra_values }}
