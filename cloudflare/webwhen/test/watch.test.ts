@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { MAX_CUT_OFFS, PAUSED_REARM_MS, TURN_WATCHDOG_MS } from "../src/watch/agent";
 import { checkHealth } from "../src/watch/health";
+import { seedIfRequested } from "../src/watch/seed";
 import { d1Time, FALLBACK_MS, HOUR_MS, parseTime, resolveNextRun, seedWakeAt } from "../src/watch/time";
 import type { Env, TurnStep } from "./entry";
 
@@ -416,5 +417,85 @@ describe("health cron", () => {
     const resumed = await checkHealth(E as never, T0 + HOUR_MS + 60_000);
     expect(resumed.drift.map((d) => d.taskId)).not.toContain(fine.taskId);
     await E.DB.prepare("DELETE FROM task_executions WHERE id = ?").bind(execution).run();
+  });
+});
+
+describe("seed request", () => {
+  const request = () => E.DB.prepare("INSERT INTO runtime_flags (name, enabled) VALUES ('seed_requested', 1) ON CONFLICT (name) DO UPDATE SET enabled = 1").run();
+
+  it("does nothing unless requested", async () => {
+    const taskId = await addWatch({ nextRun: d1Time(T0 + HOUR_MS) });
+    expect(await seedIfRequested(E as never)).toBeNull();
+    expect(await wakesAt(await watch(taskId))).toEqual([]);
+  });
+
+  it("seeds active watches without a wake, once, and leaves armed and inactive ones", async () => {
+    const fresh = await addWatch({ nextRun: d1Time(T0 + HOUR_MS) });
+    const noNextRun = await addWatch({ nextRun: null });
+    const paused = await addWatch({ state: "paused", nextRun: d1Time(T0 + HOUR_MS) });
+    const { taskId: armed, stub: armedStub } = await seeded(T0 + 2 * HOUR_MS);
+    await request();
+    const r = (await seedIfRequested(E as never))!;
+    expect(r.seeded).toEqual(expect.arrayContaining([fresh, noNextRun]));
+    expect(r.skipped).toBeGreaterThanOrEqual(1);
+    expect(r.seeded).not.toContain(armed);
+    expect(r.seeded).not.toContain(paused);
+    expect(r.errors).toEqual([]);
+    expect(await wakesAt(await watch(fresh))).toEqual([T0 + HOUR_MS]);
+    expect(await mirror(fresh)).toBe(T0 + HOUR_MS);
+    // No next_run: a wake 1 to 10 min out, as seedWakeAt spreads them.
+    const [w] = await wakesAt(await watch(noNextRun));
+    expect(w).toBeGreaterThanOrEqual(T0 + 60_000);
+    expect(w).toBeLessThan(T0 + 600_000);
+    expect(await wakesAt(armedStub)).toEqual([T0 + 2 * HOUR_MS]);
+    expect(await wakesAt(await watch(paused))).toEqual([]);
+    // The flag is consumed: the next tick does nothing.
+    expect(await seedIfRequested(E as never)).toBeNull();
+    const flag = await E.DB.prepare("SELECT enabled FROM runtime_flags WHERE name = 'seed_requested'").first<{ enabled: number }>();
+    expect(flag?.enabled).toBe(0);
+  });
+
+  it("arms the wake while the kill switch is on; the wake then defers", async () => {
+    await setPaused(true);
+    const taskId = await addWatch({ nextRun: d1Time(T0 + HOUR_MS) });
+    await request();
+    expect((await seedIfRequested(E as never))!.seeded).toContain(taskId);
+    expect(await wakesAt(await watch(taskId))).toEqual([T0 + HOUR_MS]);
+  });
+
+  it("leaves a watch mid-turn alone: its watchdog stays the only wake", async () => {
+    const due = T0 + HOUR_MS;
+    const { taskId, stub } = await seeded(due, ["hang"]);
+    setNow(due);
+    const firing = runDurableObjectAlarm(stub).catch(() => "aborted");
+    await until(async () => (await stub.turns()).length === 1);
+    await request();
+    const r = (await seedIfRequested(E as never))!;
+    expect(r.seeded).not.toContain(taskId);
+    expect(await stub.pendingWakes()).toEqual([{ atMs: due + TURN_WATCHDOG_MS, dueAtMs: due }]);
+    await abortAllDurableObjects();
+    await firing;
+  });
+
+  it("leaves a watch waiting on a retry alone", async () => {
+    const due = T0 + HOUR_MS;
+    const { taskId, stub } = await seeded(due, ["throw"]);
+    await fireAt(stub, due);
+    const before = await stub.pendingWakes();
+    expect(before.length).toBe(1);
+    await request();
+    expect((await seedIfRequested(E as never))!.seeded).not.toContain(taskId);
+    expect(await stub.pendingWakes()).toEqual(before);
+  });
+
+  it("asks again when the work fails", async () => {
+    await request();
+    const broken = { ...E, DB: E.DB, WATCH: { getByName: () => { throw new Error("boom"); }, idFromName: () => { throw new Error("boom"); } } };
+    await addWatch({ nextRun: d1Time(T0 + HOUR_MS) });
+    const r = (await seedIfRequested(broken as never))!;
+    expect(r.errors.length).toBeGreaterThan(0);
+    const flag = await E.DB.prepare("SELECT enabled FROM runtime_flags WHERE name = 'seed_requested'").first<{ enabled: number }>();
+    expect(flag?.enabled).toBe(1);
+    await seedIfRequested(E as never);
   });
 });

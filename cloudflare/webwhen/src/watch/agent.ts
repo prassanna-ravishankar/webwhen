@@ -296,6 +296,13 @@ export class WatchAgent<E extends WatchEnv = WatchEnv> extends Agent<E> {
   }
 
   // Armed wakes, for the health check. More or fewer than one is drift.
+  // seed(), only when no wake is armed: for a seed request. One call, so
+  // nothing can arm a wake between the check and the seed. null: skipped.
+  async seedIfIdle(taskId: string, nextRun: string | null): Promise<number | null> {
+    if ((await this.wakes()).length > 0) return null;
+    return this.seed(taskId, nextRun);
+  }
+
   async pendingWakes(): Promise<WakePayload[]> {
     return (await this.wakes()).map((s) => s.payload as WakePayload).sort((a, b) => a.atMs - b.atMs);
   }
