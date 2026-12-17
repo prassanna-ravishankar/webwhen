@@ -6,7 +6,9 @@
 //   whose tasks.next_run is neither the wake's time nor its run's due time (a
 //   wake re-armed by the kill switch or a watchdog keeps the run's due time);
 // - errors: a watch whose object could not be asked.
-// Each report is kept in health_report, where GET /health reads it.
+// Each report is kept in health_report, where GET /health reads it. Findings
+// are emailed (ALERT_EMAIL to ALERT_TO) when they appear or change, again
+// every ALERT_REPEAT_MS while they stay, and once more when they clear.
 
 import { getAgentByName } from "agents";
 
@@ -18,6 +20,8 @@ export const OVERDUE_MS = 15 * 60_000;
 export const STUCK_MS = 30 * 60_000;
 // Two missed cron ticks: the report is stale and /health says so.
 export const STALE_MS = 45 * 60_000;
+export const ALERT_REPEAT_MS = 6 * 3600_000;
+const ALERT_FROM = "alerts@webwhen.ai";
 const CONCURRENCY = 6;
 
 export interface HealthReport {
@@ -29,9 +33,16 @@ export interface HealthReport {
   errors: { taskId: string; error: string }[];
 }
 
+// The send_email binding's builder form.
+export interface AlertMailer {
+  send(message: { from: string; to: string; subject: string; text: string }): Promise<unknown>;
+}
+
 export interface HealthEnv {
   DB: D1Database;
   WATCH: DurableObjectNamespace<WatchAgent>;
+  ALERT_EMAIL?: AlertMailer;
+  ALERT_TO?: string;
 }
 
 export async function checkHealth(env: HealthEnv, nowMs: number): Promise<HealthReport> {
@@ -72,8 +83,41 @@ export async function checkHealth(env: HealthEnv, nowMs: number): Promise<Health
       .run();
   } catch (e) {
     console.error(JSON.stringify({ event: "watch_health_store_failed", error: String(e).slice(0, 500) }));
+    return report;
   }
+  // A failed send leaves the last alert as it was, so the next tick retries.
+  await alert(env, report, nowMs).catch((e) =>
+    console.error(JSON.stringify({ event: "watch_health_alert_failed", error: String(e).slice(0, 500) })),
+  );
   return report;
+}
+
+// What an alert is about: the finding ids, so a change is a new alert.
+function alertKey(r: HealthReport): string {
+  if (!findings(r)) return "";
+  return JSON.stringify({ overdue: r.overdue, stuck: r.stuck, drift: r.drift.map((d) => d.taskId), errors: r.errors.map((e) => e.taskId) });
+}
+
+async function alert(env: HealthEnv, report: HealthReport, nowMs: number): Promise<void> {
+  if (!env.ALERT_EMAIL || !env.ALERT_TO) return;
+  const prev = await env.DB.prepare("SELECT alert_key, alerted_at FROM health_report WHERE id = 1").first<{ alert_key: string; alerted_at: string | null }>();
+  const key = alertKey(report);
+  const last = prev?.alerted_at ? Date.parse(prev.alerted_at) : 0;
+  const due = key ? key !== prev?.alert_key || nowMs - last >= ALERT_REPEAT_MS : Boolean(prev?.alert_key);
+  if (!due) return;
+  const lines = [
+    `Checked ${new Date(nowMs).toISOString()}. Active watches: ${report.active}${report.paused ? " (kill switch on)" : ""}.`,
+    `Overdue: ${report.overdue.length}. Stuck runs: ${report.stuck.length}. Drift: ${report.drift.length}. Unreachable: ${report.errors.length}.`,
+    "",
+    ...report.overdue.map((id) => `overdue  ${id}`),
+    ...report.stuck.map((id) => `stuck    execution ${id}`),
+    ...report.drift.map((d) => `drift    ${d.taskId} next_run=${d.nextRun ?? "null"} wakes=${d.wakes.length}`),
+    ...report.errors.map((e) => `error    ${e.taskId} ${e.error.slice(0, 200)}`),
+  ];
+  const subject = key ? `webwhen health: ${findings(report)} finding(s)` : "webwhen health: resolved";
+  await env.ALERT_EMAIL.send({ from: ALERT_FROM, to: env.ALERT_TO, subject, text: lines.join("\n") });
+  await env.DB.prepare("UPDATE health_report SET alert_key = ?, alerted_at = ? WHERE id = 1").bind(key, new Date(nowMs).toISOString()).run();
+  console.log(JSON.stringify({ event: "watch_health_alert", findings: findings(report), resolved: !key }));
 }
 
 const findings = (r: HealthReport) => r.overdue.length + r.stuck.length + r.drift.length + r.errors.length;

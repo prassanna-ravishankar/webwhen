@@ -43,9 +43,13 @@
       "COMPOSIO_API_KEY",
       "PERPLEXITY_API_KEY",
       "PARALLEL_API_KEY",
-      "TWITTER_API_KEY"
+      "TWITTER_API_KEY",
+      "ALERT_TO"
     ]
   },
+  // Health alerts to ALERT_TO, a verified Email Routing destination (kept out
+  // of the repo); from alerts@webwhen.ai.
+  "send_email": [{ "name": "ALERT_EMAIL" }],
   // Workers Logs and Traces, every invocation (a few hundred a day).
   "observability": {
     "logs": { "enabled": true, "head_sampling_rate": 1 },
@@ -76,7 +80,8 @@
       // Staging uses webwhen-dev and its own token (spend limit $10/week).
       // Its secrets are only these: no Novu, search or Composio keys, so it
       // sends no email and spends only on Gemini.
-      "secrets": { "required": ["GEMINI_API_KEY", "GATEWAY_TOKEN"] },
+      "secrets": { "required": ["GEMINI_API_KEY", "GATEWAY_TOKEN", "ALERT_TO"] },
+      "send_email": [{ "name": "ALERT_EMAIL" }],
       "vars": {
         "ACCOUNT_ID": "44de3741e899093fa63d8486dd17bf6d",
         "GATEWAY_ID": "webwhen-dev",

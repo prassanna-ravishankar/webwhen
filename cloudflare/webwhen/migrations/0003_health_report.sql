@@ -3,5 +3,8 @@
 CREATE TABLE health_report (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   checked_at TEXT NOT NULL,
-  report TEXT NOT NULL CHECK (json_valid(report))
+  report TEXT NOT NULL CHECK (json_valid(report)),
+  -- The findings last emailed (empty: none open) and when.
+  alert_key TEXT NOT NULL DEFAULT '',
+  alerted_at TEXT
 );

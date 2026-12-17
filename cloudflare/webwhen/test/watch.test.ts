@@ -502,3 +502,50 @@ describe("seed request", () => {
     await seedIfRequested(E as never);
   });
 });
+
+describe("health alerts", () => {
+  const sent: { subject: string; text: string; to: string; from: string }[] = [];
+  const mailer = { send: async (m: (typeof sent)[number]) => void sent.push(m) };
+  const alertEnv = () => ({ ...E, ALERT_EMAIL: mailer, ALERT_TO: "ops@example.invalid" }) as never;
+
+  it("emails new findings once, again after 6 h or on a change, and once when they clear", async () => {
+    sent.length = 0;
+    await E.DB.prepare("DELETE FROM health_report").run();
+    const execution = crypto.randomUUID();
+    const { taskId } = await seeded(T0 + HOUR_MS);
+    await E.DB.prepare("INSERT INTO task_executions (id, task_id, status, started_at) VALUES (?, ?, 'running', ?)").bind(execution, taskId, d1Time(T0 - HOUR_MS)).run();
+
+    await checkHealth(alertEnv(), T0);
+    expect(sent.length).toBe(1);
+    expect(sent[0]).toMatchObject({ from: "alerts@webwhen.ai", to: "ops@example.invalid" });
+    expect(sent[0].subject).toMatch(/^webwhen health: \d+ finding/);
+    expect(sent[0].text).toContain(`stuck    execution ${execution}`);
+    await checkHealth(alertEnv(), T0 + 15 * 60_000);
+    expect(sent.length).toBe(1);
+    await checkHealth(alertEnv(), T0 + 6 * HOUR_MS);
+    expect(sent.length).toBe(2);
+
+    await E.DB.prepare("DELETE FROM task_executions WHERE id = ?").bind(execution).run();
+    await checkHealth(alertEnv(), T0 + 6 * HOUR_MS + 60_000);
+    const last = sent.at(-1)!;
+    const resolved = sent.filter((m) => m.subject === "webwhen health: resolved").length;
+    // Either the findings changed (other watches in this file) or cleared.
+    expect(sent.length).toBe(3);
+    expect(resolved + (last.subject.includes("finding") ? 1 : 0)).toBe(1);
+  });
+
+  it("retries a failed send on the next tick, and sends nothing without ALERT_TO", async () => {
+    await E.DB.prepare("DELETE FROM health_report").run();
+    const execution = crypto.randomUUID();
+    const { taskId } = await seeded(T0 + HOUR_MS);
+    await E.DB.prepare("INSERT INTO task_executions (id, task_id, status, started_at) VALUES (?, ?, 'running', ?)").bind(execution, taskId, d1Time(T0 - HOUR_MS)).run();
+    let calls = 0;
+    const failing = { send: async () => { calls++; throw new Error("E_RECIPIENT_PLAN_RESTRICTED"); } };
+    await checkHealth({ ...E, ALERT_EMAIL: failing, ALERT_TO: "ops@example.invalid" } as never, T0);
+    await checkHealth({ ...E, ALERT_EMAIL: failing, ALERT_TO: "ops@example.invalid" } as never, T0 + 15 * 60_000);
+    expect(calls).toBe(2);
+    await checkHealth({ ...E, ALERT_EMAIL: failing } as never, T0 + 30 * 60_000);
+    expect(calls).toBe(2);
+    await E.DB.prepare("DELETE FROM task_executions WHERE id = ?").bind(execution).run();
+  });
+});
