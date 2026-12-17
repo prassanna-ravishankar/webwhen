@@ -13,7 +13,12 @@ export default {
     return handleApi(req, env, ctx);
   },
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    // A pending seed request first, so the health check sees its wakes.
-    ctx.waitUntil(seedIfRequested(env).then(() => checkHealth(env, controller.scheduledTime)));
+    // A pending seed request first, so the health check sees its wakes; the
+    // health check runs whatever the seed did.
+    ctx.waitUntil(
+      seedIfRequested(env)
+        .catch((e) => console.error(JSON.stringify({ event: "watch_seed_failed", error: String(e).slice(0, 500) })))
+        .finally(() => checkHealth(env, controller.scheduledTime)),
+    );
   },
 } satisfies ExportedHandler<Env>;
