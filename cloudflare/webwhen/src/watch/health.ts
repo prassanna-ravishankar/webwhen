@@ -2,6 +2,11 @@
 // - overdue: an active watch whose next_run is missing or past by more than
 //   OVERDUE_MS (not while the kill switch is on, when every watch waits);
 // - stuck: an execution still `running` after STUCK_MS;
+// - email limited: a condition email given up on in the last day because
+//   Email Sending's daily or rate limit kept refusing it (the account's quota
+//   is too low: ask Cloudflare for more). The alert itself still arrives:
+//   ALERT_TO is a verified destination address, and sends to those do not
+//   count toward the quota and go out after it is reached;
 // - drift: an active watch whose object does not hold exactly one wake, or
 //   whose tasks.next_run is neither the wake's time nor its run's due time (a
 //   wake re-armed by the kill switch or a watchdog keeps the run's due time);
@@ -19,6 +24,9 @@ import { d1Time, parseTime } from "./time";
 
 export const OVERDUE_MS = 15 * 60_000;
 export const STUCK_MS = 30 * 60_000;
+export const EMAIL_LIMIT_WINDOW_MS = 24 * 3_600_000;
+// notification_sends.error_message for a send the limits refused to the end.
+export const EMAIL_LIMIT_ERRORS = ["Email E_DAILY_LIMIT_EXCEEDED", "Email E_RATE_LIMIT_EXCEEDED"];
 // Two missed cron ticks: the report is stale and /health says so.
 export const STALE_MS = 45 * 60_000;
 export const ALERT_REPEAT_MS = 6 * 3600_000;
@@ -31,6 +39,8 @@ export interface HealthReport {
   active: number;
   overdue: string[];
   stuck: string[];
+  // Execution ids.
+  emailLimited: string[];
   drift: { taskId: string; nextRun: string | null; wakes: WakePayload[] }[];
   errors: { taskId: string; error: string }[];
 }
@@ -57,7 +67,21 @@ export async function checkHealth(env: HealthEnv, nowMs: number): Promise<Health
     .bind(d1Time(nowMs - STUCK_MS))
     .all<{ id: string }>();
 
-  const report: HealthReport = { paused, active: active.length, overdue: [], stuck: stuck.map((r) => r.id), drift: [], errors: [] };
+  const { results: limited } = await env.DB.prepare(
+    `SELECT execution_id FROM notification_sends WHERE status = 'failed' AND error_message IN (${EMAIL_LIMIT_ERRORS.map(() => "?").join(", ")}) AND created_at >= ? AND execution_id IS NOT NULL ORDER BY execution_id`,
+  )
+    .bind(...EMAIL_LIMIT_ERRORS, d1Time(nowMs - EMAIL_LIMIT_WINDOW_MS))
+    .all<{ execution_id: string }>();
+
+  const report: HealthReport = {
+    paused,
+    active: active.length,
+    overdue: [],
+    stuck: stuck.map((r) => r.id),
+    emailLimited: limited.map((r) => r.execution_id),
+    drift: [],
+    errors: [],
+  };
   const check = async (task: { id: string; next_run: string | null }) => {
     const due = parseTime(task.next_run);
     if (!paused && (due === null || due < nowMs - OVERDUE_MS)) report.overdue.push(task.id);
@@ -97,7 +121,14 @@ export async function checkHealth(env: HealthEnv, nowMs: number): Promise<Health
 // What an alert is about: the finding ids, so a change is a new alert.
 export function alertKey(r: HealthReport): string {
   if (!findings(r)) return "";
-  return JSON.stringify({ overdue: r.overdue, stuck: r.stuck, drift: r.drift.map((d) => d.taskId), errors: r.errors.map((e) => e.taskId) });
+  return JSON.stringify({
+    overdue: r.overdue,
+    stuck: r.stuck,
+    // Only when present, so keys stored before this finding existed still match.
+    ...(r.emailLimited.length ? { emailLimited: r.emailLimited } : {}),
+    drift: r.drift.map((d) => d.taskId),
+    errors: r.errors.map((e) => e.taskId),
+  });
 }
 
 // Whether to email now, given what was last emailed (open = an alert not yet
@@ -138,10 +169,11 @@ async function alert(env: HealthEnv, report: HealthReport, nowMs: number): Promi
   const key = alertKey(report);
   const lines = [
     `Checked ${new Date(nowMs).toISOString()}. Active watches: ${report.active}${report.paused ? " (kill switch on)" : ""}.`,
-    `Overdue: ${report.overdue.length}. Stuck runs: ${report.stuck.length}. Drift: ${report.drift.length}. Unreachable: ${report.errors.length}.`,
+    `Overdue: ${report.overdue.length}. Stuck runs: ${report.stuck.length}. Email limited: ${report.emailLimited.length}. Drift: ${report.drift.length}. Unreachable: ${report.errors.length}.`,
     "",
     ...report.overdue.map((id) => `overdue  ${id}`),
     ...report.stuck.map((id) => `stuck    execution ${id}`),
+    ...report.emailLimited.map((id) => `email    execution ${id} refused by the Email Sending limit (ask Cloudflare for a higher quota)`),
     ...report.drift.map((d) => `drift    ${d.taskId} next_run=${d.nextRun ?? "null"} wakes=${d.wakes.length}`),
     ...report.errors.map((e) => `error    ${e.taskId} ${e.error.slice(0, 200)}`),
   ];
@@ -157,13 +189,14 @@ export async function alertCheckFailed(env: HealthEnv, error: unknown, nowMs: nu
   );
 }
 
-const findings = (r: HealthReport) => r.overdue.length + r.stuck.length + r.drift.length + r.errors.length;
+const findings = (r: HealthReport) => r.overdue.length + r.stuck.length + (r.emailLimited?.length ?? 0) + r.drift.length + r.errors.length;
 
 export interface HealthStatus {
   status: "healthy" | "degraded" | "stale";
   checked_at: string | null;
   overdue?: number;
   stuck?: number;
+  email_limited?: number;
   drift?: number;
   errors?: number;
 }
@@ -177,7 +210,14 @@ export async function healthStatus(db: D1Database, nowMs: number): Promise<Healt
   const r = JSON.parse(row.report) as Partial<HealthReport>;
   // A row holding only alert state (written by a check that failed) is no report.
   if (![r.overdue, r.stuck, r.drift, r.errors].every(Array.isArray)) return { status: "stale", checked_at: row.checked_at };
-  const counts = { overdue: r.overdue!.length, stuck: r.stuck!.length, drift: r.drift!.length, errors: r.errors!.length };
+  // emailLimited is newer than the first reports: absent counts as none.
+  const counts = {
+    overdue: r.overdue!.length,
+    stuck: r.stuck!.length,
+    email_limited: Array.isArray(r.emailLimited) ? r.emailLimited.length : 0,
+    drift: r.drift!.length,
+    errors: r.errors!.length,
+  };
   const at = Date.parse(row.checked_at);
   const stale = Number.isNaN(at) || nowMs - at > STALE_MS;
   return { status: stale ? "stale" : findings(r as HealthReport) ? "degraded" : "healthy", checked_at: row.checked_at, ...counts };
