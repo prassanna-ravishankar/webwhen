@@ -7,7 +7,7 @@
 // - the webhook rows: repositories/webhook.py, one row per execution whose
 //   attempt_number, next_retry_at, delivered_at and failed_at carry the outcome.
 
-import { Marked } from "marked";
+import { Marked, type RendererObject } from "marked";
 
 import { d1Time } from "../watch/time";
 import type { DeliveryRecords, EmailIntent, EmailSendStatus, WebhookConfig } from "./ports";
@@ -15,14 +15,10 @@ import type { WebhookEvent } from "./webhook";
 
 export interface DeliveryConfig {
   frontendUrl: string; // FRONTEND_URL
-  conditionMetWorkflow: string; // NOVU_WORKFLOW_ID
-  welcomeWorkflow: string; // NOVU_WELCOME_WORKFLOW_ID
 }
 
 export const DEFAULT_DELIVERY_CONFIG: DeliveryConfig = {
   frontendUrl: "https://webwhen.ai",
-  conditionMetWorkflow: "torale-condition-met",
-  welcomeWorkflow: "torale-task-welcome",
 };
 
 const VERIFICATION_TYPE = "email_verification";
@@ -64,9 +60,23 @@ const isObject = (v: unknown) => typeof v === "object" && v !== null && !Array.i
 // without a blank one, and the condition email's GFM also links bare URLs and
 // renders ~~strikethrough~~. Plain paragraphs, line breaks, emphasis, links
 // and lists separated by blank lines come out the same.
-const BR = { br: () => "<br />\n" };
-const welcomeMarkdown = new Marked({ gfm: false, breaks: true, async: false, renderer: BR });
-const conditionMarkdown = new Marked({ gfm: true, breaks: true, async: false, renderer: BR });
+//
+// The text comes from the agent, which repeats web content, so the HTML is
+// constrained here: raw HTML is shown as text, images as their alt text, and
+// a link is a link only when it is http(s), else its text.
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const SAFE: RendererObject = {
+  br: () => "<br />\n",
+  html: ({ text }) => escapeHtml(text),
+  image: ({ text }) => escapeHtml(text),
+  link({ href, title, tokens }) {
+    const inner = this.parser.parseInline(tokens);
+    if (!/^https?:\/\//i.test(href)) return inner;
+    return `<a href="${escapeHtml(href)}"${title ? ` title="${escapeHtml(title)}"` : ""}>${inner}</a>`;
+  },
+};
+const welcomeMarkdown = new Marked({ gfm: false, breaks: true, async: false, renderer: SAFE });
+const conditionMarkdown = new Marked({ gfm: true, breaks: true, async: false, renderer: SAFE });
 
 export function mdToHtml(text: string, kind: EmailIntent["kind"] = "condition_met"): string {
   return ((kind === "welcome" ? welcomeMarkdown : conditionMarkdown).parse(text) as string).trimEnd();
@@ -132,8 +142,8 @@ export class D1DeliveryRecords implements DeliveryRecords {
     const channels = listed.length > 0 ? listed : ["email"];
     const result = json<Record<string, unknown>>(row.result, {}, isObject);
     const sources = json<{ url?: string; title?: string }[]>(row.grounding_sources, [], Array.isArray);
-    // A null next_run runs again 24 h after the run (the fallback rule). Novu's
-    // templates require a string, so the email names that time rather than null.
+    // A null next_run runs again 24 h after the run (the fallback rule), so
+    // the email names that time rather than null.
     const nextRun =
       typeof result.next_run === "string"
         ? result.next_run
@@ -143,21 +153,20 @@ export class D1DeliveryRecords implements DeliveryRecords {
     const confidence = typeof result.confidence === "number" ? result.confidence : null;
     const evidence = typeof result.evidence === "string" ? result.evidence : "";
     const summary = row.notification || evidence;
-    const novuSources = sources.slice(0, 5).map((s) => ({ uri: s.url ?? "", title: s.title ?? "Unknown" }));
+    const emailSources = sources.slice(0, 5).map((s) => ({ uri: s.url ?? "", title: s.title ?? "Unknown" }));
 
     let email: EmailIntent | null = null;
     if (channels.includes("email")) {
       if (row.earlier_successes === 1) {
         email = {
           kind: "welcome",
-          workflowId: this.config.welcomeWorkflow,
           recipient: row.email,
           payload: {
             task_name: row.name,
             search_query: row.search_query ?? "",
             answer: mdToHtml(summary, "welcome"),
             condition_met: true,
-            grounding_sources: novuSources,
+            grounding_sources: emailSources,
             task_id: row.task_id,
             task_url: this.taskUrl(row.task_id),
             next_run: formatNextRun(nextRun),
@@ -169,13 +178,12 @@ export class D1DeliveryRecords implements DeliveryRecords {
         const recipient = custom && custom !== row.email && verified.includes(custom) ? custom : row.email;
         email = {
           kind: "condition_met",
-          workflowId: this.config.conditionMetWorkflow,
           recipient,
           payload: {
             task_name: row.name,
             search_query: row.search_query ?? "",
             answer: mdToHtml(summary),
-            grounding_sources: novuSources,
+            grounding_sources: emailSources,
             task_id: row.task_id,
             task_url: this.taskUrl(row.task_id),
             execution_id: executionId,

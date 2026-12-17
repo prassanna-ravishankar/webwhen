@@ -11,6 +11,7 @@ export interface WebhookConfig {
   fingerprint: string;
 }
 
+import type { MailConfig } from "./email";
 import type { WebhookEvent } from "./webhook";
 
 export type EmailSendStatus = "success" | "skipped" | "failed";
@@ -19,7 +20,6 @@ export interface EmailIntent {
   // condition_met is limited and recorded in notification_sends; welcome is
   // neither, as today.
   kind: "condition_met" | "welcome";
-  workflowId: string; // the Novu workflow
   recipient: string;
   payload: Record<string, unknown>;
 }
@@ -72,6 +72,6 @@ export interface DeliveryRecords {
 export interface Ports {
   records: DeliveryRecords;
   fetch: (input: Request | string, init?: RequestInit) => Promise<Response>;
-  novu: { apiUrl: string; secretKey: string | null };
+  mail: MailConfig;
   now(): number;
 }

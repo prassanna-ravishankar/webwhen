@@ -7,7 +7,7 @@
 //   wake re-armed by the kill switch or a watchdog keeps the run's due time);
 // - errors: a watch whose object could not be asked.
 // Each report is kept in health_report, where GET /health reads it. Findings
-// are emailed (ALERT_EMAIL to ALERT_TO) when they appear, when they change
+// are emailed (EMAIL to ALERT_TO) when they appear, when they change
 // (at most once per ALERT_MIN_GAP_MS), again every ALERT_REPEAT_MS while they
 // stay, and once when they clear; so is a check that fails outright.
 
@@ -23,7 +23,7 @@ export const STUCK_MS = 30 * 60_000;
 export const STALE_MS = 45 * 60_000;
 export const ALERT_REPEAT_MS = 6 * 3600_000;
 export const ALERT_MIN_GAP_MS = 3600_000;
-const ALERT_FROM = "alerts@webwhen.ai";
+const ALERT_FROM = { email: "alerts@mail.webwhen.ai", name: "webwhen alerts" };
 const CONCURRENCY = 6;
 
 export interface HealthReport {
@@ -37,13 +37,13 @@ export interface HealthReport {
 
 // The send_email binding's builder form.
 export interface AlertMailer {
-  send(message: { from: string; to: string; subject: string; text: string }): Promise<unknown>;
+  send(message: { from: { email: string; name: string }; to: string; subject: string; text: string }): Promise<unknown>;
 }
 
 export interface HealthEnv {
   DB: D1Database;
   WATCH: DurableObjectNamespace<WatchAgent>;
-  ALERT_EMAIL?: AlertMailer;
+  EMAIL?: AlertMailer;
   ALERT_TO?: string;
 }
 
@@ -118,14 +118,14 @@ const ALERT_STATE_SQL =
 // the send and put back if the send fails, so a send is never repeated
 // because a later write failed.
 export async function alertFor(env: HealthEnv, key: string, subject: string, text: string, nowMs: number): Promise<boolean> {
-  if (!env.ALERT_EMAIL || !env.ALERT_TO) return false;
+  if (!env.EMAIL || !env.ALERT_TO) return false;
   const row = await env.DB.prepare("SELECT alert_key, alerted_at FROM health_report WHERE id = 1").first<{ alert_key: string; alerted_at: string | null }>();
   const prev = { key: row?.alert_key ?? "", atMs: row?.alerted_at ? Date.parse(row.alerted_at) || 0 : 0 };
   if (!alertDue(key, prev, nowMs)) return false;
   const at = new Date(nowMs).toISOString();
   await env.DB.prepare(ALERT_STATE_SQL).bind(at, key, at).run();
   try {
-    await env.ALERT_EMAIL.send({ from: ALERT_FROM, to: env.ALERT_TO, subject, text });
+    await env.EMAIL.send({ from: ALERT_FROM, to: env.ALERT_TO, subject, text });
   } catch (e) {
     await env.DB.prepare(ALERT_STATE_SQL).bind(at, prev.key, row?.alerted_at ?? null).run();
     throw e;

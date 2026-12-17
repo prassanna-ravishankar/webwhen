@@ -79,7 +79,7 @@ async function until(check: () => Promise<boolean>): Promise<void> {
 }
 
 const DELIVERY: WorldSetup["delivery"] = {
-  email: { kind: "condition_met", workflowId: "condition-met", recipient: "one@example.test", payload: { task_name: "Launch" } },
+  email: { kind: "condition_met", recipient: "one@example.test", payload: { task_name: "Launch" } },
   webhook: { id: "x", event_type: "task.condition_met", created_at: 1765700000, object: "event", api_version: "v1", data: {} },
 };
 const HOOK = { url: "https://hooks.example.test/in", secret: "whsec_synthetic", headers: {}, fingerprint: "fp-1" };
@@ -172,8 +172,8 @@ describe("a run with a notification", () => {
     expect(w.hookRequests).toHaveLength(1);
   });
 
-  it("Novu 500 and webhook 500 still end in exactly one email and one delivered hook", async () => {
-    await world().reset({ delivery: DELIVERY, webhook: HOOK, novuStatuses: [500], hookStatuses: [500] });
+  it("An email error and webhook 500 still end in exactly one email and one delivered hook", async () => {
+    await world().reset({ delivery: DELIVERY, webhook: HOOK, mailErrors: ["E_INTERNAL_SERVER_ERROR"], hookStatuses: [500] });
     await using wf = await introspectWorkflow(E.DELIVER);
     await wf.modifyAll(async (m) => {
       await m.disableSleeps();
@@ -214,7 +214,7 @@ describe("a run with a notification", () => {
     await fireAt(after, DUE + TURN_WATCHDOG_MS);
     expect(await wf.get()).toHaveLength(1);
     const w = (await world().snapshot()) as unknown as State;
-    expect(w.novuRequests).toHaveLength(0);
+    expect(w.mailRequests).toHaveLength(0);
     expect(w.hookRequests).toHaveLength(0);
     const rows = await executions(taskId);
     expect(rows).toHaveLength(1);
