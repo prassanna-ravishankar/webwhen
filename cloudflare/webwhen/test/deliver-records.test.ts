@@ -185,6 +185,13 @@ describe("loadDelivery", () => {
 });
 
 describe("loadDelivery edges", () => {
+  it("a null next_run names the fallback run, 24 h after completion, never null (Novu requires a string)", async () => {
+    const f = await fixture();
+    await E.DB.prepare("UPDATE task_executions SET result = json_set(result, '$.next_run', NULL) WHERE id = ?").bind(f.executionId).run();
+    const d = await records().loadDelivery(f.executionId);
+    expect(d.email?.payload.next_run).toBe("March 05, 2030 at 09:00 AM");
+  });
+
   it("returns nothing for a run that did not succeed or has no notification", async () => {
     const f = await fixture();
     const r = records();

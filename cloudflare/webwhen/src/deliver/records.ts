@@ -132,7 +132,14 @@ export class D1DeliveryRecords implements DeliveryRecords {
     const channels = listed.length > 0 ? listed : ["email"];
     const result = json<Record<string, unknown>>(row.result, {}, isObject);
     const sources = json<{ url?: string; title?: string }[]>(row.grounding_sources, [], Array.isArray);
-    const nextRun = typeof result.next_run === "string" ? result.next_run : null;
+    // A null next_run runs again 24 h after the run (the fallback rule). Novu's
+    // templates require a string, so the email names that time rather than null.
+    const nextRun =
+      typeof result.next_run === "string"
+        ? result.next_run
+        : row.completed_at
+          ? new Date(Date.parse(row.completed_at) + 86_400_000).toISOString().replace(/\.\d{3}Z$/, "+00:00")
+          : null;
     const confidence = typeof result.confidence === "number" ? result.confidence : null;
     const evidence = typeof result.evidence === "string" ? result.evidence : "";
     const summary = row.notification || evidence;
