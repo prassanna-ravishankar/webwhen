@@ -4,7 +4,7 @@ import { getAgentByName } from "agents";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MAX_CUT_OFFS, PAUSED_REARM_MS, TURN_WATCHDOG_MS } from "../src/watch/agent";
-import { checkHealth, healthStatus, STALE_MS } from "../src/watch/health";
+import { ALERT_MIN_GAP_MS, ALERT_REPEAT_MS, alertCheckFailed, alertDue, alertFor, checkHealth, healthStatus, STALE_MS } from "../src/watch/health";
 import { seedIfRequested } from "../src/watch/seed";
 import { d1Time, FALLBACK_MS, HOUR_MS, parseTime, resolveNextRun, seedWakeAt } from "../src/watch/time";
 import type { Env, TurnStep } from "./entry";
@@ -389,7 +389,7 @@ describe("health cron", () => {
     const report = await checkHealth(E as never, T0);
     expect(report).toMatchObject({ paused: false, active: 4, overdue: [unarmed], stuck: [execution] });
     // Kept for /health, as counts; stale once the cron stops reporting.
-    expect(await healthStatus(E.DB, T0 + 60_000)).toEqual({ status: "degraded", checked_at: new Date(T0).toISOString(), paused: false, active: 4, overdue: 1, stuck: 1, drift: 3, errors: 0 });
+    expect(await healthStatus(E.DB, T0 + 60_000)).toEqual({ status: "degraded", checked_at: new Date(T0).toISOString(), overdue: 1, stuck: 1, drift: 3, errors: 0 });
     expect((await healthStatus(E.DB, T0 + STALE_MS + 1)).status).toBe("stale");
     expect(report.drift.map((d) => d.taskId).sort()).toEqual([drifted.taskId, unarmed, doubled.taskId].sort());
 
@@ -506,46 +506,64 @@ describe("seed request", () => {
 describe("health alerts", () => {
   const sent: { subject: string; text: string; to: string; from: string }[] = [];
   const mailer = { send: async (m: (typeof sent)[number]) => void sent.push(m) };
-  const alertEnv = () => ({ ...E, ALERT_EMAIL: mailer, ALERT_TO: "ops@example.invalid" }) as never;
+  const env = (m: unknown = mailer, to: string | undefined = "ops@example.invalid") => ({ ...E, ALERT_EMAIL: m, ALERT_TO: to }) as never;
+  const state = () => E.DB.prepare("SELECT alert_key, alerted_at FROM health_report WHERE id = 1").first<{ alert_key: string; alerted_at: string | null }>();
 
-  it("emails new findings once, again after 6 h or on a change, and once when they clear", async () => {
+  it("decides when to email: first at once; changes, resolves and repeats after their gaps", () => {
+    const none = { key: "", atMs: 0 };
+    const open = { key: "a", atMs: T0 };
+    expect(alertDue("a", none, T0)).toBe(true);
+    expect(alertDue("", none, T0)).toBe(false);
+    expect(alertDue("a", open, T0 + ALERT_REPEAT_MS - 1)).toBe(false);
+    expect(alertDue("a", open, T0 + ALERT_REPEAT_MS)).toBe(true);
+    expect(alertDue("b", open, T0 + ALERT_MIN_GAP_MS - 1)).toBe(false);
+    expect(alertDue("b", open, T0 + ALERT_MIN_GAP_MS)).toBe(true);
+    expect(alertDue("", open, T0 + ALERT_MIN_GAP_MS - 1)).toBe(false);
+    expect(alertDue("", open, T0 + ALERT_MIN_GAP_MS)).toBe(true);
+  });
+
+  it("sends a finding, holds a flap, then resolves after the gap", async () => {
+    sent.length = 0;
+    await E.DB.prepare("DELETE FROM health_report").run();
+    expect(await alertFor(env(), "k1", "webwhen health: 1 finding(s)", "stuck    execution x", T0)).toBe(true);
+    expect(sent[0]).toMatchObject({ from: "alerts@webwhen.ai", to: "ops@example.invalid", subject: "webwhen health: 1 finding(s)" });
+    expect(await alertFor(env(), "", "webwhen health: resolved", "", T0 + 15 * 60_000)).toBe(false);
+    expect(await alertFor(env(), "k1", "again", "", T0 + 30 * 60_000)).toBe(false);
+    expect(await alertFor(env(), "", "webwhen health: resolved", "", T0 + ALERT_MIN_GAP_MS)).toBe(true);
+    expect(sent.map((m) => m.subject)).toEqual(["webwhen health: 1 finding(s)", "webwhen health: resolved"]);
+    expect(await state()).toEqual({ alert_key: "", alerted_at: new Date(T0 + ALERT_MIN_GAP_MS).toISOString() });
+  });
+
+  it("puts the state back when a send fails, so the next tick retries; without ALERT_TO it sends nothing", async () => {
+    await E.DB.prepare("DELETE FROM health_report").run();
+    let calls = 0;
+    const failing = { send: async () => { calls++; throw new Error("E_RECIPIENT_PLAN_RESTRICTED"); } };
+    await expect(alertFor(env(failing), "k1", "s", "t", T0)).rejects.toThrow();
+    expect(await state()).toEqual({ alert_key: "", alerted_at: null });
+    await expect(alertFor(env(failing), "k1", "s", "t", T0 + 15 * 60_000)).rejects.toThrow();
+    expect(calls).toBe(2);
+    expect(await alertFor(env(failing, ""), "k1", "s", "t", T0 + 30 * 60_000)).toBe(false);
+    expect(calls).toBe(2);
+  });
+
+  it("alerts when the check itself fails, and /health then reads as stale", async () => {
+    sent.length = 0;
+    await E.DB.prepare("DELETE FROM health_report").run();
+    await alertCheckFailed(env(), new Error("D1_ERROR: boom"), T0);
+    expect(sent.map((m) => m.subject)).toEqual(["webwhen health: the check failed"]);
+    expect(sent[0].text).toContain("D1_ERROR: boom");
+    expect((await healthStatus(E.DB, T0)).status).toBe("stale");
+  });
+
+  it("a cron check with findings emails their ids", async () => {
     sent.length = 0;
     await E.DB.prepare("DELETE FROM health_report").run();
     const execution = crypto.randomUUID();
     const { taskId } = await seeded(T0 + HOUR_MS);
     await E.DB.prepare("INSERT INTO task_executions (id, task_id, status, started_at) VALUES (?, ?, 'running', ?)").bind(execution, taskId, d1Time(T0 - HOUR_MS)).run();
-
-    await checkHealth(alertEnv(), T0);
+    await checkHealth(env(), T0);
     expect(sent.length).toBe(1);
-    expect(sent[0]).toMatchObject({ from: "alerts@webwhen.ai", to: "ops@example.invalid" });
-    expect(sent[0].subject).toMatch(/^webwhen health: \d+ finding/);
     expect(sent[0].text).toContain(`stuck    execution ${execution}`);
-    await checkHealth(alertEnv(), T0 + 15 * 60_000);
-    expect(sent.length).toBe(1);
-    await checkHealth(alertEnv(), T0 + 6 * HOUR_MS);
-    expect(sent.length).toBe(2);
-
-    await E.DB.prepare("DELETE FROM task_executions WHERE id = ?").bind(execution).run();
-    await checkHealth(alertEnv(), T0 + 6 * HOUR_MS + 60_000);
-    const last = sent.at(-1)!;
-    const resolved = sent.filter((m) => m.subject === "webwhen health: resolved").length;
-    // Either the findings changed (other watches in this file) or cleared.
-    expect(sent.length).toBe(3);
-    expect(resolved + (last.subject.includes("finding") ? 1 : 0)).toBe(1);
-  });
-
-  it("retries a failed send on the next tick, and sends nothing without ALERT_TO", async () => {
-    await E.DB.prepare("DELETE FROM health_report").run();
-    const execution = crypto.randomUUID();
-    const { taskId } = await seeded(T0 + HOUR_MS);
-    await E.DB.prepare("INSERT INTO task_executions (id, task_id, status, started_at) VALUES (?, ?, 'running', ?)").bind(execution, taskId, d1Time(T0 - HOUR_MS)).run();
-    let calls = 0;
-    const failing = { send: async () => { calls++; throw new Error("E_RECIPIENT_PLAN_RESTRICTED"); } };
-    await checkHealth({ ...E, ALERT_EMAIL: failing, ALERT_TO: "ops@example.invalid" } as never, T0);
-    await checkHealth({ ...E, ALERT_EMAIL: failing, ALERT_TO: "ops@example.invalid" } as never, T0 + 15 * 60_000);
-    expect(calls).toBe(2);
-    await checkHealth({ ...E, ALERT_EMAIL: failing } as never, T0 + 30 * 60_000);
-    expect(calls).toBe(2);
     await E.DB.prepare("DELETE FROM task_executions WHERE id = ?").bind(execution).run();
   });
 });

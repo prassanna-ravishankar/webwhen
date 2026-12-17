@@ -7,8 +7,9 @@
 //   wake re-armed by the kill switch or a watchdog keeps the run's due time);
 // - errors: a watch whose object could not be asked.
 // Each report is kept in health_report, where GET /health reads it. Findings
-// are emailed (ALERT_EMAIL to ALERT_TO) when they appear or change, again
-// every ALERT_REPEAT_MS while they stay, and once more when they clear.
+// are emailed (ALERT_EMAIL to ALERT_TO) when they appear, when they change
+// (at most once per ALERT_MIN_GAP_MS), again every ALERT_REPEAT_MS while they
+// stay, and once when they clear; so is a check that fails outright.
 
 import { getAgentByName } from "agents";
 
@@ -21,6 +22,7 @@ export const STUCK_MS = 30 * 60_000;
 // Two missed cron ticks: the report is stale and /health says so.
 export const STALE_MS = 45 * 60_000;
 export const ALERT_REPEAT_MS = 6 * 3600_000;
+export const ALERT_MIN_GAP_MS = 3600_000;
 const ALERT_FROM = "alerts@webwhen.ai";
 const CONCURRENCY = 6;
 
@@ -93,18 +95,47 @@ export async function checkHealth(env: HealthEnv, nowMs: number): Promise<Health
 }
 
 // What an alert is about: the finding ids, so a change is a new alert.
-function alertKey(r: HealthReport): string {
+export function alertKey(r: HealthReport): string {
   if (!findings(r)) return "";
   return JSON.stringify({ overdue: r.overdue, stuck: r.stuck, drift: r.drift.map((d) => d.taskId), errors: r.errors.map((e) => e.taskId) });
 }
 
+// Whether to email now, given what was last emailed (open = an alert not yet
+// resolved). A first alert goes at once; a change, a repeat or a resolve waits
+// out the minimum gap, so a flapping watch sends at most one email an hour.
+export function alertDue(key: string, prev: { key: string; atMs: number }, nowMs: number): boolean {
+  const since = nowMs - prev.atMs;
+  if (!key) return prev.key !== "" && since >= ALERT_MIN_GAP_MS;
+  if (prev.key === "") return true;
+  if (key !== prev.key) return since >= ALERT_MIN_GAP_MS;
+  return since >= ALERT_REPEAT_MS;
+}
+
+const ALERT_STATE_SQL =
+  "INSERT INTO health_report (id, checked_at, report, alert_key, alerted_at) VALUES (1, ?, '{}', ?, ?) ON CONFLICT (id) DO UPDATE SET alert_key = excluded.alert_key, alerted_at = excluded.alerted_at";
+
+// Email `subject`/`text` for alert `key` if due. The state is written before
+// the send and put back if the send fails, so a send is never repeated
+// because a later write failed.
+export async function alertFor(env: HealthEnv, key: string, subject: string, text: string, nowMs: number): Promise<boolean> {
+  if (!env.ALERT_EMAIL || !env.ALERT_TO) return false;
+  const row = await env.DB.prepare("SELECT alert_key, alerted_at FROM health_report WHERE id = 1").first<{ alert_key: string; alerted_at: string | null }>();
+  const prev = { key: row?.alert_key ?? "", atMs: row?.alerted_at ? Date.parse(row.alerted_at) || 0 : 0 };
+  if (!alertDue(key, prev, nowMs)) return false;
+  const at = new Date(nowMs).toISOString();
+  await env.DB.prepare(ALERT_STATE_SQL).bind(at, key, at).run();
+  try {
+    await env.ALERT_EMAIL.send({ from: ALERT_FROM, to: env.ALERT_TO, subject, text });
+  } catch (e) {
+    await env.DB.prepare(ALERT_STATE_SQL).bind(at, prev.key, row?.alerted_at ?? null).run();
+    throw e;
+  }
+  console.log(JSON.stringify({ event: "watch_health_alert", subject }));
+  return true;
+}
+
 async function alert(env: HealthEnv, report: HealthReport, nowMs: number): Promise<void> {
-  if (!env.ALERT_EMAIL || !env.ALERT_TO) return;
-  const prev = await env.DB.prepare("SELECT alert_key, alerted_at FROM health_report WHERE id = 1").first<{ alert_key: string; alerted_at: string | null }>();
   const key = alertKey(report);
-  const last = prev?.alerted_at ? Date.parse(prev.alerted_at) : 0;
-  const due = key ? key !== prev?.alert_key || nowMs - last >= ALERT_REPEAT_MS : Boolean(prev?.alert_key);
-  if (!due) return;
   const lines = [
     `Checked ${new Date(nowMs).toISOString()}. Active watches: ${report.active}${report.paused ? " (kill switch on)" : ""}.`,
     `Overdue: ${report.overdue.length}. Stuck runs: ${report.stuck.length}. Drift: ${report.drift.length}. Unreachable: ${report.errors.length}.`,
@@ -115,9 +146,15 @@ async function alert(env: HealthEnv, report: HealthReport, nowMs: number): Promi
     ...report.errors.map((e) => `error    ${e.taskId} ${e.error.slice(0, 200)}`),
   ];
   const subject = key ? `webwhen health: ${findings(report)} finding(s)` : "webwhen health: resolved";
-  await env.ALERT_EMAIL.send({ from: ALERT_FROM, to: env.ALERT_TO, subject, text: lines.join("\n") });
-  await env.DB.prepare("UPDATE health_report SET alert_key = ?, alerted_at = ? WHERE id = 1").bind(key, new Date(nowMs).toISOString()).run();
-  console.log(JSON.stringify({ event: "watch_health_alert", findings: findings(report), resolved: !key }));
+  await alertFor(env, key, subject, lines.join("\n"), nowMs);
+}
+
+// The check itself failed (D1 unreadable, say): alert as a finding of its own.
+export async function alertCheckFailed(env: HealthEnv, error: unknown, nowMs: number): Promise<void> {
+  const text = `The health check failed at ${new Date(nowMs).toISOString()}: ${String(error).slice(0, 500)}`;
+  await alertFor(env, "check_failed", "webwhen health: the check failed", text, nowMs).catch((e) =>
+    console.error(JSON.stringify({ event: "watch_health_alert_failed", error: String(e).slice(0, 500) })),
+  );
 }
 
 const findings = (r: HealthReport) => r.overdue.length + r.stuck.length + r.drift.length + r.errors.length;
@@ -125,21 +162,23 @@ const findings = (r: HealthReport) => r.overdue.length + r.stuck.length + r.drif
 export interface HealthStatus {
   status: "healthy" | "degraded" | "stale";
   checked_at: string | null;
-  paused?: boolean;
-  active?: number;
   overdue?: number;
   stuck?: number;
   drift?: number;
   errors?: number;
 }
 
-// The latest report as /health shows it: counts, not ids. "stale" when there
-// is none or it is older than STALE_MS (the cron has stopped).
+// The latest report as /health shows it: finding counts only. "stale" when
+// there is none, or it is older than STALE_MS (the cron has stopped), or its
+// time does not parse.
 export async function healthStatus(db: D1Database, nowMs: number): Promise<HealthStatus> {
   const row = await db.prepare("SELECT checked_at, report FROM health_report WHERE id = 1").first<{ checked_at: string; report: string }>();
   if (!row) return { status: "stale", checked_at: null };
-  const r = JSON.parse(row.report) as HealthReport;
-  const counts = { paused: r.paused, active: r.active, overdue: r.overdue.length, stuck: r.stuck.length, drift: r.drift.length, errors: r.errors.length };
-  const stale = nowMs - Date.parse(row.checked_at) > STALE_MS;
-  return { status: stale ? "stale" : findings(r) ? "degraded" : "healthy", checked_at: row.checked_at, ...counts };
+  const r = JSON.parse(row.report) as Partial<HealthReport>;
+  // A row holding only alert state (written by a check that failed) is no report.
+  if (![r.overdue, r.stuck, r.drift, r.errors].every(Array.isArray)) return { status: "stale", checked_at: row.checked_at };
+  const counts = { overdue: r.overdue!.length, stuck: r.stuck!.length, drift: r.drift!.length, errors: r.errors!.length };
+  const at = Date.parse(row.checked_at);
+  const stale = Number.isNaN(at) || nowMs - at > STALE_MS;
+  return { status: stale ? "stale" : findings(r as HealthReport) ? "degraded" : "healthy", checked_at: row.checked_at, ...counts };
 }

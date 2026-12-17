@@ -17,8 +17,9 @@ const healthRoute: Route<ApiCtx> = {
   auth: "none",
   status: 200,
   raises: [],
-  // The health cron's latest report. 503 when D1 cannot be read or the report
-  // is stale (the cron has stopped); findings are 200 with status "degraded".
+  // The health cron's latest report, as finding counts: 200 when healthy; 503
+  // when degraded (findings, as GKE's /health), stale (the cron has stopped)
+  // or unavailable (D1 cannot be read).
   handle: async (c) => {
     let body: HealthStatus | { status: "unavailable" };
     try {
@@ -26,8 +27,7 @@ const healthRoute: Route<ApiCtx> = {
     } catch {
       body = { status: "unavailable" };
     }
-    const ok = body.status === "healthy" || body.status === "degraded";
-    return new Response(JSON.stringify(body), { status: ok ? 200 : 503, headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify(body), { status: body.status === "healthy" ? 200 : 503, headers: { "content-type": "application/json" } });
   },
 };
 
