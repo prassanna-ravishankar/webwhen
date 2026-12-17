@@ -26,10 +26,9 @@ const isProtectedRoute = createRouteMatcher([
 
 const isAdminRoute = createRouteMatcher(['/admin(.*)'])
 
-// jwtKey: @clerk/nextjs never reads CLERK_JWT_KEY from env, so pass it here.
-// With it, session tokens verify against the PEM key with no network call
-// (a secret on the Cloudflare Worker). Unset (GKE), Clerk fetches JWKS as
-// before.
+// Session tokens verify against the instance JWKS, which Clerk fetches with
+// CLERK_SECRET_KEY, caches and refetches on an unknown kid, so any key the
+// instance signs with is accepted. No pinned jwtKey: the JWKS holds two keys.
 export default clerkMiddleware(
   async (auth, req) => {
     // Hidden admin is a 404 before auth.protect(). A notFound() in the page
@@ -41,7 +40,6 @@ export default clerkMiddleware(
       await auth.protect()
     }
   },
-  { jwtKey: process.env.CLERK_JWT_KEY },
 )
 
 export const config = {
