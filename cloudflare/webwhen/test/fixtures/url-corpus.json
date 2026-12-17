@@ -786,5 +786,41 @@
   "ctx": {
    "expected_schemes": "'http' or 'https'"
   }
+ },
+ {
+  "input": "https://example.com/a^?",
+  "url": "https://example.com/a^?"
+ },
+ {
+  "input": "https://example.com/a^?#x",
+  "url": "https://example.com/a^?#x"
+ },
+ {
+  "input": "https://example.com/p?^#",
+  "url": "https://example.com/p?^#"
+ },
+ {
+  "input": "https://u^@example.com/x?",
+  "url": "https://u%5E@example.com/x?"
+ },
+ {
+  "input": "https://example.com/a^#",
+  "url": "https://example.com/a^#"
+ },
+ {
+  "input": "https://example.com/a^",
+  "url": "https://example.com/a^%EF%A3%BF"
+ },
+ {
+  "input": "https://example.com/a^%ef%a3%bf",
+  "url": "https://example.com/a^%ef%a3%bf"
+ },
+ {
+  "input": "https://example.com/a^%EE%80%81",
+  "url": "https://example.com/a^%EE%80%80%EE%80%81"
+ },
+ {
+  "input": "https://example.com/^/^?^#^",
+  "url": "https://example.com/^/^?^#^"
  }
 ]

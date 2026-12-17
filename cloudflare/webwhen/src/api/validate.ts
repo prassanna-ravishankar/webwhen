@@ -21,8 +21,15 @@ const isDict = (v: unknown): v is Record<string, unknown> => typeof v === "objec
 const quoted = (values: readonly string[]) =>
   values.length === 1 ? `'${values[0]}'` : `${values.slice(0, -1).map((x) => `'${x}'`).join(", ")} or '${values.at(-1)}'`;
 
+// A lone surrogate fails pydantic's string_unicode check, and the 422 that
+// echoes it back can't be encoded as UTF-8: Python answers 500.
+export function wellFormed(v: string): string {
+  if (/[\ud800-\udfff]/u.test(v)) throw new Error("string_unicode: lone surrogate in input");
+  return v;
+}
+
 export const str: Check<string> = (v, loc, errs) => {
-  if (typeof v === "string") return v;
+  if (typeof v === "string") return wellFormed(v);
   errs.push({ type: "string_type", loc, msg: "Input should be a valid string", input: v });
 };
 

@@ -32,6 +32,12 @@ describe("webhook config", () => {
     expect((await call("PUT", `${W}/config`, { token: u.token, body: {} })).json).toEqual({ url: null, secret, enabled: false });
   });
 
+  it("answers 500 for a lone surrogate, as Python fails to render the 422", async () => {
+    const u = await newUser();
+    const raw = '{"webhook_url": "https://example.com/a\\ud800b"}';
+    expect((await call("PUT", `${W}/config`, { token: u.token, raw, headers: { "content-type": "application/json" } })).status).toBe(500);
+  });
+
   it("validates the URL as HttpUrl", async () => {
     const u = await newUser();
     const res = await call("PUT", `${W}/config`, { token: u.token, body: { webhook_url: "ftp://example.com/" } });

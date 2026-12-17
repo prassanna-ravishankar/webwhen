@@ -1,6 +1,7 @@
 """Records pydantic HttpUrl answers (str() or the error) for synthetic inputs into url-corpus.json.
 
-Run from backend/: uv run python ../cloudflare/webwhen/test/fixtures/make_url_corpus.py
+Run from backend/ on prod's Python (3.11, backend/Dockerfile):
+  UV_PROJECT_ENVIRONMENT=/tmp/venv311 uv run --python 3.11 python ../cloudflare/webwhen/test/fixtures/make_url_corpus.py
 """
 
 import json
@@ -49,6 +50,9 @@ INPUTS = [
     "https://example.com:99999/", "https://example.com:x/", "https://:80/",
     # non-special schemes
     "foo://a b/", "mailto://x y", "foo://@/", "foo://[/", "foo://x:y/", "foo://ok/", "foo:bar",
+    # ^ beside a bare ? or #, in userinfo, beside the private-use sentinel
+    "https://example.com/a^?", "https://example.com/a^?#x", "https://example.com/p?^#", "https://u^@example.com/x?", "https://example.com/a^#",
+    "https://example.com/a^\uf8ff", "https://example.com/a^%ef%a3%bf", "https://example.com/a^\ue000%EE%80%81", "https://example.com/^/^?^#^",
 ]
 
 

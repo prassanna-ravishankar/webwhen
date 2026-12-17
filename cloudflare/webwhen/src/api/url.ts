@@ -9,7 +9,7 @@
 // non-ASCII or xn-- labels. The runtime's UTS46 tables differ from rust-url's
 // (it maps away code points rust-url rejects, and checks no bidi rules), so
 // these are not accepted at all. Python accepts the valid ones.
-import type { Check } from "./validate";
+import { type Check, wellFormed } from "./validate";
 
 export const IDN_NOT_PORTED = "internationalized domain names are not supported here";
 const MAX_BYTES = 2083;
@@ -94,18 +94,25 @@ function parseError(v: string): string {
 }
 
 // rust-url leaves a literal ^ in the path, where the runtime encodes it as
-// %5E: put back the ones the input had (a %5E the input wrote stays).
+// %5E: parse again with each ^ swapped for a private-use character the input
+// doesn't contain, and put ^ back where that character's escape lands in the
+// path. The path is found by position: it ends at the first ? or # of href
+// (neither appears unescaped before it), and a bare ? or # is kept.
 function pathCaret(v: string, url: URL): string {
-  const SENTINEL = "";
-  if (!v.includes("^") || v.includes(SENTINEL) || /%EF%A3%BF/i.test(v)) return url.href;
+  if (!v.includes("^")) return url.href;
+  let cp = 0xe000;
+  const esc = (c: number) => encodeURIComponent(String.fromCharCode(c));
+  while (v.includes(String.fromCharCode(cp)) || v.toUpperCase().includes(esc(cp))) cp++;
   let marked: URL;
   try {
-    marked = new URL(v.replaceAll("^", SENTINEL));
+    marked = new URL(v.replaceAll("^", String.fromCharCode(cp)));
   } catch {
     return url.href;
   }
-  const tail = url.pathname + url.search + url.hash;
-  return url.href.slice(0, url.href.length - tail.length) + marked.pathname.replaceAll("%EF%A3%BF", "^") + url.search + url.hash;
+  const href = url.href;
+  const end = [href.indexOf("?"), href.indexOf("#"), href.length].filter((i) => i >= 0).reduce((a, b) => Math.min(a, b));
+  const start = end - url.pathname.length;
+  return href.slice(0, start) + marked.pathname.replaceAll(esc(cp), "^") + href.slice(end);
 }
 
 export const httpUrl: Check<string> = (v, loc, errs) => {
@@ -113,6 +120,7 @@ export const httpUrl: Check<string> = (v, loc, errs) => {
     errs.push({ type: "url_type", loc, msg: "URL input should be a string or URL", input: v });
     return;
   }
+  wellFormed(v);
   // pydantic-core counts the UTF-8 bytes of the raw input.
   if (new TextEncoder().encode(v).length > MAX_BYTES) {
     errs.push({ type: "url_too_long", loc, msg: `URL should have at most ${MAX_BYTES} characters`, input: v, ctx: { max_length: MAX_BYTES } });
