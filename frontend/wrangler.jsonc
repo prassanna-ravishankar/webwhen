@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The Next frontend on Workers via @opennextjs/cloudflare. Top level is
+  // production (webwhen-web); `--env staging` is webwhen-web-staging. The R2
+  // buckets are born in clusterkit Terraform (clusterkit #44). Neither
+  // environment has a route, a custom domain or a workers.dev URL: routes are
+  // Terraform, at the Phase 8 flip. Build with scripts/cf-build.sh <env>.
+  "name": "webwhen-web",
+  "account_id": "44de3741e899093fa63d8486dd17bf6d", // not a secret
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // Secrets (wrangler secret put, per environment): CLERK_SECRET_KEY, and
+  // CLERK_JWT_KEY (the instance's PEM public key; middleware.ts passes it to
+  // clerkMiddleware so session tokens verify with no network call).
+  // OpenNext's bindings: the self reference re-renders stale ISR pages, R2
+  // holds the incremental cache, and the DO queue dedupes revalidations.
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "webwhen-web" }],
+  "r2_buckets": [{ "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "webwhen-next-cache" }],
+  "durable_objects": { "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] }],
+  "env": {
+    "staging": {
+      "name": "webwhen-web-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "webwhen-web-staging" }],
+      "r2_buckets": [{ "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "webwhen-staging-next-cache" }],
+      "durable_objects": { "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }] }
+    }
+  }
+}

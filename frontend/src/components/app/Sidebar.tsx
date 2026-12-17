@@ -2,6 +2,7 @@
 
 import { lazy, Suspense } from 'react'
 import Link from 'next/link'
+import { adminEnabled } from '@/lib/adminFlag'
 import { ownerWatchPath } from '@/lib/watchRoutes'
 import { usePathname } from 'next/navigation'
 import { Eye, Bell, Archive, Shield, Settings, Plug } from 'lucide-react'
@@ -84,7 +85,7 @@ function RecentWatch({ watch, onClick }: RecentWatchProps) {
 export const Sidebar: React.FC<SidebarProps> = ({ onNavigate, watches = [] }) => {
   const { user } = useAuth()
   const noAuth = process.env.NEXT_PUBLIC_WEBWHEN_NOAUTH === '1'
-  const isAdmin = user?.publicMetadata?.role === 'admin'
+  const isAdmin = adminEnabled && user?.publicMetadata?.role === 'admin'
 
   const triggeredCount = watches.filter(
     (w) => w.last_execution?.notification != null,
