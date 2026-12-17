@@ -11,7 +11,7 @@
     "prebuild": "node scripts/sync-changelog-fixture.mjs",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "lint": "next lint",
     "test": "npm run test:unit && npm run test:seo && npm run test:env",
     "test:unit": "vitest run",
