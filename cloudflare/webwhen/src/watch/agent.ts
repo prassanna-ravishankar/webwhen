@@ -91,7 +91,12 @@ interface CurrentRun {
   executionId?: string;
   retries: number;
   done?: Done;
+  // Run now: the run is not claimed, so a paused or completed watch still
+  // runs it, as Python's manual run does; it is not rescheduled after.
+  manual?: boolean;
 }
+
+export type RunNowResult = { executionId: string; startedAtMs: number } | { busy: true };
 
 export class WatchAgent<E extends WatchEnv = WatchEnv> extends Agent<E> {
   private turning = false;
@@ -146,7 +151,9 @@ export class WatchAgent<E extends WatchEnv = WatchEnv> extends Agent<E> {
       // No row to record on: retry by category, keeping the row we had.
       return this.failed(ports, taskId, current?.executionId ?? null, retries, e);
     }
-    await this.ctx.storage.put("run", { executionId, retries } satisfies CurrentRun);
+    // A cut-off manual run stays manual, so its watchdog reruns it unclaimed.
+    const manual = current?.manual;
+    await this.ctx.storage.put("run", { executionId, retries, manual } satisfies CurrentRun);
     try {
       const task = await ports.records.loadTask(taskId);
       if (!task) throw new RunConfigError(`Task ${taskId} not found`);
@@ -180,7 +187,7 @@ export class WatchAgent<E extends WatchEnv = WatchEnv> extends Agent<E> {
       await ports.records.recordSuccess(taskId, executionId, result, Date.now());
       const done: Done = { nextRun: v.next_run ?? null, notify: result.notification !== null, userId: task.userId };
       // From here the run is finished: a rerun delivers it and never judges again.
-      await this.ctx.storage.put("run", { executionId, retries, done } satisfies CurrentRun);
+      await this.ctx.storage.put("run", { executionId, retries, done, manual } satisfies CurrentRun);
       if (v.topic && task.name === DEFAULT_NAME) await ports.records.rename(taskId, DEFAULT_NAME, v.topic);
       if (v.next_run == null) {
         // A null next_run never completes a watch; the audit trail keeps the request.
@@ -233,6 +240,13 @@ export class WatchAgent<E extends WatchEnv = WatchEnv> extends Agent<E> {
   // seeding at cutover. Returns the time the wake is armed for.
   async seed(taskId: string, nextRun: string | null): Promise<number> {
     await this.ctx.storage.put("taskId", taskId);
+    const [current, armed] = await Promise.all([this.ctx.storage.get<CurrentRun>("run"), this.ctx.storage.get<Armed>("armed")]);
+    if (current?.manual && armed) {
+      // A manual run is still to come: it runs first, and its finish
+      // schedules the next run (the watch is active again by then).
+      await this.mirror(taskId, armed.atMs);
+      return armed.atMs;
+    }
     // A resumed watch starts a new execution, as the Python resume does.
     await this.ctx.storage.delete("run");
     const at = seedWakeAt(nextRun, Date.now());
@@ -241,8 +255,42 @@ export class WatchAgent<E extends WatchEnv = WatchEnv> extends Agent<E> {
     return at;
   }
 
+  // Run now, as Python's start_task_execution: open a pending row and run it
+  // at once, in place of the armed wake (Python removes the scheduled job).
+  // Busy while a turn is running here, or, without force, while a row is
+  // running or pending; force cancels such a row (a run cut off mid-turn).
+  async runNow(taskId: string, force: boolean): Promise<RunNowResult> {
+    // One step: no wake or other call runs between the check and the arm.
+    return this.ctx.blockConcurrencyWhile(async () => {
+      if (this.turning) return { busy: true };
+      const ports = this.turnPorts();
+      const current = await this.ctx.storage.get<CurrentRun>("run");
+      // A finished run cut off before delivery (its row a success, with or
+      // without done stored): deliver it before it is replaced.
+      if (current?.executionId) {
+        const fin = current.done ? null : await ports.records.finishedRun(taskId, current.executionId);
+        const done: Done | undefined = current.done ?? (fin ? { nextRun: fin.nextRun, notify: fin.notification !== null, userId: fin.userId } : undefined);
+        if (done) await this.complete(ports, taskId, current.executionId, done);
+      }
+      const now = Date.now();
+      const opened = await ports.records.startManual(taskId, force, now);
+      if (opened === null) return { busy: true };
+      await this.ctx.storage.put("taskId", taskId);
+      await this.ctx.storage.put("run", { executionId: opened.executionId, retries: opened.retryCount, manual: true } satisfies CurrentRun);
+      await this.ctx.storage.delete("inTurn");
+      await this.arm(now, now);
+      // An active watch's mirror names the manual run, so a deferred wake
+      // (kill switch) is not drift; an inactive watch's next_run is untouched.
+      await this.mirror(taskId, now, false);
+      return { executionId: opened.executionId, startedAtMs: now };
+    });
+  }
+
   // Pause, complete or delete: no wake stays armed.
-  async stop(): Promise<void> {
+  // A pause or completion keeps a manual run still to come, as Python's
+  // background run carries on (keepManualRun); a delete does not.
+  async stop(keepManualRun = false): Promise<void> {
+    if (keepManualRun && (await this.ctx.storage.get<CurrentRun>("run"))?.manual) return;
     for (const s of await this.wakes()) await this.cancelSchedule(s.id);
     await this.ctx.storage.delete(["armed", "inTurn", "run"]);
   }
@@ -307,8 +355,9 @@ export class WatchAgent<E extends WatchEnv = WatchEnv> extends Agent<E> {
     const watchdogAt = Date.now() + TURN_WATCHDOG_MS;
     await this.arm(watchdogAt, dueAtMs);
     // The claim: a watch paused, completed or deleted in D1 is stopped here,
-    // without a turn.
-    if (!(await this.mirror(taskId, watchdogAt))) return;
+    // without a turn. A manual run is not claimed: it runs whatever the state.
+    const manual = (await this.ctx.storage.get<CurrentRun>("run"))?.manual === true;
+    if (!(await this.mirror(taskId, watchdogAt, !manual))) return;
 
     let result: TurnResult | null = null;
     try {
@@ -349,9 +398,9 @@ export class WatchAgent<E extends WatchEnv = WatchEnv> extends Agent<E> {
   // The mirror is best effort: a failed write is drift the health check
   // reports. A watch paused or completed meanwhile is stopped here, as the
   // Python scheduler claims with an active-state UPDATE. Returns false then.
-  private async mirror(taskId: string, atMs: number): Promise<boolean> {
+  private async mirror(taskId: string, atMs: number, claim = true): Promise<boolean> {
     try {
-      if (await this.store().mirrorNextRun(taskId, atMs)) return true;
+      if ((await this.store().mirrorNextRun(taskId, atMs)) || !claim) return true;
       await this.stop();
       return false;
     } catch (e) {

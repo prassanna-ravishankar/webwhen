@@ -10,7 +10,6 @@ import baseline from "../../contract/fixtures/gke-api.json";
 import { type ApiDeps, type ApiEnv, handleApi } from "../src/api/app";
 import { uuid5Dns } from "../src/api/auth";
 import { routeContract } from "../src/api/routes";
-import { RUN_NOW_UNAVAILABLE } from "../src/api/tasks";
 import { d1Time } from "../src/watch/time";
 import type { Env } from "./entry";
 
@@ -266,11 +265,63 @@ describe("tasks", () => {
     expect((await (await watchOf(t.id)).pendingWakes()).map((w) => w.atMs)).toEqual([now + 60_000]);
   });
 
-  it("a paused create arms nothing; run_immediately says run now is not available yet", async () => {
+  it("a paused create arms nothing; run_immediately opens a pending run and arms it now", async () => {
     const u = await newUser();
     const paused = await create(u, { state: "paused" });
     expect(await (await watchOf(paused.id)).pendingWakes()).toEqual([]);
-    expect((await create(u, { name: "Now", run_immediately: true })).immediate_execution_error).toBe(RUN_NOW_UNAVAILABLE);
+    const t = await create(u, { name: "Now", run_immediately: true });
+    expect(t.immediate_execution_error).toBeNull();
+    expect(await E.DB.prepare("SELECT status FROM task_executions WHERE task_id = ?").bind(t.id).all()).toMatchObject({ results: [{ status: "pending" }] });
+    const wakes = await (await watchOf(t.id)).pendingWakes();
+    expect(wakes).toHaveLength(1);
+    expect(wakes[0].atMs).toBe(wakes[0].dueAtMs);
+    expect(wakes[0].atMs).toBeLessThan(now + 60_000);
+    // A start that cannot run is reported on the task, as str(HTTPException).
+    const busy = await call("POST", "/api/v1/tasks/", {
+      token: u.token,
+      body: { search_query: "q", name: "Busy", run_immediately: true },
+      deps: deps({ schedule: { seed: async () => {}, stop: async () => {}, runNow: async () => null } }),
+    });
+    expect(busy.json.immediate_execution_error).toBe("409: Task is already running or pending. Use force=true to override.");
+  });
+
+  it("POST /execute runs an owned watch now; force replaces an open run; others get 404", async () => {
+    const u = await newUser();
+    const other = await newUser();
+    const t = await create(u, { state: "paused" });
+    expect(await call("POST", `/api/v1/tasks/${t.id}/execute`, { token: other.token, deps: deps() })).toMatchObject({ status: 404, json: { detail: "Task not found" } });
+    const first = await call("POST", `/api/v1/tasks/${t.id}/execute`, { token: u.token, deps: deps() });
+    expect(first.status).toBe(200);
+    expect(Object.keys(first.json)).toEqual(["task_id", "status", "result", "error_message", "notification", "grounding_sources", "id", "started_at", "completed_at", "created_at"]);
+    expect(first.json).toMatchObject({ task_id: t.id, status: "pending", result: null, completed_at: null, notification: null });
+    const second = await call("POST", `/api/v1/tasks/${t.id}/execute`, { token: u.token, deps: deps() });
+    expect(second.json.id).not.toBe(first.json.id);
+    const { results } = await E.DB.prepare("SELECT id, status FROM task_executions WHERE task_id = ? ORDER BY status").bind(t.id).all();
+    expect(results).toEqual([
+      { id: first.json.id, status: "cancelled" },
+      { id: second.json.id, status: "pending" },
+    ]);
+    const busy = await call("POST", `/api/v1/tasks/${t.id}/execute`, {
+      token: u.token,
+      deps: deps({ schedule: { seed: async () => {}, stop: async () => {}, runNow: async () => null } }),
+    });
+    expect(busy).toMatchObject({ status: 409, json: { detail: "Task is running now. Try again when this run finishes." } });
+  });
+
+  it("a paused create with run_immediately runs once and arms nothing after", async () => {
+    const u = await newUser();
+    const t = await create(u, { state: "paused", run_immediately: true });
+    expect(t.immediate_execution_error).toBeNull();
+    const w = await watchOf(t.id);
+    expect(await w.pendingWakes()).toHaveLength(1);
+    // A delete removes it.
+    expect((await call("DELETE", `/api/v1/tasks/${t.id}`, { token: u.token, deps: deps() })).status).toBe(204);
+    expect(await w.pendingWakes()).toEqual([]);
+    // A pause keeps a manual run still to come.
+    const a = await create(u, { name: "Active" });
+    expect((await call("POST", `/api/v1/tasks/${a.id}/execute`, { token: u.token, deps: deps() })).status).toBe(200);
+    expect((await call("PUT", `/api/v1/tasks/${a.id}`, { token: u.token, body: { state: "paused" }, deps: deps() })).status).toBe(200);
+    expect(await (await watchOf(a.id)).pendingWakes()).toHaveLength(1);
   });
 
   it("refuses bad notifications and the active limit with Python's texts; a failed schedule removes the row", async () => {
@@ -287,7 +338,7 @@ describe("tasks", () => {
       json: { detail: "Maximum of 1 active tasks reached. Complete or pause existing tasks first." },
     });
 
-    const broken = deps({ schedule: { seed: async () => Promise.reject(new Error("watch down")), stop: async () => {} } });
+    const broken = deps({ schedule: { seed: async () => Promise.reject(new Error("watch down")), stop: async () => {}, runNow: async () => null } });
     expect(await call("POST", "/api/v1/tasks/", { token: u.token, body: { search_query: "q", name: "three" }, deps: broken })).toMatchObject({
       status: 500,
       json: { detail: "Failed to create schedule: watch down" },
@@ -375,7 +426,7 @@ describe("tasks", () => {
     expect(resumed.json).toMatchObject({ state: "active", next_run: new Date(now + 60_000).toISOString().replace(".000Z", "Z") });
     expect((await (await watchOf(t.id)).pendingWakes()).map((w) => w.atMs)).toEqual([now + 60_000]);
 
-    const broken = { schedule: { seed: async () => {}, stop: async () => Promise.reject(new Error("watch down")) } };
+    const broken = { schedule: { seed: async () => {}, stop: async () => Promise.reject(new Error("watch down")), runNow: async () => null } };
     expect(await put({ name: "Changed", state: "paused" }, broken)).toMatchObject({
       status: 500,
       json: { detail: "Failed to change task state: watch down. Task update rolled back." },
@@ -483,7 +534,7 @@ describe("tasks: access and edges", () => {
       E.DB.prepare("SELECT name, notifications, notification_channels, notification_email, webhook_url, webhook_secret, state FROM tasks WHERE id = ?").bind(t.id).first();
     const before = await cols();
     const put = (body: unknown, extra: ApiDeps = {}) => call("PUT", `/api/v1/tasks/${t.id}`, { token: u.token, body, deps: deps(extra) });
-    const broken = { schedule: { seed: async () => {}, stop: async () => Promise.reject(new Error("watch down")) } };
+    const broken = { schedule: { seed: async () => {}, stop: async () => Promise.reject(new Error("watch down")), runNow: async () => null } };
     expect((await put({ name: "N", notifications: [{ type: "email", address: "a@example.test" }], state: "paused" }, broken)).status).toBe(500);
     expect(await cols()).toEqual(before);
     expect((await put({ notifications: [{ type: "email", address: "a@example.test" }] })).json.notifications).toEqual([

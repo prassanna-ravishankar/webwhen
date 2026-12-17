@@ -28,10 +28,14 @@ const api = router(routes);
 function watchSchedule(env: ApiEnv): Schedule {
   return {
     seed: async (taskId, nextRun) => {
-      await (await getAgentByName(env.WATCH, taskId)).seed(taskId, nextRun);
+      return (await getAgentByName(env.WATCH, taskId)).seed(taskId, nextRun);
     },
-    stop: async (taskId) => {
-      await (await getAgentByName(env.WATCH, taskId)).stop();
+    stop: async (taskId, keepManualRun) => {
+      await (await getAgentByName(env.WATCH, taskId)).stop(keepManualRun);
+    },
+    runNow: async (taskId, force) => {
+      const r = await (await getAgentByName(env.WATCH, taskId)).runNow(taskId, force);
+      return "busy" in r ? null : r;
     },
   };
 }

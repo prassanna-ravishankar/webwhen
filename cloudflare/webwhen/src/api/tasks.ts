@@ -8,11 +8,19 @@ import { HttpError, type Route } from "./http";
 import { bool, dict, dictOf, enumOf, type Field, int, listOf, model, nullable, parse, type Parsed, type Spec, str, uuid } from "./validate";
 
 export interface Schedule {
-  // Arm the watch's next run (WatchAgent.seed).
-  seed(taskId: string, nextRun: string): Promise<void>;
-  // Disarm it (WatchAgent.stop).
-  stop(taskId: string): Promise<void>;
+  // Arm the watch's next run (WatchAgent.seed); the time it is armed for.
+  seed(taskId: string, nextRun: string): Promise<number | void>;
+  // Disarm it (WatchAgent.stop). A pause keeps a manual run still to come.
+  stop(taskId: string, keepManualRun?: boolean): Promise<void>;
+  // Run it now (WatchAgent.runNow): the new pending execution, or null when a
+  // run is already open (without force) or a turn is running (with force).
+  runNow(taskId: string, force: boolean): Promise<{ executionId: string; startedAtMs: number } | null>;
 }
+
+const ALREADY_RUNNING = "Task is already running or pending. Use force=true to override.";
+// Force cannot preempt a turn running in the watch's object (Python would
+// start a second run beside it).
+const TURN_RUNNING = "Task is running now. Try again when this run finishes.";
 
 export interface TaskCtx {
   req: Request;
@@ -38,7 +46,6 @@ const STATES = ["active", "paused", "completed"] as const;
 type State = (typeof STATES)[number];
 const VALID_TRANSITIONS = new Set(["paused>active", "active>paused", "active>completed", "completed>active"]);
 // Run now is the next change; until then a create that asks for it says so.
-export const RUN_NOW_UNAVAILABLE = "Run now is not available on this runtime yet";
 const notFound = () => new HttpError(404, "Task not found");
 
 // NotificationConfig. A create stores it with its defaults (model_dump());
@@ -180,7 +187,31 @@ async function createTask(c: TaskCtx, params: Record<string, string>): Promise<u
       throw new HttpError(500, `Failed to create schedule: ${errorText(e)}`);
     }
   }
-  return taskOut(row, { immediateExecutionError: body.run_immediately ? RUN_NOW_UNAVAILABLE : null });
+  // As Python: a failed start is reported on the task, never fails the create.
+  // Its 409 surfaces as str(HTTPException): "409: <detail>".
+  let immediateExecutionError: string | null = null;
+  if (body.run_immediately) {
+    try {
+      if ((await c.schedule.runNow(taskId, false)) === null) immediateExecutionError = `409: ${ALREADY_RUNNING}`;
+    } catch (e) {
+      console.error(JSON.stringify({ event: "api_run_now_failed", taskId, error: String(e).slice(0, 300) }));
+      immediateExecutionError = errorText(e);
+    }
+  }
+  return taskOut(row, { immediateExecutionError });
+}
+
+// Run now. Force: a run left open (cut off) is cancelled, as Python's Run Now.
+async function executeTask(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
+  const { path } = await validated(c, params, { path: TASK_ID });
+  const taskId = path.task_id as string;
+  if (!(await owned(c, taskId))) throw notFound();
+  const started = await c.schedule.runNow(taskId, true);
+  if (started === null) throw new HttpError(409, TURN_RUNNING);
+  // The row as inserted (Python's INSERT ... RETURNING): the run may already
+  // have moved it on.
+  const at = d1Time(started.startedAtMs);
+  return executionOut({ id: started.executionId, task_id: taskId, status: "pending", started_at: at, completed_at: null, result: null, error_message: null, created_at: at });
 }
 
 async function listTasks(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
@@ -334,10 +365,11 @@ async function transition(c: TaskCtx, taskId: string, from: State, to: State): P
   try {
     if (to === "active") {
       const nextRun = d1Time(c.now() + 60_000);
-      await c.schedule.seed(taskId, nextRun);
-      await c.db.prepare("UPDATE tasks SET next_run = ? WHERE id = ?").bind(nextRun, taskId).run();
+      // A manual run still to come keeps its time; the run schedules after it.
+      const at = await c.schedule.seed(taskId, nextRun);
+      await c.db.prepare("UPDATE tasks SET next_run = ? WHERE id = ?").bind(typeof at === "number" ? d1Time(at) : nextRun, taskId).run();
     } else {
-      await c.schedule.stop(taskId);
+      await c.schedule.stop(taskId, true);
     }
   } catch (e) {
     await c.db.prepare("UPDATE tasks SET state = ?, state_changed_at = ?, updated_at = ? WHERE id = ?").bind(from, now, now, taskId).run();
@@ -396,6 +428,7 @@ export const taskRoutes: Route<TaskCtx>[] = [
   { method: "POST", path: `${T}/{task_id}/fork`, auth: "user", status: 200, raises: [400, 404, 409], handle: forkTask },
   { method: "PUT", path: `${T}/{task_id}`, auth: "user", status: 200, raises: [400, 404, 500], handle: updateTask },
   { method: "DELETE", path: `${T}/{task_id}`, auth: "user", status: 204, raises: [404], handle: deleteTask },
+  { method: "POST", path: `${T}/{task_id}/execute`, auth: "user", status: 200, raises: [400, 404, 409], handle: executeTask },
   { method: "GET", path: `${T}/{task_id}/executions`, auth: "user", status: 200, raises: [], handle: (c, p) => executions(c, p, false) },
   { method: "GET", path: `${T}/{task_id}/notifications`, auth: "user", status: 200, raises: [], handle: (c, p) => executions(c, p, true) },
 ];
