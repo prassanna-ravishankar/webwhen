@@ -4,7 +4,7 @@ import { getAgentByName } from "agents";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MAX_CUT_OFFS, PAUSED_REARM_MS, TURN_WATCHDOG_MS } from "../src/watch/agent";
-import { ALERT_MIN_GAP_MS, ALERT_REPEAT_MS, alertCheckFailed, alertDue, alertFor, checkHealth, healthStatus, STALE_MS } from "../src/watch/health";
+import { ALERT_MIN_GAP_MS, ALERT_REPEAT_MS, alertCheckFailed, alertDue, alertKey, alertFor, checkHealth, healthStatus, STALE_MS } from "../src/watch/health";
 import { seedIfRequested } from "../src/watch/seed";
 import { d1Time, FALLBACK_MS, HOUR_MS, parseTime, resolveNextRun, seedWakeAt } from "../src/watch/time";
 import type { Env, TurnStep } from "./entry";
@@ -389,7 +389,7 @@ describe("health cron", () => {
     const report = await checkHealth(E as never, T0);
     expect(report).toMatchObject({ paused: false, active: 4, overdue: [unarmed], stuck: [execution] });
     // Kept for /health, as counts; stale once the cron stops reporting.
-    expect(await healthStatus(E.DB, T0 + 60_000)).toEqual({ status: "degraded", checked_at: new Date(T0).toISOString(), overdue: 1, stuck: 1, drift: 3, errors: 0 });
+    expect(await healthStatus(E.DB, T0 + 60_000)).toEqual({ status: "degraded", checked_at: new Date(T0).toISOString(), overdue: 1, stuck: 1, email_limited: 0, drift: 3, errors: 0 });
     expect((await healthStatus(E.DB, T0 + STALE_MS + 1)).status).toBe("stale");
     expect(report.drift.map((d) => d.taskId).sort()).toEqual([drifted.taskId, unarmed, doubled.taskId].sort());
 
@@ -520,6 +520,28 @@ describe("health alerts", () => {
     expect(alertDue("b", open, T0 + ALERT_MIN_GAP_MS)).toBe(true);
     expect(alertDue("", open, T0 + ALERT_MIN_GAP_MS - 1)).toBe(false);
     expect(alertDue("", open, T0 + ALERT_MIN_GAP_MS)).toBe(true);
+  });
+
+  it("finds condition emails the Email Sending limits refused in the last day, and no others", async () => {
+    const taskId = await addWatch({ nextRun: d1Time(T0 + HOUR_MS) });
+    const { user_id: userId } = (await E.DB.prepare("SELECT user_id FROM tasks WHERE id = ?").bind(taskId).first<{ user_id: string }>())!;
+    const ex = [uuid("e1"), uuid("e2"), uuid("e3"), uuid("e4")];
+    const send = (id: string, status: string, error: string | null, at: number) => [
+      E.DB.prepare("INSERT INTO task_executions (id, task_id, status, started_at) VALUES (?, ?, 'success', ?)").bind(id, taskId, d1Time(at)),
+      E.DB.prepare(
+        "INSERT INTO notification_sends (user_id, task_id, recipient_email, notification_type, created_at, execution_id, status, error_message) VALUES (?, ?, 'r@example.test', 'condition_met', ?, ?, ?, ?)",
+      ).bind(userId, taskId, d1Time(at), id, status, error),
+    ];
+    await E.DB.batch([
+      ...send(ex[0], "failed", "Email E_DAILY_LIMIT_EXCEEDED", T0 - HOUR_MS),
+      ...send(ex[1], "failed", "Email E_RATE_LIMIT_EXCEEDED", T0 - 25 * HOUR_MS), // older than a day
+      ...send(ex[2], "failed", "Email E_RECIPIENT_SUPPRESSED", T0 - HOUR_MS), // final, not a quota problem
+      ...send(ex[3], "success", null, T0 - HOUR_MS),
+    ]);
+    const report = await checkHealth(env(), T0);
+    expect(report.emailLimited).toEqual([ex[0]]);
+    expect(alertKey(report)).toContain(ex[0]);
+    await E.DB.prepare("DELETE FROM notification_sends WHERE task_id = ?").bind(taskId).run();
   });
 
   it("sends a finding, holds a flap, then resolves after the gap", async () => {
