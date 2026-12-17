@@ -529,7 +529,7 @@ describe("health alerts", () => {
     const send = (id: string, status: string, error: string | null, at: number) => [
       E.DB.prepare("INSERT INTO task_executions (id, task_id, status, started_at) VALUES (?, ?, 'success', ?)").bind(id, taskId, d1Time(at)),
       E.DB.prepare(
-        "INSERT INTO notification_sends (user_id, task_id, recipient_email, notification_type, created_at, execution_id, status, error_message) VALUES (?, ?, 'r@example.test', 'condition_met', ?, ?, ?, ?)",
+        "INSERT INTO notification_sends (user_id, task_id, recipient_email, notification_type, created_at, execution_id, status, error_message) VALUES (?, ?, 'r@example.test', 'email', ?, ?, ?, ?)",
       ).bind(userId, taskId, d1Time(at), id, status, error),
     ];
     await E.DB.batch([
@@ -541,7 +541,17 @@ describe("health alerts", () => {
     const report = await checkHealth(env(), T0);
     expect(report.emailLimited).toEqual([ex[0]]);
     expect(alertKey(report)).toContain(ex[0]);
+    expect(await healthStatus(E.DB, T0 + 60_000)).toMatchObject({ status: "degraded", email_limited: 1 });
     await E.DB.prepare("DELETE FROM notification_sends WHERE task_id = ?").bind(taskId).run();
+  });
+
+  it("an alert key without email findings is the same as before the finding existed; old reports count none", async () => {
+    const base = { paused: false, active: 1, overdue: ["t1"], stuck: [], drift: [], errors: [] };
+    expect(alertKey({ ...base, emailLimited: [] })).toBe(JSON.stringify({ overdue: ["t1"], stuck: [], drift: [], errors: [] }));
+    await E.DB.prepare("INSERT INTO health_report (id, checked_at, report) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET checked_at = excluded.checked_at, report = excluded.report")
+      .bind(new Date(T0).toISOString(), JSON.stringify({ ...base, overdue: [] }))
+      .run();
+    expect(await healthStatus(E.DB, T0 + 60_000)).toMatchObject({ status: "healthy", email_limited: 0 });
   });
 
   it("sends a finding, holds a flap, then resolves after the gap", async () => {

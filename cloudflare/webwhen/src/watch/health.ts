@@ -4,7 +4,9 @@
 // - stuck: an execution still `running` after STUCK_MS;
 // - email limited: a condition email given up on in the last day because
 //   Email Sending's daily or rate limit kept refusing it (the account's quota
-//   is too low: ask Cloudflare for more);
+//   is too low: ask Cloudflare for more). The alert itself still arrives:
+//   ALERT_TO is a verified destination address, and sends to those do not
+//   count toward the quota and go out after it is reached;
 // - drift: an active watch whose object does not hold exactly one wake, or
 //   whose tasks.next_run is neither the wake's time nor its run's due time (a
 //   wake re-armed by the kill switch or a watchdog keeps the run's due time);
@@ -122,7 +124,8 @@ export function alertKey(r: HealthReport): string {
   return JSON.stringify({
     overdue: r.overdue,
     stuck: r.stuck,
-    emailLimited: r.emailLimited,
+    // Only when present, so keys stored before this finding existed still match.
+    ...(r.emailLimited.length ? { emailLimited: r.emailLimited } : {}),
     drift: r.drift.map((d) => d.taskId),
     errors: r.errors.map((e) => e.taskId),
   });
