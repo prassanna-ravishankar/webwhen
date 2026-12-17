@@ -1,9 +1,11 @@
 // Every route the API serves, in the FastAPI app's registration order. The
 // table drives the router and the route contract (cloudflare/contract/).
 import { contract, type Route } from "./http";
-import { type TaskCtx, taskRoutes } from "./tasks";
+import type { ApiCtx } from "./ctx";
+import { taskRoutes } from "./tasks";
+import { userRoutes } from "./users";
 
-const healthRoute: Route<TaskCtx> = {
+const healthRoute: Route<ApiCtx> = {
   method: "GET",
   path: "/health",
   auth: "none",
@@ -13,7 +15,7 @@ const healthRoute: Route<TaskCtx> = {
   handle: async () => ({ status: "healthy", scheduler_leader: true }),
 };
 
-export const routes: Route<TaskCtx>[] = [healthRoute, ...taskRoutes];
+export const routes: Route<ApiCtx>[] = [...userRoutes, ...taskRoutes, healthRoute];
 
 // The route contract, in extract.py's form, for cloudflare/contract/diff.py.
 export const routeContract = () => contract(routes);

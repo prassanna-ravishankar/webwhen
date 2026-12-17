@@ -2,50 +2,19 @@
 // agent is the scheduler: activating a watch seeds it, pausing, completing or
 // deleting stops it.
 import { d1Time } from "../watch/time";
-import type { User } from "./auth";
+import { type ApiCtx, caller, tokenUrlsafe, validated } from "./ctx";
 import { executionOut, feedOut, taskOut } from "./format";
 import { HttpError, type Route } from "./http";
-import { bool, dict, dictOf, enumOf, type Field, int, listOf, model, nullable, parse, type Parsed, type Spec, str, uuid } from "./validate";
-
-export interface Schedule {
-  // Arm the watch's next run (WatchAgent.seed); the time it is armed for.
-  seed(taskId: string, nextRun: string): Promise<number | void>;
-  // Disarm it (WatchAgent.stop). A pause keeps a manual run still to come.
-  stop(taskId: string, keepManualRun?: boolean): Promise<void>;
-  // Run it now (WatchAgent.runNow): the new pending execution, or null when a
-  // run is already open (without force) or a turn is running (with force).
-  runNow(taskId: string, force: boolean): Promise<{ executionId: string; startedAtMs: number } | null>;
-}
+import { bool, dict, dictOf, enumOf, type Field, int, listOf, model, nullable, str, uuid } from "./validate";
 
 const ALREADY_RUNNING = "Task is already running or pending. Use force=true to override.";
 // Force cannot preempt a turn running in the watch's object (Python would
 // start a second run beside it).
 const TURN_RUNNING = "Task is running now. Try again when this run finishes.";
 
-export interface TaskCtx {
-  req: Request;
-  db: D1Database;
-  user: User | null;
-  schedule: Schedule;
-  maxActiveTasks: number;
-  now(): number;
-  waitUntil(p: Promise<unknown>): void;
-  // The route's rate limit. slowapi's decorator checks it inside the
-  // endpoint, so after auth and validation: validated() calls it.
-  rateLimit(): Promise<void>;
-}
-
-// Validate the request, then apply the route's rate limit.
-async function validated(c: TaskCtx, params: Record<string, string>, spec: Spec): Promise<Parsed> {
-  const parsed = await parse(c.req, params, spec);
-  await c.rateLimit();
-  return parsed;
-}
-
 const STATES = ["active", "paused", "completed"] as const;
 type State = (typeof STATES)[number];
 const VALID_TRANSITIONS = new Set(["paused>active", "active>paused", "active>completed", "completed>active"]);
-// Run now is the next change; until then a create that asks for it says so.
 const notFound = () => new HttpError(404, "Task not found");
 
 // NotificationConfig. A create stores it with its defaults (model_dump());
@@ -120,22 +89,16 @@ function prepareNotifications(list: Record<string, unknown>[], oldWebhookUrl: st
   };
 }
 
-// secrets.token_urlsafe(n).
-function tokenUrlsafe(n: number): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(n));
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
 const WITH_EXECUTION = `SELECT t.*, e.id AS exec_id, e.notification AS exec_notification, e.started_at AS exec_started_at,
   e.completed_at AS exec_completed_at, e.status AS exec_status, e.result AS exec_result, e.grounding_sources AS exec_grounding_sources
   FROM tasks t LEFT JOIN task_executions e ON t.last_execution_id = e.id`;
 
 type Row = Record<string, unknown>;
-const user = (c: TaskCtx) => c.user!;
-const withExecution = (c: TaskCtx, taskId: string) => c.db.prepare(`${WITH_EXECUTION} WHERE t.id = ?`).bind(taskId).first<Row>();
-const owned = (c: TaskCtx, taskId: string) => c.db.prepare("SELECT * FROM tasks WHERE id = ? AND user_id = ?").bind(taskId, user(c).id).first<Row>();
+const user = caller;
+const withExecution = (c: ApiCtx, taskId: string) => c.db.prepare(`${WITH_EXECUTION} WHERE t.id = ?`).bind(taskId).first<Row>();
+const owned = (c: ApiCtx, taskId: string) => c.db.prepare("SELECT * FROM tasks WHERE id = ? AND user_id = ?").bind(taskId, user(c).id).first<Row>();
 
-async function accessible(c: TaskCtx, taskId: string): Promise<boolean> {
+async function accessible(c: ApiCtx, taskId: string): Promise<boolean> {
   const row = await c.db.prepare("SELECT user_id, is_public FROM tasks WHERE id = ?").bind(taskId).first<Row>();
   if (!row) throw notFound();
   const isOwner = row.user_id === user(c).id;
@@ -143,7 +106,7 @@ async function accessible(c: TaskCtx, taskId: string): Promise<boolean> {
   return isOwner;
 }
 
-async function createTask(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
+async function createTask(c: ApiCtx, params: Record<string, string>): Promise<unknown> {
   const { body } = await validated(c, params, { body: TaskCreate });
   const u = user(c);
   if (body.state === "active") {
@@ -202,7 +165,7 @@ async function createTask(c: TaskCtx, params: Record<string, string>): Promise<u
 }
 
 // Run now. Force: a run left open (cut off) is cancelled, as Python's Run Now.
-async function executeTask(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
+async function executeTask(c: ApiCtx, params: Record<string, string>): Promise<unknown> {
   const { path } = await validated(c, params, { path: TASK_ID });
   const taskId = path.task_id as string;
   if (!(await owned(c, taskId))) throw notFound();
@@ -214,7 +177,7 @@ async function executeTask(c: TaskCtx, params: Record<string, string>): Promise<
   return executionOut({ id: started.executionId, task_id: taskId, status: "pending", started_at: at, completed_at: null, result: null, error_message: null, created_at: at });
 }
 
-async function listTasks(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
+async function listTasks(c: ApiCtx, params: Record<string, string>): Promise<unknown> {
   const { query } = await validated(c, params, { query: { state: { check: enumOf(STATES), default: () => null } } });
   const where = query.state ? "WHERE t.user_id = ? AND t.state = ?" : "WHERE t.user_id = ?";
   const binds = query.state ? [user(c).id, query.state] : [user(c).id];
@@ -222,7 +185,7 @@ async function listTasks(c: TaskCtx, params: Record<string, string>): Promise<un
   return results.map((r) => taskOut(r));
 }
 
-async function feed(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
+async function feed(c: ApiCtx, params: Record<string, string>): Promise<unknown> {
   const { query } = await validated(c, params, { query: { limit: { check: int({ ge: 1, le: 100 }), default: () => 50 } } });
   const { results } = await c.db
     .prepare(
@@ -238,7 +201,7 @@ async function feed(c: TaskCtx, params: Record<string, string>): Promise<unknown
   return results.map(feedOut);
 }
 
-async function getTask(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
+async function getTask(c: ApiCtx, params: Record<string, string>): Promise<unknown> {
   const { path } = await validated(c, params, { path: TASK_ID });
   const taskId = path.task_id as string;
   const row = await withExecution(c, taskId);
@@ -252,7 +215,7 @@ async function getTask(c: TaskCtx, params: Record<string, string>): Promise<unkn
   return taskOut(row);
 }
 
-async function setVisibility(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
+async function setVisibility(c: ApiCtx, params: Record<string, string>): Promise<unknown> {
   const { path, body } = await validated(c, params, { path: TASK_ID, body: model({ is_public: { check: bool } }) });
   const row = await c.db
     .prepare("UPDATE tasks SET is_public = ? WHERE id = ? AND user_id = ? RETURNING id")
@@ -262,7 +225,7 @@ async function setVisibility(c: TaskCtx, params: Record<string, string>): Promis
   return { is_public: body.is_public };
 }
 
-async function forkTask(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
+async function forkTask(c: ApiCtx, params: Record<string, string>): Promise<unknown> {
   const { path, body } = await validated(c, params, { path: TASK_ID, body: model({ name: { check: nullable(str), default: () => null } }) });
   const taskId = path.task_id as string;
   const source = await c.db.prepare("SELECT * FROM tasks WHERE id = ?").bind(taskId).first<Row>();
@@ -299,7 +262,7 @@ async function forkTask(c: TaskCtx, params: Record<string, string>): Promise<unk
   throw new HttpError(400, "Failed to fork task");
 }
 
-async function updateTask(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
+async function updateTask(c: ApiCtx, params: Record<string, string>): Promise<unknown> {
   const { path, body } = await validated(c, params, { path: TASK_ID, body: TaskUpdate });
   const taskId = path.task_id as string;
   const existing = await owned(c, taskId);
@@ -350,7 +313,7 @@ async function updateTask(c: TaskCtx, params: Record<string, string>): Promise<u
 
 // TaskService.transition: validate, move the state (only from the state read),
 // then arm or disarm the watch; a schedule failure puts the state back.
-async function transition(c: TaskCtx, taskId: string, from: State, to: State): Promise<void> {
+async function transition(c: ApiCtx, taskId: string, from: State, to: State): Promise<void> {
   if (!VALID_TRANSITIONS.has(`${from}>${to}`)) {
     throw new HttpError(400, `Invalid state transition: Cannot transition from ${from} to ${to}`);
   }
@@ -377,7 +340,7 @@ async function transition(c: TaskCtx, taskId: string, from: State, to: State): P
   }
 }
 
-async function deleteTask(c: TaskCtx, params: Record<string, string>): Promise<unknown> {
+async function deleteTask(c: ApiCtx, params: Record<string, string>): Promise<unknown> {
   const { path } = await validated(c, params, { path: TASK_ID });
   const taskId = path.task_id as string;
   const row = await c.db.prepare("DELETE FROM tasks WHERE id = ? AND user_id = ? RETURNING id").bind(taskId, user(c).id).first();
@@ -391,7 +354,7 @@ async function deleteTask(c: TaskCtx, params: Record<string, string>): Promise<u
   return null;
 }
 
-async function executions(c: TaskCtx, params: Record<string, string>, notificationsOnly: boolean): Promise<unknown> {
+async function executions(c: ApiCtx, params: Record<string, string>, notificationsOnly: boolean): Promise<unknown> {
   const { path, query } = await validated(c, params, { path: TASK_ID, query: { limit: { check: int(), default: () => 100 } } });
   const isOwner = await accessible(c, path.task_id as string);
   // Postgres refuses a negative LIMIT (a 500); SQLite would return every row.
@@ -419,7 +382,7 @@ const T = "/api/v1/tasks";
 const TASK_RATE = { binding: "RL_10", limit: "10 per 1 minute", key: "user_or_ip" } as const;
 
 // In tasks.py's order: GET /feed is matched before GET /{task_id}.
-export const taskRoutes: Route<TaskCtx>[] = [
+export const taskRoutes: Route<ApiCtx>[] = [
   { method: "POST", path: `${T}/`, auth: "user", rateLimit: TASK_RATE, status: 200, raises: [400, 409, 429, 500], handle: createTask },
   { method: "GET", path: `${T}/`, auth: "user", status: 200, raises: [], handle: listTasks },
   { method: "GET", path: `${T}/feed`, auth: "user", status: 200, raises: [], handle: feed },

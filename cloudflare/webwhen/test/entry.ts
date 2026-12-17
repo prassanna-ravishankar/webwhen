@@ -22,6 +22,7 @@ export interface Env extends DeliverEnv {
   JUDGE: DurableObjectNamespace<TestJudge>;
   DB: D1Database;
   RL_10: RateLimit;
+  RL_3: RateLimit;
   TEST_MIGRATIONS: D1Migration[];
 }
 

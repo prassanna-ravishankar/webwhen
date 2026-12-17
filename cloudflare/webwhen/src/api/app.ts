@@ -2,13 +2,14 @@
 // errors, in the FastAPI app's order (api/main.py): auth first, as FastAPI
 // resolves the auth dependency first, then the route validates its input,
 // then its rate limit applies, as slowapi's route decorator does.
+import { createClerkClient } from "@clerk/backend";
 import { getAgentByName } from "agents";
 
 import type { WatchAgent } from "../watch/agent";
 import { authenticate, type AuthEnv } from "./auth";
 import { corsOrigins, errorResponse, HttpError, json, router, withMiddleware } from "./http";
 import { routes } from "./routes";
-import type { Schedule, TaskCtx } from "./tasks";
+import type { ApiCtx, ClerkProfile, Schedule } from "./ctx";
 
 export interface ApiEnv extends AuthEnv {
   WATCH: DurableObjectNamespace<WatchAgent>;
@@ -16,11 +17,23 @@ export interface ApiEnv extends AuthEnv {
   MAX_ACTIVE_TASKS_PER_USER?: string;
   // Rate Limiting bindings, one per limit (RL_10: 10 per 1 minute).
   RL_10?: RateLimit;
+  RL_3?: RateLimit;
 }
 
 export interface ApiDeps {
   schedule?: Schedule;
+  clerkProfile?: ApiCtx["clerkProfile"];
   now?: () => number;
+}
+
+// Clerk's users.get: the primary email and first name.
+function clerkProfiles(env: ApiEnv): ApiCtx["clerkProfile"] {
+  return async (clerkUserId) => {
+    if (!env.CLERK_SECRET_KEY) throw new HttpError(503, "Clerk client not initialized");
+    const u = await createClerkClient({ secretKey: env.CLERK_SECRET_KEY }).users.getUser(clerkUserId);
+    const primary = u.emailAddresses.find((e) => e.id === u.primaryEmailAddressId);
+    return { email: primary?.emailAddress ?? null, firstName: u.firstName } satisfies ClerkProfile;
+  };
 }
 
 const api = router(routes);
@@ -53,6 +66,7 @@ async function rateKey(req: Request, kind: "user_or_ip" | "ip"): Promise<string>
 export async function handleApi(req: Request, env: ApiEnv, ctx: ExecutionContext, deps: ApiDeps = {}): Promise<Response> {
   const now = deps.now ?? Date.now;
   const schedule = deps.schedule ?? watchSchedule(env);
+  const clerkProfile = deps.clerkProfile ?? clerkProfiles(env);
   return withMiddleware(req, corsOrigins(env.FRONTEND_URL || "https://webwhen.ai"), () =>
     api.dispatch(req, async (route, params) => {
       try {
@@ -61,11 +75,12 @@ export async function handleApi(req: Request, env: ApiEnv, ctx: ExecutionContext
         // auth, as require_admin authenticates first).
         if (route.auth === "admin") throw new HttpError(403, "Admin access required");
         let limited = !route.rateLimit;
-        const c: TaskCtx = {
+        const c: ApiCtx = {
           req,
           db: env.DB,
           user,
           schedule,
+          clerkProfile,
           maxActiveTasks: Number(env.MAX_ACTIVE_TASKS_PER_USER ?? 50),
           now,
           waitUntil: (p) => ctx.waitUntil(p),
