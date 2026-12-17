@@ -34,6 +34,8 @@ export interface Route<C> {
   // The success status, and the statuses the handler raises (the contract).
   status: number;
   raises: number[];
+  // FastAPI's response_class, when not the default JSONResponse.
+  responseClass?: string;
   handle(c: C, params: Record<string, string>): Promise<unknown>;
 }
 
@@ -171,6 +173,6 @@ export function contract<C>(routes: Route<C>[]): object[] {
     path: r.path,
     raises: [...r.raises].sort((a, b) => a - b),
     rate_limit: r.rateLimit ? [{ key: r.rateLimit.key === "ip" ? "get_remote_address" : "get_user_or_ip", limit: r.rateLimit.limit }] : [],
-    response: { class: "JSONResponse", status: r.status },
+    response: { class: r.responseClass ?? "JSONResponse", status: r.status },
   }));
 }

@@ -2,6 +2,7 @@
 // table drives the router and the route contract (cloudflare/contract/).
 import { contract, type Route } from "./http";
 import type { ApiCtx } from "./ctx";
+import { connectorRoutes } from "./connectors";
 import { publicTaskRoutes, rssRoutes, statsRoutes, templateRoutes, waitlistRoutes } from "./public";
 import { taskRoutes } from "./tasks";
 import { userRoutes } from "./users";
@@ -27,6 +28,7 @@ export const routes: Route<ApiCtx>[] = [
   ...verificationRoutes,
   ...webhookRoutes,
   ...notificationRoutes,
+  ...connectorRoutes,
   ...publicTaskRoutes,
   healthRoute,
   ...statsRoutes,

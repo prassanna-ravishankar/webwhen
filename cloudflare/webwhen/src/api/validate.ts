@@ -207,7 +207,9 @@ export async function parse(req: Request, params: Record<string, string>, spec: 
   for (const [name, f] of Object.entries(spec.query ?? {})) {
     // Starlette's QueryParams.get: the last value of a repeated parameter.
     const raw = search.getAll(name).at(-1) ?? null;
-    if (raw === null) query[name] = f.default ? f.default() : undefined;
+    // A Query(...) without a default is required, as in FastAPI.
+    if (raw === null && !f.default && !f.optional) errs.push({ type: "missing", loc: ["query", name], msg: "Field required", input: null });
+    else if (raw === null) query[name] = f.default ? f.default() : undefined;
     else query[name] = f.check(raw, ["query", name], errs);
   }
   let body: Record<string, unknown> = {};

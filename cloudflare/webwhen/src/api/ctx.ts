@@ -1,5 +1,6 @@
 // What a route handler gets: the request, D1, the caller, and the ports to
 // the rest of the runtime. app.ts builds it; tests replace the ports.
+import type { Composio } from "../connectors/composio";
 import type { User } from "./auth";
 import { parse, type Parsed, type Spec } from "./validate";
 
@@ -50,6 +51,10 @@ export interface ApiCtx {
   sendVerificationEmail(m: VerificationEmail): Promise<void>;
   // Outbound HTTP, for the webhook test delivery.
   fetch(input: Request | string, init?: RequestInit): Promise<Response>;
+  // Composio's connected-accounts API.
+  composio: Composio;
+  // settings.api_url, for the Composio OAuth callback.
+  apiUrl: string;
 }
 
 // Validate the request, then apply the route's rate limit.

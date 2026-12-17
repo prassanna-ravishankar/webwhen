@@ -2,6 +2,7 @@
 // errors, in the FastAPI app's order (api/main.py): auth first, as FastAPI
 // resolves the auth dependency first, then the route validates its input,
 // then its rate limit applies, as slowapi's route decorator does.
+import { Composio } from "../connectors/composio";
 import { createClerkClient } from "@clerk/backend";
 import { getAgentByName } from "agents";
 
@@ -23,6 +24,8 @@ export interface ApiEnv extends AuthEnv {
   RL_5?: RateLimit;
   RL_20?: RateLimit;
   NOVU_API_URL?: string;
+  API_URL?: string;
+  COMPOSIO_API_KEY?: string;
   NOVU_SECRET_KEY?: string;
   NOVU_VERIFICATION_WORKFLOW_ID?: string;
 }
@@ -33,6 +36,9 @@ export interface ApiDeps {
   now?: () => number;
   sendVerificationEmail?: ApiCtx["sendVerificationEmail"];
   fetch?: ApiCtx["fetch"];
+  // Retry waits (Composio), so tests need not sleep.
+  sleep?: (ms: number) => Promise<void>;
+  composioBaseUrl?: string;
 }
 
 // novu_service.send_verification_email through the Deliver Workflow's Novu
@@ -122,6 +128,8 @@ export async function handleApi(req: Request, env: ApiEnv, ctx: ExecutionContext
           waitUntil: (p) => ctx.waitUntil(p),
           sendVerificationEmail,
           fetch: deps.fetch ?? ((i, init) => fetch(i, init)),
+          composio: new Composio({ apiKey: env.COMPOSIO_API_KEY || null, baseUrl: deps.composioBaseUrl, fetch: deps.fetch ?? ((i, init) => fetch(i, init)), sleep: deps.sleep }),
+          apiUrl: env.API_URL || "http://localhost:8000",
           rateLimit: async () => {
             limited = true;
             const rl = route.rateLimit;
