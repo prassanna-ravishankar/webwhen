@@ -21,8 +21,9 @@
 // the record store in steps marked sensitive, so they stay out of the
 // instance's stored params and step outputs.
 //
-// Not carried over: the Python job's `notification_failed` flag on the
-// execution result. Nothing reads it; the delivery records hold the outcome.
+// Not carried over: the Python job's `notification_failed` flag for a failed
+// send. The delivery records hold each channel's outcome; the turn sets the
+// flag only when this Workflow could not be started at all.
 
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 

@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { MIN_RETRY_MS, TURN_WATCHDOG_MS } from "../src/watch/agent";
 import { classifyError, retryDelayS, shouldRetry } from "../src/watch/errors";
-import { knownState, pyIsoFromD1 } from "../src/watch/records";
+import { knownState, netloc, pyIsoformat, pyIsoFromD1 } from "../src/watch/records";
 import { d1Time, FALLBACK_MS, HOUR_MS, parseTime } from "../src/watch/time";
 import type { Env, State, WorldSetup } from "./entry";
 import type { ModelStep } from "./judge-entry";
@@ -122,6 +122,13 @@ describe("error policy (errors.py parity)", () => {
   it("formats history times and known state as the backend does", () => {
     expect(pyIsoFromD1("2030-02-04T09:00:00.000000Z")).toBe("2030-02-04T09:00:00+00:00");
     expect(pyIsoFromD1("2030-02-04T09:00:00.123456Z")).toBe("2030-02-04T09:00:00.123456+00:00");
+    expect(pyIsoformat("2030-02-06T09:00:00Z")).toBe("2030-02-06T09:00:00+00:00");
+    expect(pyIsoformat("2030-02-06T14:30:00+05:30")).toBe("2030-02-06T14:30:00+05:30");
+    expect(pyIsoformat("2030-02-06T09:00:00.5")).toBe("2030-02-06T09:00:00.500000+00:00");
+    expect(pyIsoformat("2030-02-06")).toBe("2030-02-06T00:00:00+00:00");
+    expect(pyIsoformat("2030-02-30T09:00:00Z")).toBeNull();
+    expect(netloc("https://user@Example.test:443/a")).toBe("user@Example.test:443");
+    expect(netloc("example.test/a")).toBe("example.test/a");
     expect(knownState('{"evidence":"Not yet."}')).toBe("Not yet.");
     expect(knownState('{"status":"x"}')).toBe('{"status":"x"}');
   });
@@ -218,6 +225,59 @@ describe("a run with a notification", () => {
   });
 });
 
+describe("reruns after a cut-off", () => {
+  it("cut off after the result is written: the rerun delivers it and does not judge again", async () => {
+    await using wf = await introspectWorkflow(E.DELIVER);
+    await wf.modifyAll(async (m) => {
+      await m.disableSleeps();
+      await m.disableRetryDelays();
+    });
+    const { taskId, stub } = await start([final({ notification: "The widget shipped." })]);
+    await stub.setTurnFaults({ hangAfterRecord: true });
+    vi.setSystemTime(DUE);
+    const firing = runDurableObjectAlarm(stub).catch(() => "aborted");
+    await until(async () => (await executions(taskId))[0]?.status === "success");
+    await abortAllDurableObjects();
+    await firing;
+    await world().reset({ delivery: DELIVERY, webhook: HOOK });
+
+    const after = await getAgentByName(E.TURN, taskId);
+    await fireAt(after, DUE + TURN_WATCHDOG_MS);
+    const rows = await executions(taskId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "success", notification: "The widget shipped." });
+    const seen = (await E.JUDGE.get(E.JUDGE.idFromName(taskId)).seenCalls()) as unknown as unknown[];
+    expect(seen).toHaveLength(0);
+    const instances = await wf.get();
+    expect(instances).toHaveLength(1);
+    await instances[0].waitForStatus("complete");
+    expect(((await world().snapshot()) as unknown as State).emailsSent).toBe(1);
+    expect(parseTime((await task(taskId)).next_run)).toBe(Date.parse("2030-02-06T09:00:00Z"));
+  });
+});
+
+describe("what the judge is told", () => {
+  it("the last notification comes from its own run, even past the 5-run history", async () => {
+    const { taskId, stub } = await start([final()]);
+    const rows = [];
+    for (let i = 0; i < 6; i++) {
+      const at = d1Time(T0 - (6 - i) * HOUR_MS);
+      rows.push(
+        E.DB.prepare(
+          "INSERT INTO task_executions (id, task_id, status, started_at, completed_at, result, notification, grounding_sources) VALUES (?, ?, 'success', ?, ?, ?, ?, '[]')",
+        ).bind(uuid("ee"), taskId, at, at, JSON.stringify({ evidence: `run ${i}`, confidence: 50 }), i === 0 ? "Old news." : null),
+      );
+    }
+    await E.DB.batch(rows);
+    await fireAt(stub, DUE);
+    const seen = (await E.JUDGE.get(E.JUDGE.idFromName(taskId)).seenCalls()) as unknown as { messages: unknown[] }[];
+    const sent = JSON.stringify(seen[0].messages);
+    expect(sent).toContain(`Last notification sent: ${pyIsoFromD1(d1Time(T0 - 6 * HOUR_MS))}: Old news.`);
+    expect(sent).toContain("Evidence: run 5");
+    expect(sent).not.toContain("Evidence: run 0");
+  });
+});
+
 describe("a run without a notification", () => {
   it("starts no delivery, and a null next_run is kept in the audit trail and falls back to 24 h", async () => {
     await using wf = await introspectWorkflow(E.DELIVER);
@@ -257,11 +317,72 @@ describe("failures", () => {
 
   it("a turn past its deadline is a timeout, retried", async () => {
     const { taskId, stub } = await start([]);
-    await stub.setTurnFaults({ judgeHang: true, budgetMs: 50 });
+    await stub.setTurnFaults({ judgeHang: true, budgetMs: 50, graceMs: 50 });
     await fireAt(stub, DUE);
     const [ex] = await executions(taskId);
     expect(ex).toMatchObject({ status: "retrying", error_category: "timeout" });
     expect(parseTime((await task(taskId)).next_run)).toBe(DUE + MIN_RETRY_MS);
+  });
+
+  it("the real judge stops itself at the deadline, so the retry is not refused as in progress", async () => {
+    const { taskId, stub } = await start([{ hang: true }]);
+    await stub.setTurnFaults({ budgetMs: 200 });
+    await fireAt(stub, DUE);
+    let [ex] = await executions(taskId);
+    expect(ex).toMatchObject({ status: "retrying", error_category: "timeout" });
+
+    await E.JUDGE.get(E.JUDGE.idFromName(taskId)).script([final()]);
+    await fireAt(stub, parseTime((await task(taskId)).next_run)!);
+    [ex] = await executions(taskId);
+    expect(ex.status).toBe("success");
+  });
+
+  it("a reused row that was deleted is replaced by a new one", async () => {
+    const { taskId, stub } = await start([final()]);
+    await stub.setTurnFaults({ judgeError: "429 Too Many Requests" });
+    await fireAt(stub, DUE);
+    const [first] = await executions(taskId);
+    await E.DB.prepare("DELETE FROM task_executions WHERE id = ?").bind(first.id).run();
+    await stub.setTurnFaults({});
+    await fireAt(stub, parseTime((await task(taskId)).next_run)!);
+    const rows = await executions(taskId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).not.toBe(first.id);
+    expect(rows[0].status).toBe("success");
+  });
+
+  it("a turn that cannot record its failure ends the run: the next run starts a new row", async () => {
+    const { taskId, stub } = await start([final()]);
+    await stub.setTurnFaults({ judgeError: "429 Too Many Requests" });
+    await fireAt(stub, DUE);
+    await stub.setTurnFaults({ judgeError: "429 Too Many Requests", recordFailureDown: true });
+    const retryAt = parseTime((await task(taskId)).next_run)!;
+    await fireAt(stub, retryAt);
+    expect(parseTime((await task(taskId)).next_run)).toBe(retryAt + FALLBACK_MS);
+    expect(await stub.current()).toBeUndefined();
+    await stub.setTurnFaults({});
+    await fireAt(stub, retryAt + FALLBACK_MS);
+    const rows = await executions(taskId);
+    expect(rows.map((r) => r.status)).toEqual(["running", "success"]);
+  });
+
+  it("a failed merge does not fail a recorded run", async () => {
+    const { taskId, stub } = await start([final({ next_run: null })]);
+    await stub.setTurnFaults({ mergeDown: true });
+    await fireAt(stub, DUE);
+    const [ex] = await executions(taskId);
+    expect(ex.status).toBe("success");
+    expect(parseTime((await task(taskId)).next_run)).toBe(DUE + FALLBACK_MS);
+  });
+
+  it("a delivery that cannot start is flagged on the run, which stays a success", async () => {
+    const { taskId, stub } = await start([final({ notification: "The widget shipped." })]);
+    await stub.setTurnFaults({ deliverFails: true });
+    await fireAt(stub, DUE);
+    const [ex] = await executions(taskId);
+    expect(ex.status).toBe("success");
+    expect(JSON.parse(ex.result)).toMatchObject({ notification_failed: true });
+    expect(await stub.current()).toBeUndefined();
   });
 
   it("billing is not retried: the run fails and the watch waits 24 h, with a new row next time", async () => {

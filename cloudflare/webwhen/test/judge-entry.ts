@@ -10,7 +10,9 @@ import type { FetchResult } from "../src/agent/tools";
 /** One scripted model step: tool calls (in parallel), or text. */
 export type ModelStep =
   | { calls: { name: string; input: Record<string, unknown> }[]; inputTokens?: number }
-  | { text: string; inputTokens?: number };
+  | { text: string; inputTokens?: number }
+  // A request that never answers; it ends only when the run aborts it.
+  | { hang: true; inputTokens?: number };
 
 export interface SeenCall {
   system: string;
@@ -24,6 +26,10 @@ export interface ProviderHit {
 }
 
 let callSeq = 0;
+
+function hang(signal: AbortSignal | undefined): Promise<never> {
+  return new Promise((_, reject) => signal?.addEventListener("abort", () => reject(new Error("aborted"))));
+}
 
 export class TestJudge extends WatchJudge {
   steps: ModelStep[] = [];
@@ -79,6 +85,7 @@ export class TestJudge extends WatchJudge {
       // generateText: the salvage request takes the next scripted step.
       doGenerate: async (options) => {
         const { step, usage } = this.nextStep(options);
+        if ("hang" in step) return hang(options.abortSignal);
         const content =
           "calls" in step
             ? step.calls.map((c) => ({ type: "tool-call" as const, toolCallId: `call_${++callSeq}`, toolName: c.name, input: JSON.stringify(c.input) }))
@@ -88,6 +95,7 @@ export class TestJudge extends WatchJudge {
       },
       doStream: async (options) => {
         const { step, usage } = this.nextStep(options);
+        if ("hang" in step) return hang(options.abortSignal);
         const parts: unknown[] = [{ type: "stream-start", warnings: [] }];
         if ("calls" in step) {
           for (const c of step.calls) {

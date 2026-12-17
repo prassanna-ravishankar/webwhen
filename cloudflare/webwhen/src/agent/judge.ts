@@ -162,7 +162,7 @@ export abstract class WatchJudge<E extends Cloudflare.Env = Cloudflare.Env> exte
    * history and no tools but final_result, from the run's input and evidence.
    * A failed request throws; it is not an answer.
    */
-  private async salvageAnswer(run: Run, input: string, digest: string): Promise<Verdict | null> {
+  private async salvageAnswer(run: Run, input: string, digest: string, signal?: AbortSignal): Promise<Verdict | null> {
     let answer: Verdict | null = null;
     let tokens = 0;
     await generateText({
@@ -182,6 +182,7 @@ export abstract class WatchJudge<E extends Cloudflare.Env = Cloudflare.Env> exte
       toolChoice: { type: "tool", toolName: "final_result" },
       stopWhen: [hasToolCall("final_result"), stepCountIs(SALVAGE_MAX_REQUESTS), () => tokens > SALVAGE_MAX_TOTAL_TOKENS],
       maxRetries: 0,
+      abortSignal: signal,
       providerOptions: { google: { thinkingConfig: { thinkingLevel: "minimal" } } },
       onStepFinish: (step) => {
         run.usage.record(step);
@@ -191,9 +192,15 @@ export abstract class WatchJudge<E extends Cloudflare.Env = Cloudflare.Env> exte
     return answer;
   }
 
-  /** One run, from a fresh session. */
-  async judge(state: RunState): Promise<JudgeResult> {
+  /**
+   * One run, from a fresh session. With a deadline, the run (and its salvage)
+   * is aborted when it passes, and the call throws a timeout.
+   */
+  async judge(state: RunState, opts: { deadlineMs?: number } = {}): Promise<JudgeResult> {
     if (this.run) throw new Error("a run is already in progress");
+    const abort = new AbortController();
+    const timer = opts.deadlineMs ? setTimeout(() => abort.abort(), opts.deadlineMs) : undefined;
+    const timedOut = () => new Error(`judge timed out after ${Math.round((opts.deadlineMs ?? 0) / 1000)} s`);
     const rt = this.runtime();
     const capacity: RunCapacity = { primaryExhausted: false, quotaHits: 0 };
     const run: Run = {
@@ -209,7 +216,8 @@ export abstract class WatchJudge<E extends Cloudflare.Env = Cloudflare.Env> exte
     try {
       await this.clearMessages();
       const input = runInput(state);
-      const turn = await this.runTurn({ input });
+      const turn = await this.runTurn({ input, signal: abort.signal });
+      if (abort.signal.aborted) throw timedOut();
       if (turn.status === "error") throw new Error(`turn failed: ${JSON.stringify(turn)}`);
 
       let salvage: JudgeResult["salvage"] = null;
@@ -217,7 +225,8 @@ export abstract class WatchJudge<E extends Cloudflare.Env = Cloudflare.Env> exte
       if (verdict === null) {
         const limit = run.limit ?? "no answer";
         const { digest, citable } = evidenceDigest(run.tools.evidence);
-        const answer = await this.salvageAnswer(run, input, digest);
+        const answer = await this.salvageAnswer(run, input, digest, abort.signal);
+        if (abort.signal.aborted) throw timedOut();
         const checked = checkSalvaged(
           answer ?? { evidence: "The salvage request gave no answer.", sources: [], confidence: 0, notification: null },
           citable,
@@ -239,7 +248,11 @@ export abstract class WatchJudge<E extends Cloudflare.Env = Cloudflare.Env> exte
           quotaHits: capacity.quotaHits,
         },
       };
+    } catch (e) {
+      if (abort.signal.aborted) throw timedOut();
+      throw e;
     } finally {
+      clearTimeout(timer);
       this.run = null;
     }
   }

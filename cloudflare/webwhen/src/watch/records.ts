@@ -5,7 +5,7 @@
 
 import type { RunRecord } from "../agent/prompt";
 import type { ActivityStep } from "../agent/verdict";
-import { d1Time } from "./time";
+import { d1Time, parseTime } from "./time";
 
 export interface TaskForRun {
   userId: string;
@@ -36,16 +36,29 @@ export interface RunFailure {
   nowMs: number;
 }
 
+/** A run whose result is already recorded: what its delivery and next wake need. */
+export interface FinishedRun {
+  notification: string | null;
+  nextRun: string | null;
+  userId: string;
+}
+
 export interface RunRecords {
-  /** The run's row: a new pending one, or the given one (a retry), reset to running. */
-  openExecution(taskId: string, executionId: string | null, nowMs: number): Promise<string>;
+  /**
+   * The run's row: a new pending one, or the given one (a retry) reset to
+   * running. A given row that already succeeded is returned as finished and
+   * left as it is; a given row that is gone is replaced by a new one.
+   */
+  openExecution(taskId: string, executionId: string | null, nowMs: number): Promise<{ executionId: string; finished: FinishedRun | null }>;
   loadTask(taskId: string): Promise<TaskForRun | null>;
   /** The last successful runs, most recent first. Empty on a read error: history is supplementary. */
   history(taskId: string, limit: number): Promise<RunRecord[]>;
+  /** The latest notification sent, however many runs ago. */
+  lastNotification(taskId: string): Promise<{ text: string; at: string | null } | null>;
   recordSuccess(taskId: string, executionId: string, result: StoredResult, nowMs: number): Promise<void>;
   /** Rename from the default name only. False when the name is taken or already changed. */
   rename(taskId: string, from: string, to: string): Promise<boolean>;
-  /** Merge keys into the result JSON. */
+  /** Merge keys into the result JSON. Logs and returns on error, as Python's _merge_execution_result does. */
   mergeResult(executionId: string, patch: Record<string, unknown>): Promise<void>;
   recordFailure(f: RunFailure): Promise<void>;
 }
@@ -57,7 +70,31 @@ export function pyIsoFromD1(value: string | null): string | null {
   return `${value.slice(0, 19)}${micros === "000000" ? "" : `.${micros}`}+00:00`;
 }
 
-export const pyIso = (ms: number): string => pyIsoFromD1(d1Time(ms))!;
+const ISO_PARTS = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2})(?::(\d{2})(?::(\d{2})(?:[.,](\d{1,6}))?)?)?)?(Z|[+-]\d{2}(?::?\d{2})?)?$/i;
+
+/**
+ * next_run as Python stores it: datetime.isoformat() of _parse_next_run's
+ * value. The agent's offset is kept (a value without one is UTC), and
+ * microseconds appear only when nonzero. Null where the time does not parse.
+ */
+export function pyIsoformat(value: string): string | null {
+  if (parseTime(value) === null) return null;
+  const m = ISO_PARTS.exec(value.trim());
+  if (!m) return null;
+  const [, date, h = "00", mi = "00", sec = "00", frac, off] = m;
+  const micros = frac ? frac.padEnd(6, "0") : "";
+  let offset = "+00:00";
+  if (off && off.toUpperCase() !== "Z") {
+    const digits = off.slice(1).replace(":", "");
+    offset = `${off[0]}${digits.slice(0, 2)}:${digits.slice(2, 4) || "00"}`;
+  }
+  return `${date}T${h}:${mi}:${sec}${micros && Number(micros) !== 0 ? `.${micros}` : ""}${offset}`;
+}
+
+/** urlparse(url).netloc, or the URL itself when it has none, as the backend titles sources. */
+export function netloc(url: string): string {
+  return /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(url)?.[1] || url;
+}
 
 function parseJson<T>(raw: string | null, fallback: T, check: (v: unknown) => boolean): T {
   if (raw === null) return fallback;
@@ -82,24 +119,43 @@ export function knownState(raw: string | null): string | null {
 export class D1RunRecords implements RunRecords {
   constructor(private readonly db: D1Database) {}
 
-  async openExecution(taskId: string, executionId: string | null, nowMs: number): Promise<string> {
-    const id = executionId ?? crypto.randomUUID();
-    if (executionId === null) {
+  async openExecution(taskId: string, executionId: string | null, nowMs: number): Promise<{ executionId: string; finished: FinishedRun | null }> {
+    let id = executionId;
+    if (id !== null) {
+      const row = await this.db
+        .prepare(
+          `SELECT e.status, e.notification, e.result, t.user_id FROM task_executions e JOIN tasks t ON t.id = e.task_id
+           WHERE e.id = ? AND e.task_id = ?`,
+        )
+        .bind(id, taskId)
+        .first<{ status: string; notification: string | null; result: string | null; user_id: string }>();
+      if (row?.status === "success") {
+        const result = parseJson<Record<string, unknown>>(row.result, {}, isObject);
+        const nextRun = typeof result.next_run === "string" ? result.next_run : null;
+        return { executionId: id, finished: { notification: row.notification, nextRun, userId: row.user_id } };
+      }
+      if (!row) {
+        // Deleted meanwhile (an admin reset): start a new row.
+        console.warn(JSON.stringify({ event: "watch_execution_gone", taskId, executionId: id }));
+        id = null;
+      }
+    }
+    if (id === null) {
+      id = crypto.randomUUID();
       await this.db
         .prepare("INSERT INTO task_executions (id, task_id, status, started_at, created_at) VALUES (?, ?, 'pending', ?, ?)")
         .bind(id, taskId, d1Time(nowMs), d1Time(nowMs))
         .run();
     }
     // A running row is clean: a retry clears what its failed attempt left.
-    const r = await this.db
+    await this.db
       .prepare(
         `UPDATE task_executions SET status = 'running', error_message = NULL, internal_error = NULL,
            error_category = NULL, completed_at = NULL, result = '{}' WHERE id = ?`,
       )
       .bind(id)
       .run();
-    if (r.meta.changes === 0) throw new Error(`database: execution ${id} not found`);
-    return id;
+    return { executionId: id, finished: null };
   }
 
   async loadTask(taskId: string): Promise<TaskForRun | null> {
@@ -153,6 +209,17 @@ export class D1RunRecords implements RunRecords {
     }
   }
 
+  async lastNotification(taskId: string): Promise<{ text: string; at: string | null } | null> {
+    const row = await this.db
+      .prepare(
+        `SELECT notification, completed_at FROM task_executions
+         WHERE task_id = ? AND status = 'success' AND notification IS NOT NULL ORDER BY completed_at DESC LIMIT 1`,
+      )
+      .bind(taskId)
+      .first<{ notification: string; completed_at: string | null }>();
+    return row ? { text: row.notification, at: pyIsoFromD1(row.completed_at) } : null;
+  }
+
   async recordSuccess(taskId: string, executionId: string, result: StoredResult, nowMs: number): Promise<void> {
     const now = d1Time(nowMs);
     const state = result.evidence ? JSON.stringify({ evidence: result.evidence }) : null;
@@ -176,10 +243,14 @@ export class D1RunRecords implements RunRecords {
   }
 
   async mergeResult(executionId: string, patch: Record<string, unknown>): Promise<void> {
-    await this.db
-      .prepare("UPDATE task_executions SET result = json_patch(COALESCE(result, '{}'), ?) WHERE id = ?")
-      .bind(JSON.stringify(patch), executionId)
-      .run();
+    try {
+      await this.db
+        .prepare("UPDATE task_executions SET result = json_patch(COALESCE(result, '{}'), ?) WHERE id = ?")
+        .bind(JSON.stringify(patch), executionId)
+        .run();
+    } catch (e) {
+      console.error(JSON.stringify({ event: "watch_result_merge_failed", executionId, keys: Object.keys(patch), error: String(e) }));
+    }
   }
 
   async recordFailure(f: RunFailure): Promise<void> {

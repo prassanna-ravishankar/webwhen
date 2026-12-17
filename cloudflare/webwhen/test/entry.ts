@@ -303,6 +303,11 @@ export interface TurnFaults {
   judgeHang?: boolean; // the judge never answers
   hangAfterDeliver?: boolean; // delivery starts, then the turn is stuck
   budgetMs?: number;
+  graceMs?: number;
+  hangAfterRecord?: boolean; // the result is written, then the turn is stuck
+  recordFailureDown?: boolean;
+  mergeDown?: boolean;
+  deliverFails?: boolean;
 }
 
 export class TurnWatch extends WatchAgent<Env> {
@@ -320,11 +325,29 @@ export class TurnWatch extends WatchAgent<Env> {
     return this.f.budgetMs ?? super.turnBudgetMs();
   }
 
+  protected judgeGraceMs(): number {
+    return this.f.graceMs ?? super.judgeGraceMs();
+  }
+
   protected turnPorts(): TurnPorts {
     const real = super.turnPorts();
     const f = this.f;
+    const records = real.records;
     return {
-      records: real.records,
+      records: {
+        openExecution: (...a) => records.openExecution(...a),
+        loadTask: (id) => records.loadTask(id),
+        history: (id, n) => records.history(id, n),
+        lastNotification: (id) => records.lastNotification(id),
+        recordSuccess: async (...a) => {
+          await records.recordSuccess(...a);
+          if (f.hangAfterRecord) await new Promise<never>(() => {});
+        },
+        rename: (...a) => records.rename(...a),
+        // The real merge logs and returns on a D1 error; so does this one.
+        mergeResult: (...a) => (f.mergeDown ? Promise.resolve() : records.mergeResult(...a)),
+        recordFailure: (r) => (f.recordFailureDown ? Promise.reject(new Error("injected: D1 unreachable")) : records.recordFailure(r)),
+      },
       judge: (taskId) => {
         if (f.judgeError) {
           const message = f.judgeError;
@@ -334,6 +357,7 @@ export class TurnWatch extends WatchAgent<Env> {
         return real.judge(taskId);
       },
       deliver: async (p) => {
+        if (f.deliverFails) throw new Error("injected: workflow binding unavailable");
         await real.deliver(p);
         if (f.hangAfterDeliver) await new Promise<never>(() => {});
       },
