@@ -21,10 +21,39 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("/health", () => {
+  const put = (checkedAt: string, report: string) =>
+    E.DB.prepare("INSERT INTO health_report (id, checked_at, report) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET checked_at = excluded.checked_at, report = excluded.report")
+      .bind(checkedAt, report)
+      .run();
+  const empty = { paused: false, active: 1, overdue: [], stuck: [], drift: [], errors: [] };
+
+  it("is 503 degraded with findings, 503 stale when old, unparseable or not a report", async () => {
+    await put(new Date().toISOString(), JSON.stringify({ ...empty, stuck: ["e1"] }));
+    expect(await call("GET", "/health")).toMatchObject({ status: 503, json: { status: "degraded", stuck: 1 } });
+    await put(new Date(Date.now() - 46 * 60_000).toISOString(), JSON.stringify(empty));
+    expect(await call("GET", "/health")).toMatchObject({ status: 503, json: { status: "stale" } });
+    await put("not a time", JSON.stringify(empty));
+    expect(await call("GET", "/health")).toMatchObject({ status: 503, json: { status: "stale" } });
+    await put(new Date().toISOString(), "{}");
+    expect(await call("GET", "/health")).toMatchObject({ status: 503, json: { status: "stale" } });
+    await put(new Date().toISOString(), JSON.stringify(empty));
+    expect(await call("GET", "/health")).toMatchObject({ status: 200, json: { status: "healthy" } });
+    await E.DB.prepare("DELETE FROM health_report").run();
+  });
+});
+
 describe("HTTP surface", () => {
   it("adds the security headers, and routes as Starlette: 404, 405 with Allow, 307 to the slashed path", async () => {
+    // No health report yet: stale, 503.
+    expect(await call("GET", "/health")).toMatchObject({ status: 503, json: { status: "stale", checked_at: null } });
+    const report = { paused: false, active: 2, overdue: [], stuck: [], drift: [], errors: [] };
+    await E.DB.prepare("INSERT INTO health_report (id, checked_at, report) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET checked_at = excluded.checked_at, report = excluded.report")
+      .bind(new Date().toISOString(), JSON.stringify(report))
+      .run();
     const health = await call("GET", "/health");
-    expect(health).toMatchObject({ status: 200, json: { status: "healthy", scheduler_leader: true } });
+    expect(health).toMatchObject({ status: 200, json: { status: "healthy", overdue: 0, stuck: 0, drift: 0, errors: 0 } });
+    expect(Object.keys(health.json)).not.toContain("active");
     expect(health.headers.get("x-content-type-options")).toBe("nosniff");
     expect(health.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
     expect(await call("GET", "/contract-probe/no-such-route")).toMatchObject({ status: 404, json: { detail: "Not Found" } });

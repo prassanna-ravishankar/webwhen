@@ -1,5 +1,5 @@
 import { type ApiEnv, handleApi } from "./api/app";
-import { checkHealth, type HealthEnv } from "./watch/health";
+import { alertCheckFailed, checkHealth, type HealthEnv } from "./watch/health";
 import { seedIfRequested } from "./watch/seed";
 
 export { JudgeAgent } from "./agent/runtime";
@@ -18,7 +18,12 @@ export default {
     ctx.waitUntil(
       seedIfRequested(env)
         .catch((e) => console.error(JSON.stringify({ event: "watch_seed_failed", error: String(e).slice(0, 500) })))
-        .finally(() => checkHealth(env, controller.scheduledTime)),
+        .finally(() =>
+          checkHealth(env, controller.scheduledTime).catch(async (e) => {
+            console.error(JSON.stringify({ event: "watch_health_failed", error: String(e).slice(0, 500) }));
+            await alertCheckFailed(env, e, controller.scheduledTime);
+          }),
+        ),
     );
   },
 } satisfies ExportedHandler<Env>;

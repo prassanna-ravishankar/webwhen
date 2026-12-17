@@ -9,11 +9,15 @@ permissions:
 on:
   pull_request:
     branches: [main]
-    paths:
+    paths: &paths
       - 'cloudflare/**'
       # Bundled into the Worker (/changelog.xml, /static/changelog.json).
       - 'backend/static/changelog.json'
       - '.github/workflows/cloudflare-pr.yml'
+  # On main too: the cutover deploys a main commit, which must have passed.
+  push:
+    branches: [main]
+    paths: *paths
 
 jobs:
   worker:

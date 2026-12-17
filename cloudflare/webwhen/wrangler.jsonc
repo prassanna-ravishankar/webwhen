@@ -28,12 +28,33 @@
   // The watch health check (detects only). Staging inherits it and checks
   // its own D1.
   "triggers": { "crons": ["*/15 * * * *"] },
-  // Secrets (wrangler secret put, per environment): GEMINI_API_KEY,
-  // GATEWAY_TOKEN, NOVU_SECRET_KEY, CLERK_SECRET_KEY, CLERK_JWT_KEY,
-  // COMPOSIO_API_KEY, PERPLEXITY_API_KEY, PARALLEL_API_KEY, TWITTER_API_KEY.
-  // API_URL and COMPOSIO_API_KEY are read by the connectors routes. Staging's
-  // NOVU_SECRET_KEY must be a Novu environment that cannot reach real users:
-  // the workflow ids default to production's.
+  // Secrets (wrangler secret put, per environment). A deploy fails while one
+  // listed here is unset; the first deploy of a new Worker must bring them in
+  // a --secrets-file. Staging's NOVU_SECRET_KEY, if ever set, must be a Novu
+  // environment that cannot reach real users: the workflow ids default to
+  // production's.
+  "secrets": {
+    "required": [
+      "GEMINI_API_KEY",
+      "GATEWAY_TOKEN",
+      "NOVU_SECRET_KEY",
+      "CLERK_SECRET_KEY",
+      "CLERK_JWT_KEY",
+      "COMPOSIO_API_KEY",
+      "PERPLEXITY_API_KEY",
+      "PARALLEL_API_KEY",
+      "TWITTER_API_KEY",
+      "ALERT_TO"
+    ]
+  },
+  // Health alerts to ALERT_TO, a verified Email Routing destination (kept out
+  // of the repo); from alerts@webwhen.ai.
+  "send_email": [{ "name": "ALERT_EMAIL" }],
+  // Workers Logs and Traces, every invocation (a few hundred a day).
+  "observability": {
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 1 }
+  },
   "vars": {
     "ACCOUNT_ID": "44de3741e899093fa63d8486dd17bf6d",
     "GATEWAY_ID": "webwhen",
@@ -56,8 +77,11 @@
       "name": "webwhen-staging",
       "workers_dev": false,
       "preview_urls": false,
-      // Until the prod gateway's Run token exists, staging uses webwhen-dev
-      // and its existing token (spend limit $5/week).
+      // Staging uses webwhen-dev and its own token (spend limit $10/week).
+      // Its secrets are only these: no Novu, search or Composio keys, so it
+      // sends no email and spends only on Gemini.
+      "secrets": { "required": ["GEMINI_API_KEY", "GATEWAY_TOKEN", "ALERT_TO"] },
+      "send_email": [{ "name": "ALERT_EMAIL" }],
       "vars": {
         "ACCOUNT_ID": "44de3741e899093fa63d8486dd17bf6d",
         "GATEWAY_ID": "webwhen-dev",
