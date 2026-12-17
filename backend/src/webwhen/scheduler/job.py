@@ -165,6 +165,8 @@ async def _execute(
         execution_id = await create_execution_record(task_id)
 
     next_run_value: str | None = None
+    # The next run as scheduled, resolved once so the email and the schedule agree.
+    resolved_next_run: datetime | None = None
     execution_succeeded = False
     start_time = time.monotonic()
 
@@ -263,6 +265,7 @@ async def _execute(
 
         next_run_value = agent_response.next_run
         next_run_dt = _parse_next_run(next_run_value)
+        resolved_next_run = _resolve_next_run(next_run_value)
         next_run = next_run_dt.isoformat() if next_run_dt else None
 
         grounding_sources = [GroundingSource(url=u, title=urlparse(u).netloc or u) for u in sources]
@@ -306,7 +309,7 @@ async def _execute(
                     is_first_execution=execution_count == 1,
                     # The run that will actually happen: a null or past next_run
                     # falls back to 24 h. Novu's templates require a string.
-                    next_run=_resolve_next_run(next_run_value).isoformat(),
+                    next_run=resolved_next_run.isoformat(),
                     confidence=confidence,
                 )
 
@@ -503,7 +506,7 @@ async def _execute(
             # row. Reusing the current execution_id would cause subsequent runs
             # to overwrite this row's completed_at, producing inflated durations
             # and collapsing history.
-            resolved_dt = _resolve_next_run(next_run_value)
+            resolved_dt = resolved_next_run or _resolve_next_run(next_run_value)
             await _schedule_next_run(
                 task_id=task_id,
                 user_id=user_id,

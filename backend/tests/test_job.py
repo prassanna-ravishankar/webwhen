@@ -201,6 +201,24 @@ class TestExecute:
         sent = job_mocks.email.await_args.args[3]
         emailed = datetime.fromisoformat(sent.next_run)
         assert before + timedelta(hours=24) <= emailed <= datetime.now(UTC) + timedelta(hours=24)
+        scheduled = job_mocks.scheduler.return_value.add_job.call_args.kwargs["trigger"].run_date
+        assert emailed == scheduled
+
+    @pytest.mark.asyncio
+    async def test_past_next_run_emails_the_fallback_run(self, job_mocks):
+        job_mocks.db.fetch_one = AsyncMock(return_value=_make_task_row())
+        job_mocks.agent.return_value = _make_agent_response(
+            notification="Condition met", next_run="2000-01-01T00:00:00Z"
+        )
+        job_mocks.fetch_ctx.return_value = _make_notification_context()
+        job_mocks.scheduler.return_value = MagicMock()
+
+        await _execute(TASK_ID, EXECUTION_ID, USER_ID, TASK_NAME)
+
+        emailed = datetime.fromisoformat(job_mocks.email.await_args.args[3].next_run)
+        assert emailed > datetime.now(UTC) + timedelta(hours=23)
+        scheduled = job_mocks.scheduler.return_value.add_job.call_args.kwargs["trigger"].run_date
+        assert emailed == scheduled
 
     @pytest.mark.asyncio
     async def test_future_next_run_is_emailed_as_given(self, job_mocks):
