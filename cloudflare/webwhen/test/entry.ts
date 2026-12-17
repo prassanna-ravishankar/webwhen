@@ -1,9 +1,10 @@
 // Test Worker: the Deliver Workflow wired to FakeWorld, one Durable Object
-// that plays the record store, Novu and the webhook receiver, and injects faults.
+// that plays the record store, Email Sending and the webhook receiver, and injects faults.
 
 import type { D1Migration } from "cloudflare:test";
 import { DurableObject } from "cloudflare:workers";
 
+import { type MailConfig, NOTIFY_FROM } from "../src/deliver/email";
 import type { DeliveryRecords, EmailIntent, EmailSendStatus, Ports, WebhookConfig } from "../src/deliver/ports";
 import type { WebhookEvent } from "../src/deliver/webhook";
 import { type DeliverEnv, DeliverWorkflow } from "../src/deliver/workflow";
@@ -28,13 +29,11 @@ export interface Env extends DeliverEnv {
   TEST_MIGRATIONS: D1Migration[];
 }
 
-export const NOVU_URL = "https://novu.fake";
-
 // accept-then-drop: the far side processes the request, then the connection
 // fails, as when a step dies after its side effect. after-write: the record is
 // written, then the call throws, as when a step dies before it completes.
 export type Fault =
-  | "novu:accept-then-drop"
+  | "mail:accept-then-drop"
   | "hook:accept-then-drop"
   | "records:recordEmail-after-write"
   | "records:recordWebhookAttempt-after-write"
@@ -46,7 +45,7 @@ export interface WorldSetup {
   delivery: { email: EmailIntent | null; webhook: WebhookEvent | null };
   emailCounts?: { userDay: number; recipientHour: number };
   webhook?: WebhookConfig | null;
-  novuStatuses?: number[]; // consumed per new trigger; then 201
+  mailErrors?: (string | null)[]; // per send: an Email Sending error code, or null to accept; then accepted
   hookStatuses?: number[]; // consumed per POST; then 200
   faults?: Partial<Record<Fault, number>>; // how many times each fires
   rotateSecretAfterHookPosts?: number;
@@ -74,8 +73,7 @@ export interface AttemptRow {
 export interface State {
   setup: WorldSetup;
   faults: Partial<Record<Fault, number>>;
-  novuRequests: { key: string | null; body: unknown }[];
-  novuDone: Record<string, number>; // Idempotency-Key -> status returned
+  mailRequests: { from: { email: string; name: string }; to: string; subject: string; html: string; text: string }[];
   emailsSent: number;
   hookRequests: { headers: Record<string, string>; body: string }[];
   emailRows: Record<string, EmailRow>;
@@ -90,8 +88,7 @@ export class FakeWorld extends DurableObject<Env> implements DeliveryRecords {
     return {
       setup,
       faults: { ...setup.faults },
-      novuRequests: [],
-      novuDone: {},
+      mailRequests: [],
       emailsSent: 0,
       hookRequests: [],
       emailRows: {},
@@ -157,26 +154,19 @@ export class FakeWorld extends DurableObject<Env> implements DeliveryRecords {
     if (delivery && delivery.closed === null && !delivery.attempts.some((a) => a.ok)) delivery.closed = error;
   }
 
-  // --- Novu and the webhook receiver ---
+  // --- Email Sending and the webhook receiver ---
 
   async fetch(request: Request): Promise<Response> {
-    const url = new URL(request.url);
-    if (url.origin === NOVU_URL) return this.novu(request);
     return this.hook(request);
   }
 
-  private async novu(request: Request): Promise<Response> {
-    const key = request.headers.get("Idempotency-Key");
-    this.s.novuRequests.push({ key, body: await request.json() });
-    // Novu returns the cached response for a key it has already completed.
-    if (key && key in this.s.novuDone) return Response.json({ data: { transactionId: key } }, { status: this.s.novuDone[key] });
-    const status = this.s.setup.novuStatuses?.shift() ?? 201;
-    if (status < 300) {
-      this.s.emailsSent++;
-      if (key) this.s.novuDone[key] = status;
-    }
-    if (this.fire("novu:accept-then-drop")) throw new Error("injected: connection reset after Novu accepted");
-    return Response.json(status < 300 ? { data: { transactionId: key } } : { message: "fake error" }, { status });
+  async mail(m: { from: { email: string; name: string }; to: string; subject: string; html: string; text: string }): Promise<string | null> {
+    this.s.mailRequests.push(m);
+    const code = this.s.setup.mailErrors?.shift() ?? null;
+    if (code) return code;
+    this.s.emailsSent++;
+    if (this.fire("mail:accept-then-drop")) return "E_INJECTED_DROP";
+    return null;
   }
 
   private async hook(request: Request): Promise<Response> {
@@ -205,20 +195,35 @@ export class TestDeliverWorkflow extends DeliverWorkflow<Env> {
         closeWebhook: (id, error) => world.closeWebhook(id, error),
       },
       fetch: (input, init) => world.fetch(new Request(input, init)),
-      novu: { apiUrl: NOVU_URL, secretKey: "test-only" },
+      mail: worldMail(world),
       now: () => Date.now(),
     };
   }
 }
 
-// The production ports (D1 records), with Novu and the receivers on FakeWorld.
+// Email Sending on FakeWorld: an error code comes back as a thrown error with
+// that code, as the binding throws.
+function worldMail(world: DurableObjectStub<FakeWorld>): MailConfig {
+  return {
+    from: NOTIFY_FROM,
+    redirectTo: null,
+    mailer: {
+      async send(m) {
+        const code = await world.mail(m);
+        if (code) throw Object.assign(new Error(`send failed: ${code}`), { code });
+      },
+    },
+  };
+}
+
+// The production ports (D1 records), with Email Sending and the receivers on FakeWorld.
 export class D1DeliverWorkflow extends DeliverWorkflow<Env> {
   protected ports(): Ports {
     const world = this.env.WORLD.get(this.env.WORLD.idFromName("world"));
     return {
       ...super.ports(),
       fetch: (input, init) => world.fetch(new Request(input, init)),
-      novu: { apiUrl: NOVU_URL, secretKey: "test-only" },
+      mail: worldMail(world),
     };
   }
 }

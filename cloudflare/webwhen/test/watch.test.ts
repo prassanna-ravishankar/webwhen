@@ -506,7 +506,7 @@ describe("seed request", () => {
 describe("health alerts", () => {
   const sent: { subject: string; text: string; to: string; from: string }[] = [];
   const mailer = { send: async (m: (typeof sent)[number]) => void sent.push(m) };
-  const env = (m: unknown = mailer, to: string | undefined = "ops@example.invalid") => ({ ...E, ALERT_EMAIL: m, ALERT_TO: to }) as never;
+  const env = (m: unknown = mailer, to: string | undefined = "ops@example.invalid") => ({ ...E, EMAIL: m, ALERT_TO: to }) as never;
   const state = () => E.DB.prepare("SELECT alert_key, alerted_at FROM health_report WHERE id = 1").first<{ alert_key: string; alerted_at: string | null }>();
 
   it("decides when to email: first at once; changes, resolves and repeats after their gaps", () => {
@@ -526,7 +526,7 @@ describe("health alerts", () => {
     sent.length = 0;
     await E.DB.prepare("DELETE FROM health_report").run();
     expect(await alertFor(env(), "k1", "webwhen health: 1 finding(s)", "stuck    execution x", T0)).toBe(true);
-    expect(sent[0]).toMatchObject({ from: "alerts@webwhen.ai", to: "ops@example.invalid", subject: "webwhen health: 1 finding(s)" });
+    expect(sent[0]).toMatchObject({ from: { email: "alerts@mail.webwhen.ai", name: "webwhen alerts" }, to: "ops@example.invalid", subject: "webwhen health: 1 finding(s)" });
     expect(await alertFor(env(), "", "webwhen health: resolved", "", T0 + 15 * 60_000)).toBe(false);
     expect(await alertFor(env(), "k1", "again", "", T0 + 30 * 60_000)).toBe(false);
     expect(await alertFor(env(), "", "webwhen health: resolved", "", T0 + ALERT_MIN_GAP_MS)).toBe(true);

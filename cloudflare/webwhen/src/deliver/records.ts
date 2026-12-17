@@ -15,14 +15,10 @@ import type { WebhookEvent } from "./webhook";
 
 export interface DeliveryConfig {
   frontendUrl: string; // FRONTEND_URL
-  conditionMetWorkflow: string; // NOVU_WORKFLOW_ID
-  welcomeWorkflow: string; // NOVU_WELCOME_WORKFLOW_ID
 }
 
 export const DEFAULT_DELIVERY_CONFIG: DeliveryConfig = {
   frontendUrl: "https://webwhen.ai",
-  conditionMetWorkflow: "torale-condition-met",
-  welcomeWorkflow: "torale-task-welcome",
 };
 
 const VERIFICATION_TYPE = "email_verification";
@@ -132,8 +128,8 @@ export class D1DeliveryRecords implements DeliveryRecords {
     const channels = listed.length > 0 ? listed : ["email"];
     const result = json<Record<string, unknown>>(row.result, {}, isObject);
     const sources = json<{ url?: string; title?: string }[]>(row.grounding_sources, [], Array.isArray);
-    // A null next_run runs again 24 h after the run (the fallback rule). Novu's
-    // templates require a string, so the email names that time rather than null.
+    // A null next_run runs again 24 h after the run (the fallback rule), so
+    // the email names that time rather than null.
     const nextRun =
       typeof result.next_run === "string"
         ? result.next_run
@@ -143,21 +139,20 @@ export class D1DeliveryRecords implements DeliveryRecords {
     const confidence = typeof result.confidence === "number" ? result.confidence : null;
     const evidence = typeof result.evidence === "string" ? result.evidence : "";
     const summary = row.notification || evidence;
-    const novuSources = sources.slice(0, 5).map((s) => ({ uri: s.url ?? "", title: s.title ?? "Unknown" }));
+    const emailSources = sources.slice(0, 5).map((s) => ({ uri: s.url ?? "", title: s.title ?? "Unknown" }));
 
     let email: EmailIntent | null = null;
     if (channels.includes("email")) {
       if (row.earlier_successes === 1) {
         email = {
           kind: "welcome",
-          workflowId: this.config.welcomeWorkflow,
           recipient: row.email,
           payload: {
             task_name: row.name,
             search_query: row.search_query ?? "",
             answer: mdToHtml(summary, "welcome"),
             condition_met: true,
-            grounding_sources: novuSources,
+            grounding_sources: emailSources,
             task_id: row.task_id,
             task_url: this.taskUrl(row.task_id),
             next_run: formatNextRun(nextRun),
@@ -169,13 +164,12 @@ export class D1DeliveryRecords implements DeliveryRecords {
         const recipient = custom && custom !== row.email && verified.includes(custom) ? custom : row.email;
         email = {
           kind: "condition_met",
-          workflowId: this.config.conditionMetWorkflow,
           recipient,
           payload: {
             task_name: row.name,
             search_query: row.search_query ?? "",
             answer: mdToHtml(summary),
-            grounding_sources: novuSources,
+            grounding_sources: emailSources,
             task_id: row.task_id,
             task_url: this.taskUrl(row.task_id),
             execution_id: executionId,

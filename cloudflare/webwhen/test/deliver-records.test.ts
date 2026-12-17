@@ -121,7 +121,6 @@ describe("loadDelivery", () => {
     const d = await records().loadDelivery(f.executionId);
     expect(d.email).toEqual({
       kind: "condition_met",
-      workflowId: "torale-condition-met",
       recipient: "other@example.test",
       payload: {
         task_name: "Widget launch",
@@ -158,7 +157,7 @@ describe("loadDelivery", () => {
   it("the first successful run sends the welcome email to the account address", async () => {
     const f = await fixture({ firstRun: true, notificationEmail: "other@example.test", verified: ["other@example.test"] });
     const d = await records().loadDelivery(f.executionId);
-    expect(d.email).toMatchObject({ kind: "welcome", workflowId: "torale-task-welcome", recipient: f.account });
+    expect(d.email).toMatchObject({ kind: "welcome", recipient: f.account });
     expect(d.email?.payload).toMatchObject({ condition_met: true, next_run: "March 05, 2030 at 02:30 PM" });
     expect(d.email?.payload).not.toHaveProperty("confidence");
   });
@@ -185,7 +184,7 @@ describe("loadDelivery", () => {
 });
 
 describe("loadDelivery edges", () => {
-  it("a null next_run names the fallback run, 24 h after completion, never null (Novu requires a string)", async () => {
+  it("a null next_run names the fallback run, 24 h after completion, never null (the email names it)", async () => {
     const f = await fixture();
     await E.DB.prepare("UPDATE task_executions SET result = json_set(result, '$.next_run', NULL) WHERE id = ?").bind(f.executionId).run();
     const d = await records().loadDelivery(f.executionId);
@@ -343,7 +342,7 @@ describe("the Workflow on D1 records", () => {
 
   it("delivers email and webhook once and records both", async () => {
     const f = await fixture({ taskHook: { url: "https://hooks.example.test/in", secret: "whsec_synthetic" }, notificationEmail: "other@example.test", verified: ["other@example.test"] });
-    await world().reset({ delivery: { email: null, webhook: null }, novuStatuses: [500], hookStatuses: [500] });
+    await world().reset({ delivery: { email: null, webhook: null }, mailErrors: ["E_INTERNAL_SERVER_ERROR"], hookStatuses: [500] });
     await using instance = await introspectWorkflowInstance(E.DELIVER_D1, f.executionId);
     await instance.modify(async (m) => {
       await m.disableSleeps();
@@ -357,7 +356,7 @@ describe("the Workflow on D1 records", () => {
 
     const w = (await world().snapshot()) as unknown as State;
     expect(w.emailsSent).toBe(1);
-    expect((w.novuRequests.at(-1)?.body as { to: { subscriberId: string } }).to.subscriberId).toBe("other@example.test");
+    expect(w.mailRequests.at(-1)?.to).toBe("other@example.test");
     const stored = await E.DB.prepare("SELECT payload, attempt_number, delivered_at FROM webhook_deliveries WHERE execution_id = ?")
       .bind(f.executionId)
       .first<{ payload: string; attempt_number: number; delivered_at: string | null }>();

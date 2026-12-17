@@ -11,9 +11,9 @@
 // delivery is left looking pending.
 //
 // Side effects are at least once at the network boundary: a step that dies
-// after the far side got the request is run again. The Novu trigger carries an
-// Idempotency-Key and transactionId from the execution id, and the webhook
-// carries X-Webwhen-Delivery (the execution id) for receivers to dedupe on.
+// after the far side got the request is run again. Email Sending has no
+// idempotency key, so such an email goes out twice; the webhook carries
+// X-Webwhen-Delivery (the execution id) for receivers to dedupe on.
 // Record writes are idempotent. Instance ids dedupe starts only within the
 // Workflow's retention window.
 //
@@ -27,7 +27,7 @@
 
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 
-import { triggerNovu } from "./novu";
+import { type MailConfig, type Mailer, NOTIFY_FROM, renderConditionMet, renderWelcome, sendEmail } from "./email";
 import { D1DeliveryRecords, DEFAULT_DELIVERY_CONFIG } from "./records";
 import type { EmailIntent, Ports } from "./ports";
 import { postWebhook, webhookBody } from "./webhook";
@@ -62,32 +62,27 @@ type AttemptStepResult =
 
 export interface DeliverEnv {
   DB?: D1Database;
-  NOVU_API_URL?: string;
-  NOVU_SECRET_KEY?: string;
-  NOVU_WORKFLOW_ID?: string;
-  NOVU_WELCOME_WORKFLOW_ID?: string;
+  // Cloudflare Email Sending, from notify@mail.webwhen.ai.
+  EMAIL?: Mailer;
+  // "1" on staging: every email goes to ALERT_TO instead of its recipient.
+  EMAIL_REDIRECT_TO_ALERT?: string;
+  ALERT_TO?: string;
   FRONTEND_URL?: string;
 }
-
-const NOVU_API_URL = "https://eu.api.novu.co";
 
 const SENSITIVE = { sensitive: "output" } as const;
 
 export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends WorkflowEntrypoint<E, DeliverParams> {
   // Records live in D1. Without a DB binding the Workflow refuses to run
-  // rather than deliver unrecorded. Without a Novu key, email is skipped (and
-  // recorded so), as the Python service does.
+  // rather than deliver unrecorded. Without the EMAIL binding, email is skipped
+  // (and recorded so), as the Python service does without Novu.
   protected ports(): Ports {
     const env = this.env;
     if (!env.DB) throw new Error("DeliverWorkflow: no DB binding for delivery records");
     return {
-      records: new D1DeliveryRecords(env.DB, {
-        frontendUrl: env.FRONTEND_URL || DEFAULT_DELIVERY_CONFIG.frontendUrl,
-        conditionMetWorkflow: env.NOVU_WORKFLOW_ID || DEFAULT_DELIVERY_CONFIG.conditionMetWorkflow,
-        welcomeWorkflow: env.NOVU_WELCOME_WORKFLOW_ID || DEFAULT_DELIVERY_CONFIG.welcomeWorkflow,
-      }),
+      records: new D1DeliveryRecords(env.DB, { frontendUrl: env.FRONTEND_URL || DEFAULT_DELIVERY_CONFIG.frontendUrl }),
       fetch: (input, init) => fetch(input, init),
-      novu: { apiUrl: env.NOVU_API_URL || NOVU_API_URL, secretKey: env.NOVU_SECRET_KEY || null },
+      mail: mailConfig(env, NOTIFY_FROM),
       now: () => Date.now(),
     };
   }
@@ -128,8 +123,8 @@ export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends Workflow
               return { kind: email.kind, status: "limited", error: "Too many notifications to this address (max 10/hour)" };
             }
           }
-          const key = `deliver-${email.kind}-${p.executionId}`;
-          const r = await triggerNovu(ports, key, email.workflowId, email.recipient, email.payload);
+          const content = email.kind === "welcome" ? renderWelcome(email.payload) : renderConditionMet(email.payload);
+          const r = await sendEmail(ports.mail, email.recipient, content);
           return r.status === "failed" ? { kind: email.kind, status: "failed", error: r.error } : { kind: email.kind, status: r.status };
         },
       );
@@ -161,7 +156,7 @@ export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends Workflow
         });
       } catch {
         // The email went out (or failed) regardless; the record store is
-        // down. Delivery state lives in Novu's activity log for this case.
+        // down. The Workflow instance's step results hold the outcome.
       }
     }
     return result.status;
@@ -271,4 +266,12 @@ export async function startDelivery(workflow: Workflow<DeliverParams>, params: D
       throw createError;
     }
   }
+}
+
+// The mail settings from the environment: staging redirects every email to
+// ALERT_TO (and sends nothing if that is unset).
+export function mailConfig(env: Pick<DeliverEnv, "EMAIL" | "EMAIL_REDIRECT_TO_ALERT" | "ALERT_TO">, from: MailConfig["from"]): MailConfig {
+  const redirect = env.EMAIL_REDIRECT_TO_ALERT === "1";
+  if (redirect && !env.ALERT_TO) return { mailer: null, from, redirectTo: null };
+  return { mailer: env.EMAIL ?? null, from, redirectTo: redirect ? (env.ALERT_TO ?? null) : null };
 }

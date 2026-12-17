@@ -30,14 +30,11 @@
   "triggers": { "crons": ["*/15 * * * *"] },
   // Secrets (wrangler secret put, per environment). A deploy fails while one
   // listed here is unset; the first deploy of a new Worker must bring them in
-  // a --secrets-file. Staging's NOVU_SECRET_KEY, if ever set, must be a Novu
-  // environment that cannot reach real users: the workflow ids default to
-  // production's.
+  // a --secrets-file.
   "secrets": {
     "required": [
       "GEMINI_API_KEY",
       "GATEWAY_TOKEN",
-      "NOVU_SECRET_KEY",
       "CLERK_SECRET_KEY",
       "CLERK_JWT_KEY",
       "COMPOSIO_API_KEY",
@@ -47,9 +44,10 @@
       "ALERT_TO"
     ]
   },
-  // Health alerts to ALERT_TO, a verified Email Routing destination (kept out
-  // of the repo); from alerts@webwhen.ai.
-  "send_email": [{ "name": "ALERT_EMAIL" }],
+  // Cloudflare Email Sending on mail.webwhen.ai (DMARC p=reject: send only
+  // from these). notify@ for user email, alerts@ for health alerts to
+  // ALERT_TO (kept out of the repo).
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["alerts@mail.webwhen.ai", "notify@mail.webwhen.ai"] }],
   // Workers Logs and Traces, every invocation (a few hundred a day).
   "observability": {
     "logs": { "enabled": true, "head_sampling_rate": 1 },
@@ -78,14 +76,16 @@
       "workers_dev": false,
       "preview_urls": false,
       // Staging uses webwhen-dev and its own token (spend limit $10/week).
-      // Its secrets are only these: no Novu, search or Composio keys, so it
-      // sends no email and spends only on Gemini.
+      // Its secrets are only these: no search or Composio keys, so it spends
+      // only on Gemini. EMAIL_REDIRECT_TO_ALERT sends every user email to
+      // ALERT_TO instead, so staging never reaches a user.
       "secrets": { "required": ["GEMINI_API_KEY", "GATEWAY_TOKEN", "ALERT_TO"] },
-      "send_email": [{ "name": "ALERT_EMAIL" }],
+      "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["alerts@mail.webwhen.ai", "notify@mail.webwhen.ai"] }],
       "vars": {
         "ACCOUNT_ID": "44de3741e899093fa63d8486dd17bf6d",
         "GATEWAY_ID": "webwhen-dev",
         "FRONTEND_URL": "https://staging.webwhen.ai",
+        "EMAIL_REDIRECT_TO_ALERT": "1",
         "API_URL": "https://api-staging.webwhen.ai"
       },
       "durable_objects": {

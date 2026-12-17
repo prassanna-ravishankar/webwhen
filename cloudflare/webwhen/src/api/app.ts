@@ -6,7 +6,8 @@ import { Composio } from "../connectors/composio";
 import { createClerkClient } from "@clerk/backend";
 import { getAgentByName } from "agents";
 
-import { triggerNovu } from "../deliver/novu";
+import { type Mailer, NOTIFY_FROM, renderVerification, sendEmail } from "../deliver/email";
+import { mailConfig } from "../deliver/workflow";
 import type { WatchAgent } from "../watch/agent";
 import { authenticate, type AuthEnv } from "./auth";
 import { corsOrigins, errorResponse, HttpError, json, router, withMiddleware } from "./http";
@@ -23,11 +24,11 @@ export interface ApiEnv extends AuthEnv {
   RL_3?: RateLimit;
   RL_5?: RateLimit;
   RL_20?: RateLimit;
-  NOVU_API_URL?: string;
   API_URL?: string;
   COMPOSIO_API_KEY?: string;
-  NOVU_SECRET_KEY?: string;
-  NOVU_VERIFICATION_WORKFLOW_ID?: string;
+  EMAIL?: Mailer;
+  EMAIL_REDIRECT_TO_ALERT?: string;
+  ALERT_TO?: string;
 }
 
 export interface ApiDeps {
@@ -41,22 +42,16 @@ export interface ApiDeps {
   composioBaseUrl?: string;
 }
 
-// novu_service.send_verification_email through the Deliver Workflow's Novu
-// trigger. Without NOVU_SECRET_KEY nothing is sent (Python logs the code
-// instead; a code is a secret, so it is not logged here). Failures are
-// logged and swallowed, as Python ignores them.
+// novu_service.send_verification_email, through Email Sending. Without the
+// EMAIL binding nothing is sent (Python logs the code instead; a code is a
+// secret, so it is not logged here). Failures are logged and swallowed, as
+// Python ignores them.
 function verificationEmails(env: ApiEnv): ApiCtx["sendVerificationEmail"] {
-  const novu = { apiUrl: env.NOVU_API_URL || "https://eu.api.novu.co", secretKey: env.NOVU_SECRET_KEY || null };
-  const workflowId = env.NOVU_VERIFICATION_WORKFLOW_ID || "torale-email-verification";
+  const mail = mailConfig(env, NOTIFY_FROM);
   return async (m) => {
     try {
-      const r = await triggerNovu({ fetch: (i, init) => fetch(i, init), novu }, `email-verification:${m.key}`, workflowId, m.email, {
-        code: m.code,
-        user_name: m.userName,
-        expires_in_minutes: m.expiresInMinutes,
-      });
-      // Only the status: Novu's error body can echo the payload, code included.
-      if (r.status === "failed") console.warn(`verification email not sent: ${r.error.split(":")[0]}`);
+      const r = await sendEmail(mail, m.email, renderVerification({ code: m.code, user_name: m.userName, expires_in_minutes: m.expiresInMinutes }));
+      if (r.status === "failed") console.warn(`verification email not sent: ${r.error}`);
     } catch (e) {
       console.warn(`verification email not sent: ${(e as Error).message}`);
     }

@@ -2,7 +2,8 @@ import { env } from "cloudflare:workers";
 import { introspectWorkflowInstance } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
-import { triggerNovu, RetryableNovuError } from "../src/deliver/novu";
+import { RetryableEmailError, renderConditionMet, renderVerification, renderWelcome, sendEmail, type Mailer } from "../src/deliver/email";
+import { mailConfig } from "../src/deliver/workflow";
 import type { EmailIntent, Ports, WebhookConfig } from "../src/deliver/ports";
 import { sign } from "../src/deliver/signature";
 import { postWebhook, type WebhookEvent, webhookBody } from "../src/deliver/webhook";
@@ -31,7 +32,7 @@ function run(over: Channels = {}) {
     userId: "00000000-0000-4000-8000-0000000000bb",
   };
   const delivery = {
-    email: { kind: "condition_met", workflowId: "condition-met", recipient: "one@example.test", payload: { task_name: "Launch" } } as EmailIntent | null,
+    email: { kind: "condition_met", recipient: "one@example.test", payload: { task_name: "Launch" } } as EmailIntent | null,
     webhook: {
       id: executionId,
       event_type: "task.condition_met",
@@ -85,34 +86,86 @@ describe("signature", () => {
   });
 });
 
-function stubPorts(fetch: Ports["fetch"], secretKey: string | null = "k"): Ports {
-  return { records: {} as Ports["records"], fetch, novu: { apiUrl: "https://novu.fake", secretKey }, now: () => 1765700001000 };
+function stubPorts(fetch: Ports["fetch"]): Ports {
+  return { records: {} as Ports["records"], fetch, mail: { mailer: null, from: F, redirectTo: null }, now: () => 1765700001000 };
 }
 
-describe("novu client", () => {
-  it("skips without a key and sends nothing", async () => {
-    let calls = 0;
-    const r = await triggerNovu(stubPorts(async () => (calls++, new Response()), null), "k1", "wf", "a@example.test", {});
-    expect(r).toEqual({ status: "skipped" });
-    expect(calls).toBe(0);
+function mailer(fail?: string): Mailer & { sent: unknown[] } {
+  const sent: unknown[] = [];
+  return {
+    sent,
+    async send(m) {
+      sent.push(m);
+      if (fail) throw Object.assign(new Error(`failed for ${m.to}`), { code: fail });
+    },
+  };
+}
+const F = { email: "f@mail.webwhen.ai", name: "webwhen" };
+const CONTENT = { subject: "s", html: "<p>h</p>", text: "t" };
+
+describe("email client", () => {
+  it("skips without the binding and sends nothing", async () => {
+    expect(await sendEmail({ mailer: null, from: F, redirectTo: null }, "a@example.test", CONTENT)).toEqual({ status: "skipped" });
   });
 
-  it("sends the idempotency key and transaction id, and classifies failures", async () => {
-    let seen: Request | undefined;
-    const ok = await triggerNovu(
-      stubPorts(async (i, init) => ((seen = new Request(i, init)), Response.json({ data: { transactionId: "tx" } }, { status: 201 }))),
-      "deliver-condition_met-e1", "wf", "a@example.test", { x: 1 },
-    );
-    expect(ok).toEqual({ status: "sent", transactionId: "tx" });
-    expect(seen!.headers.get("Idempotency-Key")).toBe("deliver-condition_met-e1");
-    expect(await seen!.json()).toEqual({
-      name: "wf", to: { subscriberId: "a@example.test", email: "a@example.test" }, payload: { x: 1 }, transactionId: "deliver-condition_met-e1",
-    });
-    for (const status of [500, 503, 429, 409]) {
-      await expect(triggerNovu(stubPorts(async () => new Response("", { status })), "k", "wf", "a", {})).rejects.toBeInstanceOf(RetryableNovuError);
+  it("sends from the configured address and classifies error codes", async () => {
+    const m = mailer();
+    expect(await sendEmail({ mailer: m, from: F, redirectTo: null }, "a@example.test", CONTENT)).toEqual({ status: "sent" });
+    expect(m.sent).toEqual([{ from: F, to: "a@example.test", ...CONTENT }]);
+    for (const code of ["E_DAILY_LIMIT_EXCEEDED", "E_RATE_LIMIT_EXCEEDED", "E_SOMETHING_NEW"]) {
+      await expect(sendEmail({ mailer: mailer(code), from: F, redirectTo: null }, "a", CONTENT)).rejects.toBeInstanceOf(RetryableEmailError);
     }
-    const bad = await triggerNovu(stubPorts(async () => new Response("bad subscriber", { status: 400 })), "k", "wf", "a", {});
-    expect(bad).toEqual({ status: "failed", error: "Novu HTTP 400: bad subscriber" });
+    for (const code of ["E_RECIPIENT_SUPPRESSED", "E_VALIDATION_ERROR", "E_SENDER_NOT_VERIFIED", "E_CONTENT_TOO_LARGE"]) {
+      expect(await sendEmail({ mailer: mailer(code), from: F, redirectTo: null }, "secret@example.test", CONTENT)).toEqual({ status: "failed", error: `Email ${code}` });
+    }
+  });
+
+  it("an error never carries the recipient", async () => {
+    const e = await sendEmail({ mailer: mailer("E_RATE_LIMIT_EXCEEDED"), from: F, redirectTo: null }, "secret@example.test", CONTENT).catch((x: Error) => x);
+    expect((e as Error).message).not.toContain("secret@");
+  });
+
+  it("staging redirects every email to ALERT_TO, and sends nothing without it", async () => {
+    const m = mailer();
+    const cfg = mailConfig({ EMAIL: m, EMAIL_REDIRECT_TO_ALERT: "1", ALERT_TO: "ops@example.test" }, F);
+    await sendEmail(cfg, "user@example.test", CONTENT);
+    expect(m.sent).toEqual([{ from: F, to: "ops@example.test", subject: "[staging] s", html: CONTENT.html, text: CONTENT.text }]);
+    expect(mailConfig({ EMAIL: m, EMAIL_REDIRECT_TO_ALERT: "1" }, F).mailer).toBeNull();
+    expect(mailConfig({ EMAIL: m }, F)).toEqual({ mailer: m, from: F, redirectTo: null });
+  });
+});
+
+describe("email templates", () => {
+  const payload = {
+    task_name: "Launch <date>",
+    answer: "<p>It is <strong>out</strong> &amp; shipping.</p>",
+    grounding_sources: [{ uri: "https://example.test/a?b=1&c=2", title: "A <b>" }, { uri: "javascript:alert(1)", title: "bad" }],
+    task_url: "https://webwhen.ai/w/1",
+    next_run: "Dec 18, 2026 at 09:00 UTC",
+    confidence: "90%",
+  };
+
+  it("condition met: escapes names, keeps the answer HTML, drops non-http sources", () => {
+    const r = renderConditionMet(payload);
+    expect(r.subject).toBe("Launch <date>");
+    expect(r.html).toContain("Launch &lt;date&gt;");
+    expect(r.html).toContain("<strong>out</strong>");
+    expect(r.html).toContain('href="https://example.test/a?b=1&amp;c=2"');
+    expect(r.html).toContain("A &lt;b&gt;");
+    expect(r.html).not.toContain("javascript:");
+    expect(r.text).toContain("It is out & shipping.");
+    expect(r.text).toContain("- A <b>: https://example.test/a?b=1&c=2");
+    expect(r.text).toContain("Confidence 90% · Next check Dec 18, 2026 at 09:00 UTC");
+    expect(r.html.match(/#C9582A/g)).toHaveLength(1);
+  });
+
+  it("welcome and verification render with missing fields", () => {
+    expect(renderWelcome({}).subject).toBe("Now watching: Your watch");
+    expect(renderWelcome({}).text).toContain("webwhen keeps watching.");
+    const v = renderVerification({ code: "123456", user_name: "", expires_in_minutes: 15 });
+    expect(v.text).toContain("123456");
+    expect(v.text).toContain("15 minutes");
+    expect(v.html).not.toContain("—");
   });
 });
 
@@ -184,7 +237,7 @@ describe("deliver workflow", () => {
     const r = run();
     const { outcome, world: w } = await deliver({ hookStatuses: [503] }, r);
     expect(outcome).toEqual({ email: "sent", webhook: "delivered", webhookAttempts: 2 });
-    expect(w.novuRequests).toHaveLength(1);
+    expect(w.mailRequests).toHaveLength(1);
     expect(w.hookRequests).toHaveLength(2);
     expect(new Set(w.hookRequests.map((h) => h.body)).size).toBe(1);
     expect(new Set(w.hookRequests.map((h) => h.headers["x-webwhen-delivery"]))).toEqual(new Set([r.p.executionId]));
@@ -205,13 +258,12 @@ describe("deliver workflow", () => {
     expect(attempts[3]).toMatchObject({ ok: false, httpStatus: 500, nextRetryAtMs: null });
   });
 
-  it("killed after Novu accepted: the retried step sends no second email", async () => {
+  it("an error after Email Sending accepted: the retried step sends again (no idempotency key), one record", async () => {
     const r = run({ webhook: null });
-    const { outcome, world: w } = await deliver({ faults: { "novu:accept-then-drop": 1 } }, r);
+    const { outcome, world: w } = await deliver({ faults: { "mail:accept-then-drop": 1 } }, r);
     expect(outcome.email).toBe("sent");
-    const key = `deliver-condition_met-${r.p.executionId}`;
-    expect(w.novuRequests.map((n) => n.key)).toEqual([key, key]);
-    expect(w.emailsSent).toBe(1);
+    expect(w.mailRequests).toHaveLength(2);
+    expect(w.emailsSent).toBe(2);
     expect(Object.keys(w.emailRows)).toEqual([r.p.executionId]);
   });
 
@@ -238,7 +290,7 @@ describe("deliver workflow", () => {
     );
     expect(outcome).toEqual({ email: "sent", webhook: "delivered", webhookAttempts: 2 });
     expect(w.emailsSent).toBe(1);
-    expect(w.novuRequests).toHaveLength(1);
+    expect(w.mailRequests).toHaveLength(1);
     expect(Object.keys(w.emailRows)).toHaveLength(1);
     expect(w.deliveries[r.p.executionId].attempts.map((a) => a.attempt)).toEqual([1, 2]);
     expect(w.hookRequests).toHaveLength(2);
@@ -255,9 +307,9 @@ describe("deliver workflow", () => {
 
   it("an email that keeps failing does not delay or stop the webhook", async () => {
     const r = run();
-    const { outcome, world: w } = await deliver({ novuStatuses: [503, 503, 503, 503, 503] }, r);
+    const { outcome, world: w } = await deliver({ mailErrors: Array(5).fill("E_INTERNAL_SERVER_ERROR") }, r);
     expect(outcome).toEqual({ email: "failed", webhook: "delivered", webhookAttempts: 1 });
-    expect(w.emailRows[r.p.executionId]).toMatchObject({ status: "failed", error: "Novu HTTP 503" });
+    expect(w.emailRows[r.p.executionId]).toMatchObject({ status: "failed", error: "Email E_INTERNAL_SERVER_ERROR" });
     expect(w.hookRequests).toHaveLength(1);
   });
 
@@ -266,7 +318,7 @@ describe("deliver workflow", () => {
     // branches ran in sequence, webhook:record-1 would come after that delay
     // and this test would time out.
     const r = run();
-    await world().reset({ webhook: HOOK, delivery: r.delivery, novuStatuses: [503] });
+    await world().reset({ webhook: HOOK, delivery: r.delivery, mailErrors: ["E_INTERNAL_SERVER_ERROR"] });
     await using instance = await introspectWorkflowInstance(E.DELIVER, r.p.executionId);
     await instance.modify(async (m) => {
       await m.disableSleeps();
@@ -276,7 +328,7 @@ describe("deliver workflow", () => {
     await instance.waitForStepResult({ name: "webhook:record-1" });
     const w = (await world().snapshot()) as unknown as State;
     expect(w.hookRequests).toHaveLength(1);
-    expect(w.novuRequests).toHaveLength(1); // the email's second try has not happened yet
+    expect(w.mailRequests).toHaveLength(1); // the email's second try has not happened yet
     expect(w.emailsSent).toBe(0);
   }, 10_000);
 
@@ -306,7 +358,7 @@ describe("deliver workflow", () => {
     const { outcome, world: w, started } = await deliver({}, r, 2);
     expect(started.map((i) => i.id)).toEqual([r.p.executionId, r.p.executionId]);
     expect(outcome).toEqual({ email: "sent", webhook: "delivered", webhookAttempts: 1 });
-    expect(w.novuRequests).toHaveLength(1);
+    expect(w.mailRequests).toHaveLength(1);
     expect(w.hookRequests).toHaveLength(1);
   });
 
@@ -327,30 +379,30 @@ describe("deliver workflow", () => {
     const r = run({ webhook: null });
     const { outcome, world: w } = await deliver({ emailCounts }, r);
     expect(outcome.email).toBe("limited");
-    expect(w.novuRequests).toHaveLength(0);
+    expect(w.mailRequests).toHaveLength(0);
     expect(w.emailRows).toEqual({});
   });
 
   it("a welcome email skips the limits and is not recorded, as today", async () => {
     const r = run({
       webhook: null,
-      email: { kind: "welcome", workflowId: "welcome", recipient: "one@example.test", payload: {} },
+      email: { kind: "welcome", recipient: "one@example.test", payload: {} },
     });
     const { outcome, world: w } = await deliver({ emailCounts: { userDay: 100, recipientHour: 10 } }, r);
     expect(outcome.email).toBe("sent");
-    expect(w.novuRequests.map((n) => n.key)).toEqual([`deliver-welcome-${r.p.executionId}`]);
+    expect(w.mailRequests.map((m) => m.subject)).toEqual(["Now watching: Your watch"]);
     expect(w.emailRows).toEqual({});
   });
 
-  it("Novu 5xx twice then success: one email; a 4xx is recorded as failed without retrying", async () => {
-    const flaky = await deliver({ novuStatuses: [503, 502] }, run({ webhook: null }));
+  it("a daily limit twice then success: one email; a suppressed recipient is recorded as failed without retrying", async () => {
+    const flaky = await deliver({ mailErrors: ["E_DAILY_LIMIT_EXCEEDED", "E_RATE_LIMIT_EXCEEDED"] }, run({ webhook: null }));
     expect(flaky.outcome.email).toBe("sent");
     expect(flaky.world.emailsSent).toBe(1);
     const q = run({ webhook: null });
-    const bad = await deliver({ novuStatuses: [422] }, q);
+    const bad = await deliver({ mailErrors: ["E_RECIPIENT_SUPPRESSED"] }, q);
     expect(bad.outcome.email).toBe("failed");
-    expect(bad.world.novuRequests).toHaveLength(1);
-    expect(bad.world.emailRows[q.p.executionId]).toMatchObject({ status: "failed", error: 'Novu HTTP 422: {"message":"fake error"}' });
+    expect(bad.world.mailRequests).toHaveLength(1);
+    expect(bad.world.emailRows[q.p.executionId]).toMatchObject({ status: "failed", error: "Email E_RECIPIENT_SUPPRESSED" });
   });
 
   it("no webhook settings: nothing is opened or posted", async () => {
