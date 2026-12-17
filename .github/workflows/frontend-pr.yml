@@ -120,7 +120,13 @@ jobs:
 
       # The Cloudflare Workers bundle (@opennextjs/cloudflare), from the .next
       # built above, so the Worker build can't rot before the cutover. Real
-      # Cloudflare builds use scripts/cf-build.sh <env>.
+      # Cloudflare builds use scripts/cf-build.sh <env>. wrangler needs Node
+      # 22; next build above stays on 20, like the Docker image.
+      - name: Set up Node.js 22 for wrangler
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: OpenNext Cloudflare bundle
         working-directory: ./frontend
         run: |

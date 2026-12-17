@@ -24,6 +24,9 @@ const toPattern = (source) => {
 }
 
 const rules = await nextConfig.headers()
+for (const { source, has, missing } of rules) {
+  if (has || missing) throw new Error(`cf-assets-headers: ${source} is conditional; _headers can't express it`)
+}
 const out = rules
   .map(({ source, headers }) =>
     [toPattern(source), ...headers.map(({ key, value }) => `  ${key}: ${value}`)].join('\n'),

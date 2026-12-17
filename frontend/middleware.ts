@@ -32,8 +32,8 @@ const isAdminRoute = createRouteMatcher(['/admin(.*)'])
 // before.
 export default clerkMiddleware(
   async (auth, req) => {
-    // Hidden admin is a 404 before auth runs. A notFound() in the page would
-    // stream the shell first and answer 200.
+    // Hidden admin is a 404 before auth.protect(). A notFound() in the page
+    // would stream the shell first and answer 200.
     if (!adminEnabled && isAdminRoute(req)) {
       return NextResponse.rewrite(new URL('/_not-found', req.url))
     }
