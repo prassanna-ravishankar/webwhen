@@ -1,7 +1,7 @@
 """Cutover step 5: each watch's mem0 memories, condensed into tasks.agent_notes.
 
     notes.py emit EXPORT OUT.sql [--kube-context CTX]
-        For every watch in the freeze EXPORT that is not completed, read its mem0
+        For every watch in the freeze EXPORT (completed ones too), read its mem0
         memories (scope: the watch's user_id and app_id = task id, as the Python
         agent writes them), condense them, and write one
         `UPDATE tasks SET agent_notes = ... WHERE id = ...;` per watch with notes
@@ -16,8 +16,8 @@ OUT.sql holds the notes, so keep it outside the repo.
 
 Condensing is mechanical: newest first (updated_at, else created_at), exact
 duplicates dropped (whitespace and case folded, the newest kept), one "- " line
-each, then cut to MEMORY_MAX_TOKENS with judge.ts's fitTokens rule, so the judge
-seeds its block from the notes unchanged.
+each, then cut to MEMORY_MAX_TOKENS with judge.ts's fitTokens rule and the
+partial last line dropped, so the judge seeds its block from the notes unchanged.
 
 mem0's get_all is read as ONE page of PAGE_SIZE per watch: smaller pages
 duplicate and skip entries. A watch with more is refused, not truncated.
@@ -33,7 +33,9 @@ import math
 import os
 import re
 import subprocess
+import time
 from collections.abc import Callable, Iterable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -42,6 +44,8 @@ from migrate import D1_MAX_STATEMENT_BYTES, d1_literal, d1_query, read_export, t
 KUBE_CONTEXT = "gke_baldmaninc_us-central1_clusterkit"
 NAMESPACE = "torale"
 PAGE_SIZE = 1000
+LIST_ATTEMPTS = 4
+RETRY_DELAY = 5.0  # seconds, times the attempt number
 MEMORY_MAX_TOKENS = 1500  # judge.ts MEMORY_MAX_TOKENS
 DIGEST_LINE = re.compile(r"^-- notes: (\d+) watches, digest ([0-9a-f]{64})$")
 
@@ -63,34 +67,70 @@ def estimate_tokens(text: str) -> int:
     return math.ceil(max(utf16 / 4, words * 1.3))
 
 
+def _utf16_prefix(text: str, units: int) -> str:
+    """text's first `units` UTF-16 units (JS slice), one fewer if that splits a pair."""
+    raw = text.encode("utf-16-le", "surrogatepass")[: 2 * units]
+    if raw and 0xD800 <= int.from_bytes(raw[-2:], "little") <= 0xDBFF:
+        raw = raw[:-2]
+    return raw.decode("utf-16-le")
+
+
 def fit_tokens(text: str, max_tokens: int = MEMORY_MAX_TOKENS) -> str:
-    """judge.ts fitTokens: cut to 90% and back to the last space until it fits."""
+    """judge.ts fitTokens: cut to 90% and back to the last space until it fits.
+
+    Lengths are UTF-16 units, as in JS; the one difference is that a cut is never
+    made inside a surrogate pair."""
     out = text
     while estimate_tokens(out) > max_tokens:
-        cut = out[: int(len(out) * 0.9)]
+        cut = _utf16_prefix(out, math.floor(len(out.encode("utf-16-le")) // 2 * 0.9))
         out = cut[: max(0, cut.rfind(" "))] or cut
     return out
 
 
+def _when(m: dict[str, Any]) -> datetime:
+    """A memory's last change; missing or unreadable is oldest."""
+    try:
+        when = datetime.fromisoformat(str(m.get("updated_at") or m.get("created_at")))
+    except ValueError:
+        return datetime.min.replace(tzinfo=UTC)
+    return when if when.tzinfo else when.replace(tzinfo=UTC)
+
+
 def condense(memories: Iterable[dict[str, Any]], max_tokens: int = MEMORY_MAX_TOKENS) -> str:
     """Newest first, duplicates dropped, one line each, cut to fit the memory block."""
-    newest = sorted(
-        memories, key=lambda m: m.get("updated_at") or m.get("created_at") or "", reverse=True
-    )
+    newest = sorted(memories, key=_when, reverse=True)
     seen: set[str] = set()
     lines: list[str] = []
     for m in newest:
-        text = " ".join(str(m.get("memory") or "").split())
+        # A lone surrogate can't be stored or encoded: replace it.
+        raw = str(m.get("memory") or "").encode("utf-8", "replace").decode()
+        text = " ".join(raw.split())
         key = text.casefold()
         if text and key not in seen:
             seen.add(key)
             lines.append(f"- {text}")
-    return fit_tokens("\n".join(lines), max_tokens)
+    full = "\n".join(lines)
+    fit = fit_tokens(full, max_tokens)
+    # A cut ends inside a line: drop that line when a whole one comes before it.
+    end = fit.rfind("\n")
+    return fit if fit == full or end < 0 else fit[:end]
 
 
-def watch_memories(mem0: Mem0, user_id: str, task_id: str) -> list[dict[str, Any]]:
+def watch_memories(
+    mem0: Mem0, user_id: str, task_id: str, sleep: Callable[[float], None] = time.sleep
+) -> list[dict[str, Any]]:
     filters = {"AND": [{"user_id": user_id}, {"app_id": task_id}]}
-    page = mem0.get_all(filters=filters, page=1, page_size=PAGE_SIZE)
+    for attempt in range(1, LIST_ATTEMPTS + 1):
+        try:
+            page = mem0.get_all(filters=filters, page=1, page_size=PAGE_SIZE)
+            break
+        except Exception as e:  # mem0 raises its own types for 429 and network errors
+            if attempt == LIST_ATTEMPTS:
+                # from None: the chain could echo a response body.
+                raise SystemExit(
+                    f"watch {task_id}: mem0 get_all failed: {type(e).__name__}"
+                ) from None
+            sleep(RETRY_DELAY * attempt)
     if page.get("next"):
         raise SystemExit(f"watch {task_id}: more than {PAGE_SIZE} memories; raise PAGE_SIZE")
     return page.get("results") or []
@@ -102,11 +142,13 @@ def notes_digest(notes: dict[str, str]) -> str:
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
-def build_notes(roster: list[dict[str, str]], mem0: Mem0) -> tuple[dict[str, str], dict[str, int]]:
+def build_notes(
+    roster: list[dict[str, str]], mem0: Mem0, sleep: Callable[[float], None] = time.sleep
+) -> tuple[dict[str, str], dict[str, int]]:
     notes: dict[str, str] = {}
     counts = {"watches": len(roster), "memories": 0, "with_notes": 0, "cut": 0}
     for watch in roster:
-        memories = watch_memories(mem0, watch["user_id"], watch["id"])
+        memories = watch_memories(mem0, watch["user_id"], watch["id"], sleep)
         counts["memories"] += len(memories)
         text = condense(memories)
         if not text:
@@ -130,12 +172,9 @@ def update_sql(notes: dict[str, str]) -> list[str]:
 
 
 def roster_of(export_path: Path) -> list[dict[str, str]]:
+    """Every watch, completed ones too: a completed watch can be reactivated."""
     tasks = read_export(export_path).rows.get("tasks", [])
-    return [
-        {"id": str(t["id"]), "user_id": str(t["user_id"])}
-        for t in tasks
-        if t.get("state") != "completed"
-    ]
+    return [{"id": str(t["id"]), "user_id": str(t["user_id"])} for t in tasks]
 
 
 def mem0_key(context: str, run: Callable[..., Any] = subprocess.run) -> str:

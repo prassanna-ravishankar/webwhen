@@ -3,11 +3,13 @@
 import base64
 import hashlib
 import json
+import re
 import sqlite3
 from types import SimpleNamespace
 
 import pytest
 
+import notes
 from notes import (
     DIGEST_LINE,
     MEMORY_MAX_TOKENS,
@@ -22,6 +24,8 @@ from notes import (
     update_sql,
 )
 
+re_line = re.compile(r"- line \d+ abc")
+
 # Inputs to judge.ts's fitTokens, with what Node returns for each: the input's
 # estimate, then the output's length (UTF-16 units), estimate and sha256 prefix.
 JS_CASES = {
@@ -29,6 +33,18 @@ JS_CASES = {
     "nbsp": ("\u00a0".join(f"w{i}" for i in range(1400)), 1823, 5313, 1393, "0226ff2556a9aa31"),
     "bom": ("\ufeff".join(f"w{i}" for i in range(1400)), 1823, 5313, 1393, "8630c0d29e358c8b"),
     "fs": ("\x1c".join(f"w{i}" for i in range(1400)), 1823, 5904, 1476, "276fab011bb3d20c"),
+}
+
+# Cuts through astral characters, with Node's output length (UTF-16 units) and
+# sha256 prefix.
+JS_ASTRAL = {
+    "emoji_words": (" ".join(f"\U0001f600x{i}" for i in range(2000)), 5741, "c02f8a7b1ddb477f"),
+    "emoji_dense": (
+        " ".join(f"\U0001f600\U0001f680\U0001f600w{i}" for i in range(900)),
+        5752,
+        "25a73c60edf9e961",
+    ),
+    "cjk": (" ".join(f"\u6f22\u5b57\U00020000{i}" for i in range(900)), 5737, "0a1fff55df211c26"),
 }
 
 
@@ -39,6 +55,20 @@ def test_fit_tokens_matches_judge_ts(name):
     assert estimate_tokens(text) == est
     assert (len(fit), estimate_tokens(fit)) == (length, fit_est)
     assert hashlib.sha256(fit.encode()).hexdigest()[:16] == digest
+
+
+@pytest.mark.parametrize("name", JS_ASTRAL)
+def test_fit_tokens_cuts_in_utf16_units_like_judge_ts(name):
+    text, units, digest = JS_ASTRAL[name]
+    fit = fit_tokens(text, 1500)
+    assert len(fit.encode("utf-16-le")) // 2 == units
+    assert hashlib.sha256(fit.encode()).hexdigest()[:16] == digest
+
+
+def test_a_cut_never_splits_a_surrogate_pair():
+    # 0.9 of 11 units is 9: JS would keep a lone high surrogate; this steps back.
+    text = "abcdefgh\U0001f600x"
+    assert fit_tokens(text, 2) == "abcdefgh"
 
 
 def test_estimate_counts_utf16_units():
@@ -74,6 +104,31 @@ def test_condense_newest_first_dedupes_and_skips_empty():
         "- Use the vendor's RSS feed",
         "- No timestamps at all",
     ]
+
+
+def test_condense_orders_by_time_not_by_text():
+    notes = condense(
+        [
+            mem("ten utc", "2026-03-01T10:00:00Z"),
+            mem("sixteen utc", "2026-03-01T09:00:00-07:00"),
+            mem("naive is utc", "2026-03-01T12:00:00"),
+            mem("no time", None, created=None),
+        ]
+    )
+    assert notes.splitlines() == ["- sixteen utc", "- naive is utc", "- ten utc", "- no time"]
+
+
+def test_condense_drops_a_partial_last_line_but_keeps_a_lone_one():
+    many = condense(
+        [mem(f"line {i} abc", f"2026-01-01T00:{i // 60:02d}:{i % 60:02d}Z") for i in range(3000)]
+    )
+    assert all(re_line.fullmatch(line) for line in many.splitlines())
+    one = condense([mem("word " * 2000, "2026-01-01T00:00:00Z")])
+    assert one.startswith("- word ") and estimate_tokens(one) <= MEMORY_MAX_TOKENS
+
+
+def test_condense_replaces_a_lone_surrogate():
+    assert condense([mem("bad \ud800 char", "2026-01-01T00:00:00Z")]) == "- bad ? char"
 
 
 def test_condense_keeps_the_newest_within_the_cap():
@@ -126,6 +181,26 @@ def test_build_notes_reads_one_page_per_watch_in_its_scope():
     assert counts == {"watches": 3, "memories": 2, "with_notes": 2, "cut": 1}
 
 
+class FlakyMem0(FakeMem0):
+    def __init__(self, fails):
+        super().__init__({("u1", "t1"): [mem("kept", "2026-01-01T00:00:00Z")]})
+        self.fails = fails
+
+    def get_all(self, **kw):
+        if self.fails:
+            self.fails -= 1
+            raise ConnectionError("synthetic 429")
+        return super().get_all(**kw)
+
+
+def test_get_all_is_retried_then_refused():
+    slept = []
+    got, _ = build_notes(ROSTER[:1], FlakyMem0(fails=3), sleep=slept.append)
+    assert got == {"t1": "- kept"} and len(slept) == 3
+    with pytest.raises(SystemExit, match="t1: mem0 get_all failed: ConnectionError"):
+        build_notes(ROSTER[:1], FlakyMem0(fails=4), sleep=lambda _: None)
+
+
 def test_a_second_page_is_refused_not_truncated():
     with pytest.raises(SystemExit, match="more than 1000 memories"):
         build_notes(ROSTER, FakeMem0({}, next_for={"t2"}))
@@ -150,7 +225,7 @@ def test_sql_round_trips_through_sqlite_with_the_header_digest():
     assert m and m[2] == notes_digest(dict(rows))
 
 
-def test_roster_skips_completed_watches(tmp_path):
+def test_roster_keeps_completed_watches(tmp_path):
     lines = [
         {"meta": {"snapshot_at": "2026-12-21T00:00:00+00:00"}},
         {"table": "tasks", "columns": {"id": "uuid", "user_id": "uuid", "state": "varchar"}},
@@ -161,7 +236,7 @@ def test_roster_skips_completed_watches(tmp_path):
     ]
     path = tmp_path / "freeze.jsonl"
     path.write_text("".join(json.dumps(x) + "\n" for x in lines))
-    assert roster_of(path) == [{"id": "t1", "user_id": "u1"}, {"id": "t2", "user_id": "u1"}]
+    assert [w["id"] for w in roster_of(path)] == ["t1", "t2", "t3"]
 
 
 def test_mem0_key_is_read_from_the_secret_and_not_printed(capsys):
@@ -176,3 +251,43 @@ def test_mem0_key_is_read_from_the_secret_and_not_printed(capsys):
     assert "m0-synthetic" not in capsys.readouterr().out
     with pytest.raises(SystemExit, match="could not read"):
         mem0_key("ctx", lambda *a, **k: SimpleNamespace(returncode=1, stdout=""))
+
+
+def test_emit_then_verify_prints_no_note_text(tmp_path, monkeypatch, capsys):
+    lines = [
+        {"meta": {"snapshot_at": "2026-12-21T00:00:00+00:00"}},
+        {"table": "tasks", "columns": {"id": "uuid", "user_id": "uuid", "state": "varchar"}},
+        {"table": "tasks", "row": {"id": "t1", "user_id": "u1", "state": "active"}},
+        {"table": "tasks", "row": {"id": "t3", "user_id": "u2", "state": "completed"}},
+        {"end": {"rows": {"tasks": 2}}},
+    ]
+    export = tmp_path / "freeze.jsonl"
+    export.write_text("".join(json.dumps(x) + "\n" for x in lines))
+    fake = FakeMem0(
+        {
+            ("u1", "t1"): [mem("SECRET-ISH note one", "2026-02-01T00:00:00Z")],
+            ("u2", "t3"): [mem("SECRET-ISH note three", "2026-02-01T00:00:00Z")],
+        }
+    )
+    monkeypatch.setattr(notes, "mem0_key", lambda ctx: "m0-synthetic")
+    monkeypatch.setattr(notes, "mem0_client", lambda key: fake)
+    out = tmp_path / "notes.sql"
+    notes.cmd_emit(SimpleNamespace(export=str(export), out=str(out), kube_context="ctx"))
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["with_notes"] == 2 and len(printed["digest"]) == 64
+
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.execute("CREATE TABLE tasks (id TEXT PRIMARY KEY, agent_notes TEXT)")
+    db.executemany("INSERT INTO tasks (id) VALUES (?)", [("t1",), ("t3",), ("t9",)])
+    db.executescript(out.read_text())
+    monkeypatch.setattr(notes, "target_args", lambda args: [])
+    monkeypatch.setattr(notes, "d1_query", lambda t, sql: [dict(r) for r in db.execute(sql)])
+    verify = SimpleNamespace(sql=str(out))
+    notes.cmd_verify(verify)
+    assert json.loads(capsys.readouterr().out) == {"expected": 2, "d1": 2, "digest_equal": True}
+
+    db.execute("UPDATE tasks SET agent_notes = 'changed' WHERE id = 't3'")
+    with pytest.raises(SystemExit):
+        notes.cmd_verify(verify)
+    assert "SECRET-ISH" not in capsys.readouterr().out
