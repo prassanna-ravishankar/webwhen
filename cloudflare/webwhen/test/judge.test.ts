@@ -15,7 +15,7 @@ const judge = (name: string) => {
   const stub = E.JUDGE.get(E.JUDGE.idFromName(name));
   return {
     script: (steps: ModelStep[], statuses?: Record<string, number>) => stub.script(steps, statuses),
-    check: async (s: RunState) => (await stub.check(s)) as unknown as JudgeResult,
+    check: async (s: RunState, seedNotes?: string | null) => (await stub.check(s, seedNotes)) as unknown as JudgeResult,
     seed: (notes: string) => stub.seedNotes(notes),
     seenCalls: async () => (await stub.seenCalls()) as unknown as SeenCall[],
     providerHits: async () => (await stub.providerHits()) as unknown as ProviderHit[],
@@ -90,6 +90,31 @@ describe("memory", () => {
 });
 
 describe("seeded notes from before the move", () => {
+  it("come from the run's agent_notes when the memory block is empty, and never replace notes it has", async () => {
+    const j = judge("seed-if-empty");
+    await j.script([final()]);
+    await j.check(state(), "From mem0: the maker announces on Tuesdays.");
+    expect((await j.seenCalls())[0].system).toContain("From mem0: the maker announces on Tuesdays.");
+
+    const k = judge("seed-kept");
+    await k.seed("Own notes: check the newsroom first.");
+    await k.script([final()]);
+    await k.check(state(), "From mem0: stale note.");
+    const system = (await k.seenCalls())[0].system;
+    expect(system).toContain("Own notes: check the newsroom first.");
+    expect(system).not.toContain("stale note");
+  });
+
+  it("go in once: a memory block the judge emptied is not seeded again", async () => {
+    const j = judge("seed-once");
+    await j.script([final()]);
+    await j.check(state(), "From mem0: once only.");
+    await j.seed(" ");
+    await j.script([final()]);
+    await j.check(state(), "From mem0: once only.");
+    expect((await j.seenCalls())[0].system).not.toContain("From mem0: once only.");
+  });
+
   it("go into the memory block", async () => {
     const j = judge("seed");
     await j.seed("The maker posts news on its newsroom page on Tuesdays.");

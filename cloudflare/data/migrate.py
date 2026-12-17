@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from canonical import TS_FORMAT, canonical_row, dump_json, table_digest
-from spec import ALL_TABLES, ARCHIVE_ONLY, LOAD_ORDER, NOT_COPIED, TABLES, Table
+from spec import ALL_TABLES, ARCHIVE_ONLY, D1_ONLY, LOAD_ORDER, NOT_COPIED, TABLES, Table
 
 WORKER_DIR = Path(__file__).resolve().parent.parent / "webwhen"
 DATABASE = "webwhen"
@@ -251,14 +251,15 @@ def read_d1(target: list[str]) -> Export:
     rows: dict[str, list[dict]] = {}
     for name, spec in TABLES.items():
         info = d1_query(target, f"PRAGMA table_info({name})")
-        columns[name] = {c["name"]: c["type"] for c in info}
-        if set(columns[name]) != set(spec.columns):
+        if {c["name"] for c in info} != set(spec.columns) | D1_ONLY.get(name, frozenset()):
             raise SystemExit(f"D1 table {name} columns differ from spec.py")
+        columns[name] = {c["name"]: c["type"] for c in info if c["name"] in spec.columns}
+        select = ", ".join(spec.columns)
         rows[name] = []
         where = ""
         while True:  # keyset paging: no row skipped or repeated by an offset shift
             page = d1_query(
-                target, f"SELECT * FROM {name}{where} ORDER BY {spec.pk} LIMIT {READ_PAGE}"
+                target, f"SELECT {select} FROM {name}{where} ORDER BY {spec.pk} LIMIT {READ_PAGE}"
             )
             rows[name] += page
             if len(page) < READ_PAGE:

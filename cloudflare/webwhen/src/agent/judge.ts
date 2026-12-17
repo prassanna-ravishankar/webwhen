@@ -17,6 +17,8 @@ import { RunTools, type Fetcher, type ToolKeys } from "./tools";
 import { normalize, verdictSchema, type ActivityStep, type Verdict } from "./verdict";
 
 export const MEMORY_MAX_TOKENS = 1_500;
+// Storage key: the watch's agent_notes have been offered to the memory block.
+const NOTES_SEEDED = "agent_notes_seeded";
 
 /**
  * `text` cut at a word boundary so the agents SDK's estimate (the larger of
@@ -196,8 +198,15 @@ export abstract class WatchJudge<E extends Cloudflare.Env = Cloudflare.Env> exte
    * One run, from a fresh session. With a deadline, the run (and its salvage)
    * is aborted when it passes, and the call throws a timeout.
    */
-  async judge(state: RunState, opts: { deadlineMs?: number } = {}): Promise<JudgeResult> {
+  async judge(state: RunState, opts: { deadlineMs?: number; seedNotes?: string | null } = {}): Promise<JudgeResult> {
     if (this.run) throw new Error("a run is already in progress");
+    // Notes from before the move go in once, on the first run that has them,
+    // and only into an empty memory block. After that the block is the notes,
+    // even if the judge empties it.
+    if (opts.seedNotes && !(await this.ctx.storage.get<boolean>(NOTES_SEEDED))) {
+      if (!this.context.getBlock("memory")?.content.trim()) await this.seed(opts.seedNotes);
+      await this.ctx.storage.put(NOTES_SEEDED, true);
+    }
     const abort = new AbortController();
     const timer = opts.deadlineMs ? setTimeout(() => abort.abort(), opts.deadlineMs) : undefined;
     const timedOut = () => new Error(`judge timed out after ${Math.round((opts.deadlineMs ?? 0) / 1000)} s`);

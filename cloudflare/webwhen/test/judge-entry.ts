@@ -128,8 +128,8 @@ export class TestJudge extends WatchJudge {
   async seedNotes(notes: string): Promise<void> {
     return this.seed(notes);
   }
-  async check(state: RunState): Promise<JudgeResult> {
-    return this.judge(state);
+  async check(state: RunState, seedNotes?: string | null): Promise<JudgeResult> {
+    return this.judge(state, { seedNotes });
   }
   async seenCalls(): Promise<SeenCall[]> {
     return this.seen;

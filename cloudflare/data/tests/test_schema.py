@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from spec import ALL_TABLES, TABLES
+from spec import ALL_TABLES, D1_ONLY, TABLES
 
 HERE = Path(__file__).resolve().parent
 MIGRATION = HERE.parent.parent / "webwhen" / "migrations" / "0001_init.sql"
@@ -15,7 +15,8 @@ PG_SCHEMA = HERE / "pg_schema.sql"
 
 def _d1_columns() -> dict[str, set[str]]:
     db = sqlite3.connect(":memory:")
-    db.executescript(MIGRATION.read_text())
+    for migration in sorted(MIGRATION.parent.glob("*.sql")):
+        db.executescript(migration.read_text())
     tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
     return {t: {c[1] for c in db.execute(f"PRAGMA table_info({t})")} for t in tables}
 
@@ -36,7 +37,7 @@ def _pg_columns() -> dict[str, set[str]]:
 def test_d1_migration_matches_spec():
     d1 = _d1_columns()
     for name, spec in TABLES.items():
-        assert d1[name] == set(spec.columns), name
+        assert d1[name] == set(spec.columns) | D1_ONLY.get(name, frozenset()), name
 
 
 def test_spec_covers_every_production_table_and_column():
