@@ -11,11 +11,12 @@
     "prebuild": "node scripts/sync-changelog-fixture.mjs",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "lint": "next lint",
     "test": "npm run test:unit && npm run test:seo && npm run test:env",
     "test:unit": "vitest run",
     "test:unit:watch": "vitest",
+    "test:worker": "vitest run --config worker/vitest.config.ts",
     "test:seo": "tsx lib/seo/jsonLd.test.ts",
     "test:env": "bash scripts/check-public-env-parity.test.sh"
   },
@@ -45,6 +46,7 @@
     "tailwindcss-animate": "^1.0.7"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261208.1",
     "@opennextjs/cloudflare": "1.21.0",
     "@types/node": "^20.19.0",
     "@types/react": "^18.3.5",
@@ -52,8 +54,10 @@
     "@typescript-eslint/eslint-plugin": "^7.18.0",
     "@typescript-eslint/parser": "^7.18.0",
     "autoprefixer": "^10.4.20",
+    "esbuild": "0.28.2",
     "eslint": "^8.57.1",
     "eslint-config-next": "^15.5.29",
+    "miniflare": "5.20261208.1",
     "postcss": "^8.5.31",
     "tailwindcss": "^3.4.11",
     "tsx": "^4.22.3",
