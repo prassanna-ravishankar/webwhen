@@ -86,7 +86,7 @@ ${RECALL}
 5. **Search and Browse** — You have search tools and a fetch tool:
    - \`perplexity_search\`: Perplexity AI. Fast, synthesized answers with citations and date metadata.
    - \`parallel_search\`: Parallel Web Search. Structured results with URLs, titles, and content excerpts. Often surfaces different authoritative sources.
-   - \`twitter_search\`: Twitter/X search. Returns recent tweets with engagement metrics. Best for real-time public reactions, social sentiment, announcements posted on Twitter, and tracking what people are saying. Supports Twitter advanced search syntax (e.g. \`from:user\`, \`min_faves:10\`).
+   - For Twitter/X requests, search for indexed public posts and check primary sources. Live X search is unavailable. Never infer that no posts exist from an empty search or substitute a news report for a requested post.
    - \`fetch_url\`: Fetch a URL directly for current page content as markdown. Useful when search snippets are stale or you need to check the source.
 ${FIRST_RUN_TOOLS}
    - Use current date in queries (e.g., "iPhone release 2026" not "iPhone release")

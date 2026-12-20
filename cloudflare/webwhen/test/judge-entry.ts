@@ -40,7 +40,7 @@ export class TestJudge extends WatchJudge {
   protected runtime(): JudgeRuntime {
     return {
       model: () => this.mockModel(),
-      keys: { perplexity: "pk-test", parallel: "pa-test", twitter: "tw-test" },
+      keys: { perplexity: "pk-test", parallel: "pa-test" },
       fetcher: async (url: string): Promise<FetchResult> => ({ url, content: `page text of ${url}`, content_length: 20, truncated: false }),
       http: async (input, init) => this.fakeProvider(new Request(input, init)),
     };

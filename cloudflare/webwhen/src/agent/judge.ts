@@ -39,7 +39,7 @@ const SALVAGE_MAX_REQUESTS = 4;
 const SALVAGE_MAX_TOTAL_TOKENS = 120_000;
 const CAPABILITY_HEADING = "You are running inside a Think agent.";
 
-const WEB_TOOLS = ["perplexity_search", "parallel_search", "twitter_search", "fetch_url"];
+const WEB_TOOLS = ["perplexity_search", "parallel_search", "fetch_url"];
 
 export interface JudgeResult {
   verdict: Verdict;

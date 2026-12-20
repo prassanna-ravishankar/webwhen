@@ -171,7 +171,7 @@ export class EvalJudge extends WatchJudge<Cloudflare.Env> {
     const rt: JudgeRuntime = {
       model: (capacity) => gatewayModel(config, guard, capacity, env.MODEL_ID),
       // The proxy adds the real keys; the worker never holds them.
-      keys: { perplexity: "via-proxy", parallel: "via-proxy", twitter: "via-proxy" },
+      keys: { perplexity: "via-proxy", parallel: "via-proxy" },
       fetcher: plainFetcher(),
       http: searchProxy(env.SEARCH_PROXY),
     };
