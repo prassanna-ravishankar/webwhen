@@ -104,7 +104,7 @@ async def clients():
         AsyncPerplexity() as perplexity,
         httpx.AsyncClient(
             base_url=os.environ["TWITTER_BASE_URL"],
-            headers={"X-API-Key": os.environ["TWITTERIO_API_KEY"]},
+            headers={"X-API-Key": os.environ["XDATAAPI_API_KEY"]},
             timeout=15,
         ) as twitter,
     ):

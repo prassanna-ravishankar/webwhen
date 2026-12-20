@@ -61,11 +61,11 @@ spec:
             secretKeyRef:
               name: {{ $.Values.secrets.name }}
               key: PARALLEL_API_KEY
-        - name: TWITTERIO_API_KEY
+        - name: XDATAAPI_API_KEY
           valueFrom:
             secretKeyRef:
               name: {{ $.Values.secrets.name }}
-              key: TWITTERIO_API_KEY
+              key: XDATAAPI_API_KEY
         - name: COMPOSIO_API_KEY
           valueFrom:
             secretKeyRef:

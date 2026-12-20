@@ -262,11 +262,11 @@ describe("eval search proxy routing", () => {
     const f = searchProxy(base, http);
     await f("https://api.perplexity.ai/search", { method: "POST", headers: { authorization: "Bearer via-proxy" }, body: "{}" });
     await f("https://api.parallel.ai/v1beta/search", { method: "POST", headers: { "x-api-key": "via-proxy", "parallel-beta": "b" }, body: "{}" });
-    await f("https://api.twitterapi.io/twitter/tweet/advanced_search?query=x", { headers: { "x-api-key": "via-proxy" } });
+    await f("https://api.xdataapi.io/v1/tweets/search?q=x", { headers: { "x-api-key": "via-proxy" } });
     expect(sent.map((s) => s.url)).toEqual([
       "http://127.0.0.1:4321/perplexity/search",
       "http://127.0.0.1:4321/parallel/v1beta/search",
-      "http://127.0.0.1:4321/twitter/twitter/tweet/advanced_search?query=x",
+      "http://127.0.0.1:4321/twitter/v1/tweets/search?q=x",
     ]);
     for (const s of sent) {
       const h = new Headers(s.init.headers);

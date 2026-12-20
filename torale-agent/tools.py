@@ -431,11 +431,11 @@ def _twitter_results(
     results = [
         TwitterSearchResult(
             text=t.get("text", ""),
-            author=t.get("author", {}).get("userName", ""),
+            author=t.get("author", {}).get("handle", ""),
             url=t.get("url", ""),
-            likes=t.get("likeCount", 0),
-            retweets=t.get("retweetCount", 0),
-            created_at=t.get("createdAt", ""),
+            likes=t.get("likes", 0),
+            retweets=t.get("retweets", 0),
+            created_at=t.get("created_at", ""),
         )
         for t in tweets[:TWITTER_SEARCH_MAX_RESULTS]
     ]
@@ -561,8 +561,12 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
                 return slot.refusal
             try:
                 resp = await clients.twitter.get(
-                    "/twitter/tweet/advanced_search",
-                    params={"query": query, "queryType": "Latest"},
+                    "/v1/tweets/search",
+                    params={
+                        "q": query,
+                        "product": "Latest",
+                        "count": TWITTER_SEARCH_MAX_RESULTS,
+                    },
                 )
                 resp.raise_for_status()
                 body = resp.json()
@@ -573,7 +577,7 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
                 slot.refund()
                 return ToolError(error="Failed to decode response from Twitter API")
             if not isinstance(body, dict) or not isinstance(
-                tweets := body.get("tweets", []), list
+                tweets := body.get("data", []), list
             ):
                 slot.refund()
                 return _unexpected_response("Twitter")

@@ -208,7 +208,7 @@ export class EvalJudge extends WatchJudge<Cloudflare.Env> {
 const SEARCH_ORIGINS: Record<string, string> = {
   "api.perplexity.ai": "perplexity",
   "api.parallel.ai": "parallel",
-  "api.twitterapi.io": "twitter",
+  "api.xdataapi.io": "twitter",
 };
 
 /** Sends a search provider request to run.py's proxy instead; anything else is refused. */
@@ -239,7 +239,7 @@ function fakeProvider(web: FakeWeb, req: Request): Response {
   const host = new URL(req.url).host;
   if (host === "api.perplexity.ai") return Response.json({ results: web.perplexity ?? [] });
   if (host === "api.parallel.ai") return Response.json({ results: web.parallel ?? [] });
-  return Response.json({ tweets: [] });
+  return Response.json({ data: [] });
 }
 
 export default {
