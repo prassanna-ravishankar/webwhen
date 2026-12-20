@@ -14,7 +14,7 @@ prints counts only and exits 1 when its gate fails; none prints row contents.
                                      and a health report after it shows every
                                      active watch armed (no drift, no errors)
     go --target ... --yes            step 7: kill switch off
-    pause --target ... --yes         rollback R2 step 1: kill switch on
+    pause --target ... --yes         stop new watch turns (see ROLLBACK.md for the write fence)
 
 Targets as in migrate.py: --local --persist-to DIR, or --remote.
 """
@@ -26,7 +26,15 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from canonical import canonical_row
-from migrate import ALL_TABLES, d1_query, read_export, scheduler_mismatches, target_args, validate
+from migrate import (
+    ALL_TABLES,
+    d1_query,
+    drain_counts,
+    read_export,
+    scheduler_mismatches,
+    target_args,
+    validate,
+)
 from spec import TABLES
 
 DUE_MARGIN = timedelta(minutes=45)
@@ -47,21 +55,10 @@ def gate_counts(export, now: datetime) -> dict[str, int]:
     due_soon = sum(
         1 for t in active if (due := _ts(t["next_run"])) is not None and due < now + DUE_MARGIN
     )
-    # Both pending (row created, run not started) and running are in flight.
-    in_flight = sum(
-        1 for e in export.rows.get("task_executions", []) if e["status"] in ("pending", "running")
-    )
-    # Rows without config_hash predate managed delivery: nothing retries them.
-    pending = sum(
-        1
-        for d in export.rows.get("webhook_deliveries", [])
-        if d["config_hash"] is not None and d["delivered_at"] is None and d["failed_at"] is None
-    )
     return {
         "active watches": len(active),
         "scheduler mismatches": scheduler_mismatches(export),
-        "in-flight executions": in_flight,
-        "pending webhook deliveries": pending,
+        **drain_counts(export),
         "active watches due within 45 min": due_soon,
     }
 

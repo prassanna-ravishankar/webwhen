@@ -84,7 +84,8 @@ INSERT INTO user_connectors (user_id, toolkit_slug, status) VALUES ('{U1}', 'not
 INSERT INTO memory_hygiene_runs (mode, roster_size, kept, counts, removed)
 VALUES ('dryrun', 3, 2, '{{"gone": 1}}', '[]');
 INSERT INTO apscheduler_jobs VALUES
-  ('task-{T1}', extract(epoch FROM timestamptz '2026-12-20 09:07:00.000001+00'), '\\x00');
+  ('task-{T1}', extract(epoch FROM timestamptz '2026-12-20 09:07:00.000001+00'), '\\x00'),
+  ('sync-task-jobs', 1900000000, '\\x00');
 """
 
 
@@ -167,6 +168,7 @@ def test_round_trip(postgres, tmp_path):
 
     # What users would do on Cloudflare after the cutover.
     for sql in (
+        "UPDATE webhook_deliveries SET delivered_at = '2026-12-20T10:00:00.000000Z'",
         # A rename, then a new watch taking the old name: its id sorts first, so a
         # rollback that upserts in key order meets the old name still in place.
         f"UPDATE tasks SET state = 'paused', next_run = NULL, name = 'Renamed' WHERE id = '{T1}'",
@@ -201,6 +203,8 @@ def test_round_trip(postgres, tmp_path):
     assert rev.returncode == 0, rev.stderr
     asyncio.run(_apply(postgres, (tmp_path / "rollback.sql").read_text()))
     _export(postgres, tmp_path / "pg-after.jsonl")
+    jobs = read_export(tmp_path / "pg-after.jsonl").rows["apscheduler_jobs"]
+    assert [job["id"] for job in jobs] == ["sync-task-jobs"]
     back = _migrate("compare", str(tmp_path / "pg-after.jsonl"), str(tmp_path / "d1-after.jsonl"))
     assert back.returncode == 0, back.stdout
 
