@@ -26,6 +26,7 @@ export interface ToolKeys {
   perplexity: string;
   parallel: string;
   twitter: string;
+  blipbird?: string;
 }
 
 export interface FetchResult {
@@ -143,12 +144,16 @@ export class RunTools {
 
   twitter(query: string) {
     return this.budget.spend(async () => {
-      const url = new URL("https://api.twitterapi.io/twitter/tweet/advanced_search");
+      const blipbird = this.keys.blipbird?.trim();
+      const key = blipbird || this.keys.twitter;
+      if (!key) return providerError("Twitter search", "not configured");
+      const origin = blipbird ? "https://api.blipbird.com" : "https://api.twitterapi.io";
+      const url = new URL("/twitter/tweet/advanced_search", origin);
       url.searchParams.set("query", query);
       url.searchParams.set("queryType", "Latest");
-      const body = await this.json("Twitter search", new Request(url, { headers: { "x-api-key": this.keys.twitter } }));
+      const body = await this.json("Twitter search", new Request(url, { headers: { "x-api-key": key } }));
       if (isToolError(body)) return body;
-      const tweets = (body as { tweets?: unknown })?.tweets ?? [];
+      const tweets = (body as { tweets?: unknown })?.tweets;
       if (!Array.isArray(tweets)) return unreadable("Twitter");
       const out = tweets.slice(0, TWITTER_MAX_RESULTS).map((t: Record<string, unknown>) => ({
         text: String(t.text ?? ""),

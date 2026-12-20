@@ -14,6 +14,7 @@ export interface JudgeEnv {
   PERPLEXITY_API_KEY?: string;
   PARALLEL_API_KEY?: string;
   TWITTER_API_KEY?: string;
+  BLIPBIRD_API_KEY?: string;
   MODEL_ID?: string;
 }
 
@@ -40,7 +41,12 @@ export class JudgeAgent extends WatchJudge<Cloudflare.Env> {
     const gateway = judgeGateway(env);
     return {
       model: (capacity) => gatewayModel(gateway, UNCAPPED, capacity, env.MODEL_ID || DEFAULT_MODEL),
-      keys: { perplexity: env.PERPLEXITY_API_KEY ?? "", parallel: env.PARALLEL_API_KEY ?? "", twitter: env.TWITTER_API_KEY ?? "" },
+      keys: {
+        perplexity: env.PERPLEXITY_API_KEY ?? "",
+        parallel: env.PARALLEL_API_KEY ?? "",
+        twitter: env.TWITTER_API_KEY ?? "",
+        blipbird: env.BLIPBIRD_API_KEY,
+      },
       // Browser Run replaces this fetcher in a later change.
       fetcher: plainFetcher(),
     };

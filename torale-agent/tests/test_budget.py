@@ -40,6 +40,7 @@ from models import (
     PerplexitySearchResult,
     ToolError,
     TwitterSearchResult,
+    twitter_client,
 )
 from runtime import SEARCH_BUDGET, SEARCH_NUDGE_AT, TRIMMED_RESULT_CHARS
 from server import ToraleAgentExecutor
@@ -138,7 +139,7 @@ def clients(fail: Failure = None) -> Clients:
 
 def provider(deps: MonitoringDeps, tool: str) -> AsyncMock:
     c = deps.clients
-    assert c is not None
+    assert c is not None and c.twitter is not None
     mocks: dict[str, Any] = {
         "parallel_search": c.parallel.beta.search,
         "perplexity_search": c.perplexity.search.create,
@@ -223,6 +224,58 @@ async def test_a_search_that_returned_nothing_does_not_spend_the_budget(tool, fa
     assert deps.searches == deps.searches_in_flight == 0
     # Each failure came back to the model as an error; the run finished normally.
     assert all(not isinstance(p.content, list) for p in returns(model.seen[-1], tool))
+
+
+@pytest.mark.asyncio
+async def test_twitter_key_is_bound_to_its_own_origin(monkeypatch):
+    monkeypatch.delenv("TWITTERIO_API_KEY", raising=False)
+    monkeypatch.setenv("BLIPBIRD_API_KEY", " ")
+    assert twitter_client() is None
+    monkeypatch.setenv("TWITTERIO_API_KEY", "old")
+    legacy = twitter_client()
+    assert legacy is not None
+    async with legacy:
+        assert legacy.base_url.host == "api.twitterapi.io"
+        assert legacy.headers["x-api-key"] == "old"
+
+    monkeypatch.setenv("BLIPBIRD_API_KEY", " new ")
+    client = twitter_client()
+    assert client is not None
+    async with client:
+        assert client.base_url.host == "api.blipbird.com"
+        assert client.headers["x-api-key"] == "new"
+        assert not client.follow_redirects
+
+
+@pytest.mark.asyncio
+async def test_twitter_reads_one_page_and_refunds_a_missing_tweets_field():
+    calls = []
+
+    def respond(req: httpx.Request):
+        calls.append(req)
+        tweet = {"text": "launch", "url": url(1), "author": {"userName": "dev"}}
+        page = {"tweets": [tweet] * 11, "has_next_page": True, "next_cursor": "next"}
+        return httpx.Response(200, json=page if len(calls) == 1 else {})
+
+    async with httpx.AsyncClient(
+        base_url="https://api.blipbird.com", transport=httpx.MockTransport(respond)
+    ) as twitter:
+        c = clients()
+        c.twitter = twitter
+        deps = MonitoringDeps(clients=c, search_budget=2)
+        model = Searcher(2, "twitter_search")
+        agent = create_monitoring_agent()
+        with agent.override(model=FunctionModel(model)):
+            await agent.run("Watch for a launch.", deps=deps)
+    assert len(calls) == 2
+    assert calls[0].url.path == "/twitter/tweet/advanced_search"
+    assert dict(calls[0].url.params) == {"query": "q0", "queryType": "Latest"}
+    first, second = returns(model.seen[-1], "twitter_search")
+    assert isinstance(first.content, list) and len(first.content) == 10
+    assert isinstance(first.content[0], TwitterSearchResult)
+    assert first.content[0].author == "dev"
+    assert isinstance(second.content, ToolError)
+    assert deps.searches == 1
 
 
 @pytest.mark.asyncio

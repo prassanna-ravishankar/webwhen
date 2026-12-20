@@ -2,7 +2,7 @@
 
 import os
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass
 from typing import Literal
 
@@ -182,7 +182,20 @@ class Clients:
     parallel: AsyncParallel
     perplexity: AsyncPerplexity
     mem0: AsyncMemoryClient
-    twitter: httpx.AsyncClient
+    twitter: httpx.AsyncClient | None
+
+
+def twitter_client() -> httpx.AsyncClient | None:
+    """The compatibility endpoint accepts the same requests, with its own key."""
+    key = os.getenv("BLIPBIRD_API_KEY", "").strip()
+    if key:
+        origin = "https://api.blipbird.com"
+    else:
+        origin = "https://api.twitterapi.io"
+        key = os.getenv("TWITTERIO_API_KEY", "").strip()
+    if not key:
+        return None
+    return httpx.AsyncClient(base_url=origin, headers={"X-API-Key": key}, timeout=15)
 
 
 @asynccontextmanager
@@ -192,11 +205,7 @@ async def create_clients() -> AsyncIterator[Clients]:
         AsyncParallel() as parallel,
         AsyncPerplexity() as perplexity,
         AsyncMemoryClient() as mem0,
-        httpx.AsyncClient(
-            base_url="https://api.twitterapi.io",
-            headers={"X-API-Key": os.environ["TWITTERIO_API_KEY"]},
-            timeout=15,
-        ) as twitter,
+        twitter_client() or nullcontext() as twitter,
     ):
         yield Clients(
             parallel=parallel, perplexity=perplexity, mem0=mem0, twitter=twitter
