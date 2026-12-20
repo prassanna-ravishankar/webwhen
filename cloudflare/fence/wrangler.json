@@ -1,0 +1,8 @@
+{
+  "name": "webwhen-fence",
+  "main": "index.mjs",
+  "account_id": "44de3741e899093fa63d8486dd17bf6d",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false
+}

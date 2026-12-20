@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from cutover import DUE_MARGIN, gate_counts, seeded_problems
-from migrate import DATABASE, WORKER_DIR, Export, d1_query, wrangler
+from migrate import DATABASE, WORKER_DIR, Export, d1_query, reverse_sql, wrangler
 from spec import TABLES
 
 HERE = Path(__file__).resolve().parent
@@ -153,3 +153,28 @@ def test_flags_on_a_local_d1(tmp_path):
     assert _cutover("seed", *local).returncode != 0  # never seed with watches live
     assert _cutover("pause", *local, "--yes").returncode == 0
     assert _cutover("paused", *local).returncode == 0
+
+
+def test_reverse_refuses_undrained_work():
+    busy = _export(
+        [],
+        executions=[_row("task_executions", status="pending")],
+        deliveries=[_row("webhook_deliveries", config_hash="managed")],
+    )
+    with pytest.raises(SystemExit, match="in-flight executions: 1, pending webhook deliveries: 1"):
+        reverse_sql(_export([]), busy)
+
+
+def test_reverse_invalidates_changed_future_job_and_keeps_unchanged_job():
+    earlier = (NOW + DUE_MARGIN * 2).isoformat()
+    later = (NOW + DUE_MARGIN * 3).isoformat()
+    changed = _task(1, "active", earlier)
+    unchanged = _task(2, "active", earlier)
+    deleted = _task(3, "active", earlier)
+    before = _export([changed, unchanged, deleted])
+    after = _export([{**changed, "next_run": later}, unchanged])
+    statements, _ = reverse_sql(before, after)
+    jobs = [s for s in statements if s.startswith("DELETE FROM apscheduler_jobs")]
+    expected_ids = f"'task-{changed['id']}', 'task-{deleted['id']}'"
+    assert jobs == [f"DELETE FROM apscheduler_jobs WHERE id IN ({expected_ids});"]
+    assert statements.index(jobs[0]) < statements.index("COMMIT;")

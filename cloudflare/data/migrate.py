@@ -16,8 +16,8 @@ Targets: --local --persist-to DIR (a local D1 under DIR, never in the repo)
 or --remote. Output reports counts and checksums only, never row contents.
 
 Both directions assume the source takes no writes while it is read: Postgres
-is frozen (API scaled to 0) before the cutover export, and the Worker is off
-(kill switch) before a rollback readback. `readback` reads D1 twice and
+is frozen (API scaled to 0) before the cutover export. Fence Worker traffic
+and drain background work before rollback (see ROLLBACK.md). `readback` reads D1 twice and
 refuses if the passes differ. The rollback SQL refuses to run if Postgres row
 counts are not the freeze export's. It is one transaction; apply it so that an
 error stops it (psql -v ON_ERROR_STOP=1 -f, or a single asyncpg execute) as the
@@ -115,6 +115,20 @@ def validate(export: Export, required: dict[str, Table] = TABLES) -> None:
 
 def digests(export: Export, tables: dict[str, Table]) -> dict[str, tuple[int, str]]:
     return {name: table_digest(spec, export.rows.get(name, [])) for name, spec in tables.items()}
+
+
+def drain_counts(export: Export) -> dict[str, int]:
+    # Both pending (row created, run not started) and running are in flight.
+    in_flight = sum(
+        1 for e in export.rows.get("task_executions", []) if e["status"] in ("pending", "running")
+    )
+    # Rows without config_hash predate managed delivery: nothing retries them.
+    pending = sum(
+        1
+        for d in export.rows.get("webhook_deliveries", [])
+        if d["config_hash"] is not None and d["delivered_at"] is None and d["failed_at"] is None
+    )
+    return {"in-flight executions": in_flight, "pending webhook deliveries": pending}
 
 
 def scheduler_mismatches(export: Export) -> int:
@@ -274,7 +288,7 @@ def cmd_readback(args: argparse.Namespace) -> None:
     first = read_d1(target)
     second = read_d1(target)
     if digests(first, TABLES) != digests(second, TABLES):
-        raise SystemExit("D1 changed while it was read; stop writes (kill switch) and retry")
+        raise SystemExit("D1 changed during readback; fence traffic, drain writers and retry")
     write_export(Path(args.out), first)
     print(
         f"read back {sum(len(r) for r in first.rows.values())} rows from {len(first.rows)} tables"
@@ -370,6 +384,9 @@ _RUN = (
 
 def reverse_sql(freeze: Export, current: Export) -> tuple[list[str], dict[str, tuple[int, int]]]:
     """One Postgres transaction that turns the freeze snapshot into the current D1 state."""
+    blocked = [f"{name}: {count}" for name, count in drain_counts(current).items() if count]
+    if blocked:
+        raise SystemExit("rollback requires drained writers: " + ", ".join(blocked))
     upserts: list[str] = []
     deferred: list[str] = []
     deletes: list[str] = []
@@ -391,6 +408,18 @@ def reverse_sql(freeze: Export, current: Export) -> tuple[list[str], dict[str, t
         ]
         gone = [k for k in before if k not in after]
         summary[name] = (len(changed), len(gone))
+        if name == "tasks":
+            # Startup sync rebuilds missing jobs but keeps existing future run
+            # times. Drop only obsolete watch jobs before the leader can fire them.
+            job_fields = ("state", "next_run", "name", "user_id")
+            stale = gone + [
+                key
+                for key in changed
+                if key in before and any(before[key][f] != after[key][f] for f in job_fields)
+            ]
+            if stale:
+                ids = ", ".join(_pg_quote(f"task-{key}") for key in sorted(stale))
+                deletes.append(f"DELETE FROM apscheduler_jobs WHERE id IN ({ids});")
         if changed or gone:
             touched.append(name)
         cols = list(spec.columns)
