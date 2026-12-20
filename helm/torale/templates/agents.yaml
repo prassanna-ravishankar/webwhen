@@ -66,6 +66,13 @@ spec:
             secretKeyRef:
               name: {{ $.Values.secrets.name }}
               key: TWITTERIO_API_KEY
+              optional: true
+        - name: BLIPBIRD_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.name }}
+              key: BLIPBIRD_API_KEY
+              optional: true
         - name: COMPOSIO_API_KEY
           valueFrom:
             secretKeyRef:

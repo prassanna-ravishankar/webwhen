@@ -556,6 +556,10 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
         """Search Twitter/X for recent tweets. Best for real-time public reactions, social sentiment, and announcements posted on Twitter. Uses Twitter's advanced search syntax (e.g. 'from:user', 'min_faves:10')."""
         if (clients := _get_clients(ctx)) is None:
             return _NO_CLIENTS_ERROR
+        if clients.twitter is None:
+            return ToolError(
+                error=f"Twitter search is unavailable (not configured). {SEARCH_FALLBACK_HINT}"
+            )
         async with _SearchSlot(ctx) as slot:
             if slot.refusal:
                 return slot.refusal
@@ -573,7 +577,7 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
                 slot.refund()
                 return ToolError(error="Failed to decode response from Twitter API")
             if not isinstance(body, dict) or not isinstance(
-                tweets := body.get("tweets", []), list
+                tweets := body.get("tweets"), list
             ):
                 slot.refund()
                 return _unexpected_response("Twitter")

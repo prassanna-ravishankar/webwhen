@@ -74,7 +74,6 @@ KEY_NAMES = (
     "GEMINI_FALLBACK",
     "PERPLEXITY_KEY",
     "PARALLEL_KEY",
-    "TWITTER_KEY",
 )
 
 
@@ -150,7 +149,9 @@ async def read_keys() -> dict[str, str]:
         integration_version="v1",
     )
     cfg = json.loads(KEYS_CONFIG.read_text())
-    items = {name: cfg["items"][name] for name in KEY_NAMES}
+    # Both eval clients still send the same request to the local search proxy.
+    twitter_key = "BLIPBIRD_KEY" if "BLIPBIRD_KEY" in cfg["items"] else "TWITTER_KEY"
+    items = {name: cfg["items"][name] for name in (*KEY_NAMES, twitter_key)}
     (vault,) = [v for v in await op.vaults.list() if v.title == cfg["vault"]]
     ids = {i.title: i.id for i in await op.items.list(vault.id)}
     missing = [t for t in items.values() if t not in ids]
@@ -325,7 +326,7 @@ SEARCH = {
 }
 # Request headers passed on to the provider; credentials are never taken from the caller.
 SEARCH_HEADERS = ("content-type", "parallel-beta", "accept")
-SEARCH_KEYS = {target[2] for target in SEARCH.values()}
+SEARCH_KEYS = {target[2] for target in SEARCH.values()} | {"BLIPBIRD_KEY"}
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -531,6 +532,10 @@ class SearchProxy:
         if not target or urllib.parse.urlsplit(path).path not in target[1]:
             return self.refuse(h, 400, f"search proxy: path not allowed: {h.path[:80]}")
         origin, _, key_name, auth_header, auth_prefix = target
+        if name == "twitter" and "BLIPBIRD_KEY" in self.keys:
+            # Keep the allowlist, but never replay another provider's results.
+            origin, key_name = "https://api.blipbird.com", "BLIPBIRD_KEY"
+            name = "blipbird"
         key = self.cache_key(name, h.command, path, body)
         cached = self.cache / f"{key}.json"
         with self.lock:

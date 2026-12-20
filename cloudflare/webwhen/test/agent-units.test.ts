@@ -324,6 +324,43 @@ describe("request worst case", () => {
 });
 
 describe("search requests", () => {
+  it("keeps the Twitter evidence format and reads just one page with the selected key", async () => {
+    const requests: Request[] = [];
+    const tweet = { text: "launch", author: { userName: "dev" }, url: "https://x.com/dev/status/1", likeCount: 8, retweetCount: 2, createdAt: "today" };
+    const http: typeof fetch = async (input, init) => {
+      requests.push(new Request(input, init));
+      return Response.json({ tweets: Array(11).fill(tweet), has_next_page: true, next_cursor: "next" });
+    };
+    const keys = { perplexity: "", parallel: "", twitter: "old", blipbird: " new " };
+    const tools = new RunTools(keys, async (url) => ({ url }), undefined, http);
+    const results = await tools.twitter("from:dev a & b");
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).toBe("https://api.blipbird.com/twitter/tweet/advanced_search?query=from%3Adev+a+%26+b&queryType=Latest");
+    expect(requests[0].headers.get("x-api-key")).toBe("new");
+    expect(requests[0].redirect).toBe("manual");
+    expect(results).toEqual(Array(10).fill({ text: "launch", author: "dev", url: tweet.url, likes: 8, retweets: 2, created_at: "today" }));
+    expect(tools.evidence[0].text).toBe("@dev today\nlaunch");
+
+    const legacy = new RunTools({ ...keys, blipbird: " " }, async (url) => ({ url }), undefined, http);
+    await legacy.twitter("x");
+    expect(new URL(requests[1].url).hostname).toBe("api.twitterapi.io");
+    expect(requests[1].headers.get("x-api-key")).toBe("old");
+  });
+
+  it("refunds missing, refused and malformed Twitter searches without a second provider", async () => {
+    let calls = 0;
+    const http: typeof fetch = async () => ++calls === 1 ? new Response(null, { status: 429 }) : Response.json({});
+    const keys = { perplexity: "", parallel: "", twitter: "" };
+    const disabled = new RunTools(keys, async (url) => ({ url }), undefined, http);
+    expect(await disabled.twitter("x")).toHaveProperty("error");
+    expect(calls).toBe(0);
+    const tools = new RunTools({ ...keys, blipbird: "new", twitter: "old" }, async (url) => ({ url }), undefined, http);
+    expect(await tools.twitter("x")).toHaveProperty("error", expect.stringContaining("429"));
+    expect(await tools.twitter("y")).toHaveProperty("error");
+    expect(calls).toBe(2);
+    expect(tools.budget.used).toBe(0);
+  });
+
   it("never follow a redirect with the provider keys", async () => {
     const seen: RequestInit[] = [];
     const http: typeof fetch = async (_input, init) => {
