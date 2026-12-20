@@ -57,7 +57,7 @@ describe("watch judge: one run", () => {
     expect(r.usage).toMatchObject({ requests: 2, searches: 1 });
     const seen = await j.seenCalls();
     expect(seen).toHaveLength(2);
-    expect(seen[0].tools).toEqual(["fetch_url", "final_result", "parallel_search", "perplexity_search", "set_context", "twitter_search"]);
+    expect(seen[0].tools).toEqual(["fetch_url", "final_result", "parallel_search", "perplexity_search", "set_context"]);
     expect(seen[0].system).toContain("You are webwhen");
     expect(seen[0].system).not.toContain("Think agent");
   });

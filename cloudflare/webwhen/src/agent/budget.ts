@@ -21,7 +21,7 @@ export const LIMITS = {
   totalTokens: 400_000,
 } as const;
 
-export const TRIMMED_TOOLS = new Set(["perplexity_search", "parallel_search", "twitter_search", "fetch_url"]);
+export const TRIMMED_TOOLS = new Set(["perplexity_search", "parallel_search", "fetch_url"]);
 
 export const SEARCH_BUDGET_SPENT =
   "No searches left in this run's budget. Decide from the results you already have, or use fetch_url on a page you already found.";

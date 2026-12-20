@@ -330,7 +330,7 @@ describe("search requests", () => {
       seen.push(init ?? {});
       return new Response(null, { status: 302, headers: { location: "https://elsewhere.test/" } });
     };
-    const tools = new RunTools({ perplexity: "k", parallel: "k", twitter: "k" }, async (url) => ({ url }), undefined, http);
+    const tools = new RunTools({ perplexity: "k", parallel: "k" }, async (url) => ({ url }), undefined, http);
     const r = await tools.perplexity("q");
     expect(seen[0].redirect).toBe("manual");
     expect(JSON.stringify(r)).toContain("302");

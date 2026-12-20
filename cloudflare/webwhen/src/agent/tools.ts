@@ -11,7 +11,6 @@ export const PARALLEL_MAX_RESULTS = 10;
 export const PARALLEL_MAX_CHARS = 5000;
 export const PARALLEL_MAX_EXCERPTS = 2;
 export const PARALLEL_BETA = "search-extract-2025-10-10";
-export const TWITTER_MAX_RESULTS = 10;
 export const FETCH_MAX_CHARS = 5000;
 export const FETCH_TIMEOUT_MS = 15_000;
 const SEARCH_TIMEOUT_MS = 30_000;
@@ -25,7 +24,6 @@ export interface Evidence {
 export interface ToolKeys {
   perplexity: string;
   parallel: string;
-  twitter: string;
 }
 
 export interface FetchResult {
@@ -141,28 +139,6 @@ export class RunTools {
     });
   }
 
-  twitter(query: string) {
-    return this.budget.spend(async () => {
-      const url = new URL("https://api.twitterapi.io/twitter/tweet/advanced_search");
-      url.searchParams.set("query", query);
-      url.searchParams.set("queryType", "Latest");
-      const body = await this.json("Twitter search", new Request(url, { headers: { "x-api-key": this.keys.twitter } }));
-      if (isToolError(body)) return body;
-      const tweets = (body as { tweets?: unknown })?.tweets ?? [];
-      if (!Array.isArray(tweets)) return unreadable("Twitter");
-      const out = tweets.slice(0, TWITTER_MAX_RESULTS).map((t: Record<string, unknown>) => ({
-        text: String(t.text ?? ""),
-        author: String((t.author as { userName?: string } | undefined)?.userName ?? ""),
-        url: String(t.url ?? ""),
-        likes: Number(t.likeCount ?? 0),
-        retweets: Number(t.retweetCount ?? 0),
-        created_at: String(t.createdAt ?? ""),
-      }));
-      for (const r of out) this.record("twitter_search", r.url, `@${r.author} ${r.created_at}`, r.text);
-      return out;
-    });
-  }
-
   async fetchUrl(url: string): Promise<FetchResult> {
     let result: FetchResult;
     try {
@@ -190,12 +166,6 @@ export class RunTools {
           "Search the web using Parallel for current information. Returns structured results with URLs, titles, and content excerpts. Often finds different authoritative sources than Perplexity.",
         inputSchema: query,
         execute: async ({ query }) => (log("parallel_search", query), this.parallel(query)),
-      }),
-      twitter_search: tool({
-        description:
-          "Search Twitter/X for recent tweets. Best for real-time public reactions, social sentiment, and announcements posted on Twitter. Uses Twitter's advanced search syntax (e.g. 'from:user', 'min_faves:10').",
-        inputSchema: query,
-        execute: async ({ query }) => (log("twitter_search", query), this.twitter(query)),
       }),
       fetch_url: tool({
         description:
