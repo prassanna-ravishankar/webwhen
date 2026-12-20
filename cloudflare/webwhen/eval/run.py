@@ -74,7 +74,7 @@ KEY_NAMES = (
     "GEMINI_FALLBACK",
     "PERPLEXITY_KEY",
     "PARALLEL_KEY",
-    "TWITTER_KEY",
+    "XDATAAPI_KEY",
 )
 
 
@@ -316,9 +316,9 @@ SEARCH = {
         "",
     ),
     "twitter": (
-        "https://api.twitterapi.io",
-        {"/twitter/tweet/advanced_search"},
-        "TWITTER_KEY",
+        "https://api.xdataapi.io",
+        {"/v1/tweets/search"},
+        "XDATAAPI_KEY",
         "x-api-key",
         "",
     ),
@@ -619,7 +619,7 @@ def run_pyref(
         "TWITTER_BASE_URL": search.url("twitter"),
         "PERPLEXITY_API_KEY": "via-proxy",
         "PARALLEL_API_KEY": "via-proxy",
-        "TWITTERIO_API_KEY": "via-proxy",
+        "XDATAAPI_API_KEY": "via-proxy",
         "LOGFIRE_SEND_TO_LOGFIRE": "false",
         "EVAL_RUN_ID": extra["EVAL_RUN_ID"],
         "EVAL_CASES": extra["EVAL_CASES"],

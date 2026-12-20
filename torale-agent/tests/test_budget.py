@@ -112,15 +112,15 @@ def clients(fail: Failure = None) -> Clients:
             raise httpx.ConnectError("down")
         if fail == "wrong_shape":
             return httpx.Response(
-                200, json={"tweets": [{"author": None}]}, request=PROVIDER_REQUEST
+                200, json={"data": [{"author": None}]}, request=PROVIDER_REQUEST
             )
         if fail == "unreadable":
             return httpx.Response(
                 200, json=["not", "an", "object"], request=PROVIDER_REQUEST
             )
         n = next_n()
-        tweet = {"text": f"[{n}] {LONG}", "url": url(n), "author": {"userName": "a"}}
-        return httpx.Response(200, json={"tweets": [tweet]}, request=PROVIDER_REQUEST)
+        tweet = {"text": f"[{n}] {LONG}", "url": url(n), "author": {"handle": "a"}}
+        return httpx.Response(200, json={"data": [tweet]}, request=PROVIDER_REQUEST)
 
     parallel_client = MagicMock()
     parallel_client.beta.search = AsyncMock(side_effect=parallel_search)

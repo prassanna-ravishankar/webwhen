@@ -56,7 +56,7 @@ export class TestJudge extends WatchJudge {
       return Response.json({ results: [{ title: `P${n}`, url: `https://example.test/p${n}`, snippet: "x".repeat(1000), date: "2026-01-01" }] });
     if (url.host === "api.parallel.ai")
       return Response.json({ results: [{ title: `Q${n}`, url: `https://example.test/q${n}`, excerpts: ["a".repeat(800), "b", "c"] }] });
-    return Response.json({ tweets: [{ text: "t", author: { userName: "someone" }, url: `https://example.test/t${n}`, likeCount: 1, retweetCount: 0, createdAt: "now" }] });
+    return Response.json({ data: [{ text: "t", author: { handle: "someone" }, url: `https://example.test/t${n}`, likes: 1, retweets: 0, created_at: "now" }] });
   }
 
   /** Records the call and takes the next scripted step. */

@@ -193,8 +193,8 @@ async def create_clients() -> AsyncIterator[Clients]:
         AsyncPerplexity() as perplexity,
         AsyncMemoryClient() as mem0,
         httpx.AsyncClient(
-            base_url="https://api.twitterapi.io",
-            headers={"X-API-Key": os.environ["TWITTERIO_API_KEY"]},
+            base_url="https://api.xdataapi.io",
+            headers={"X-API-Key": os.environ["XDATAAPI_API_KEY"]},
             timeout=15,
         ) as twitter,
     ):

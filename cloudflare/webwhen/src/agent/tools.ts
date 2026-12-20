@@ -143,20 +143,21 @@ export class RunTools {
 
   twitter(query: string) {
     return this.budget.spend(async () => {
-      const url = new URL("https://api.twitterapi.io/twitter/tweet/advanced_search");
-      url.searchParams.set("query", query);
-      url.searchParams.set("queryType", "Latest");
+      const url = new URL("https://api.xdataapi.io/v1/tweets/search");
+      url.searchParams.set("q", query);
+      url.searchParams.set("product", "Latest");
+      url.searchParams.set("count", String(TWITTER_MAX_RESULTS));
       const body = await this.json("Twitter search", new Request(url, { headers: { "x-api-key": this.keys.twitter } }));
       if (isToolError(body)) return body;
-      const tweets = (body as { tweets?: unknown })?.tweets ?? [];
+      const tweets = (body as { data?: unknown })?.data ?? [];
       if (!Array.isArray(tweets)) return unreadable("Twitter");
       const out = tweets.slice(0, TWITTER_MAX_RESULTS).map((t: Record<string, unknown>) => ({
         text: String(t.text ?? ""),
-        author: String((t.author as { userName?: string } | undefined)?.userName ?? ""),
+        author: String((t.author as { handle?: string } | undefined)?.handle ?? ""),
         url: String(t.url ?? ""),
-        likes: Number(t.likeCount ?? 0),
-        retweets: Number(t.retweetCount ?? 0),
-        created_at: String(t.createdAt ?? ""),
+        likes: Number(t.likes ?? 0),
+        retweets: Number(t.retweets ?? 0),
+        created_at: String(t.created_at ?? ""),
       }));
       for (const r of out) this.record("twitter_search", r.url, `@${r.author} ${r.created_at}`, r.text);
       return out;
