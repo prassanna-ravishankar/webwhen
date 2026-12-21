@@ -7,3 +7,5 @@ node_modules
 # Generated nginx redirect config (emitted by scripts/build-nginx-redirects.mjs)
 nginx-redirects.conf
 nginx-redirects-map.conf
+
+.wrangler/
