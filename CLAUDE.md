@@ -14,16 +14,17 @@ Torale is a **grounded monitoring platform**. Users create tasks that watch for 
 
 ## Codebase
 
-**Stack**: Python FastAPI + React/TypeScript + GKE + APScheduler + Clerk Auth + Gemini (with tools: Perplexity, Parallel web systems, browser, MCP)
+**Stack**: Cloudflare Workers (TypeScript, D1, Durable Objects, Workflows, Email Sending) + Next.js + Clerk Auth + Gemini (with tools: Perplexity, Parallel web systems, browser, MCP)
 
-**Three services**:
-- `backend/` — FastAPI + APScheduler. Entry: `backend/src/torale/api/main.py`
-- `torale-agent/` — Pydantic AI monitoring agent (A2A server). Entry: `torale-agent/server.py`
-- `frontend/` — React + Vite. Entry: `frontend/src/main.tsx`
+**Services in production** (since 2026-12-20):
+- `cloudflare/webwhen/` — API, scheduler, agent and delivery in one Worker. Entry: `cloudflare/webwhen/src/index.ts`
+- `frontend/` — Next.js on Workers (OpenNext). Routes: `frontend/app/`
 
-Plus `helm/` (k8s charts), `docs-site/` (VitePress), `.github/workflows/` (CI).
+Plus `docs-site/` (VitePress on Workers), `.github/workflows/` (CI).
 
-**Architecture**: Frontend → FastAPI → APScheduler (cron) → Agent (Gemini + tools) → Notifications (Novu, webhooks)
+**Retired, awaiting deletion** (don't build on these): `backend/`, `torale-agent/`, `helm/`. GKE is scaled to zero. See `.claude/memory/project_legacy_retirement.md`.
+
+**Architecture**: Frontend → API Worker → one `WatchAgent` Durable Object per watch (schedule) → `JudgeAgent` (Gemini + tools) → `DeliverWorkflow` (Email Sending, webhooks)
 
 **Tooling**: `uv` (backend), `npm` (frontend), `vite` (docs-site), `justfile` for commands:
 - `just dev-noauth` — local dev without auth
