@@ -14,6 +14,8 @@ on:
       - 'torale-agent/**'
       # Backend tests enforce the mirrored ConnectionStatus union in this file.
       - 'frontend/src/types/index.ts'
+      # Loaded by torale-agent's eval tests.
+      - 'cloudflare/webwhen/eval/cases.yaml'
       - '.github/workflows/backend-pr.yml'
 
 jobs:
