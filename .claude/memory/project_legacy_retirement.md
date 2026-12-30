@@ -20,7 +20,8 @@ rollback path until 2027-01-03; delete nothing it needs before then.
 
 **Traps:**
 - `frontend-pr.yml` still lints `helm/`. Delete that job and its path filters
-  together with the chart.
+  together with the chart, `helmfile.yaml.gotmpl` and the `justfile` helmfile
+  recipe. The README's Deploy badge goes with `production.yml`.
 - Cloudflare redirects only run on proxied DNS records. Keep the records for those
   four hosts when cleaning up ExternalDNS, and repoint the `torale.ai` apex
   before the gateway's static IP is released.

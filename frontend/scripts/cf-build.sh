@@ -33,9 +33,10 @@ if [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
   exit 1
 fi
 
-while IFS='=' read -r key value; do
+while read -r line || [ -n "$line" ]; do
+  key="${line%%=*}"
   case "$key" in
-    NEXT_PUBLIC_*) [ -n "${!key:-}" ] || export "$key=$value" ;;
+    NEXT_PUBLIC_*) [ -n "${!key:-}" ] || export "$key=${line#*=}" ;;
   esac
 done <"$ENV_FILE"
 
