@@ -3,7 +3,6 @@
   <h1>webwhen</h1>
   <p><strong>The agent that waits for the web.</strong></p>
 
-  [![Deploy](https://github.com/prassanna-ravishankar/webwhen/actions/workflows/production.yml/badge.svg)](https://github.com/prassanna-ravishankar/webwhen/actions/workflows/production.yml)
   [![App](https://img.shields.io/badge/app-webwhen.ai-green)](https://webwhen.ai)
   [![Documentation](https://img.shields.io/badge/docs-webwhen.ai-blue)](https://docs.webwhen.ai)
   [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -166,12 +165,11 @@ Access the frontend at http://localhost:3000 after starting the dev server.
 - **Database**: PostgreSQL 16 via Docker Compose
 - **Scheduler**: APScheduler with PostgreSQL job store
 - **Agent**: Gemini-powered monitoring agent via Pydantic AI (Perplexity search + Mem0 memory)
-### Production (GKE)
-- **Infrastructure**: GKE Autopilot (clusterkit) in us-central1
-- **Database**: Cloud SQL PostgreSQL 16 (managed, zonal)
-- **Orchestration**: APScheduler + GitHub Actions CI/CD
-- **Cost**: Spot pods (60-91% savings), zonal Cloud SQL
-- **Domains**: api.webwhen.ai (API), webwhen.ai (Frontend)
+
+### Production
+- **API, scheduler and agent**: one Cloudflare Worker with D1, Durable Objects and Workflows
+- **Frontend and docs**: Cloudflare Workers
+- **Domains**: api.webwhen.ai (API), webwhen.ai (Frontend), docs.webwhen.ai (Docs)
 
 ## Features
 
@@ -187,7 +185,6 @@ Access the frontend at http://localhost:3000 after starting the dev server.
 - Clerk authentication (OAuth + email/password)
 - API key authentication
 - Frontend dashboard with task management
-- GKE deployment with cost optimization
 - **Immediate Task Execution** - Run watches instantly after creation
 - **AI-Powered Task Creation** - "Magic Input" uses LLM to generate task configuration from natural language
 - **Context-Aware Task Refinement** - "Magic Refine" updates existing tasks while preserving context
@@ -236,65 +233,17 @@ just dev-full    # Start everything
 just dev-noauth  # Start everything in no-auth mode
 ```
 
-### CI/CD (Recommended)
+### Production (Cloudflare Workers)
 
-webwhen uses **GitHub Actions** for automated CI/CD with production and branch deployments.
+CI only checks; merging to `main` deploys nothing. Each Worker is deployed by hand with `wrangler deploy`, staging first (`--env staging`) where there is one:
 
-**Setup (one-time with keyless auth):**
-```bash
-./scripts/setup-github-wif.sh
-```
+- **API**: set new secrets and apply D1 migrations, then deploy from `cloudflare/webwhen/`
+- **Frontend**: run `scripts/cf-build.sh staging|production` in `frontend/`, then deploy. Public build values live in `frontend/cf-env/`
+- **Docs**: run `npm run docs:build` in `docs-site/`, then deploy (no staging)
 
-Then add 3 GitHub secrets (outputted by script):
-- `GCP_PROJECT_ID`
-- `GCP_SERVICE_ACCOUNT`
-- `GCP_WORKLOAD_IDENTITY_PROVIDER`
+### Legacy GKE stack
 
-**Automatic deployments:**
-- **Push to `main`** → Production deployment (`torale` namespace)
-- **Push to `feat/**`, `fix/**`** → Branch deployment (`torale-{branch}` namespace)
-- **Pull Request** → Build and scan only (no deployment)
-
-**Branch management:**
-```bash
-just list-branches              # List all branch deployments
-just cleanup-branch feat-auth   # Delete specific branch
-just cleanup-old-branches       # Delete branches >7 days old
-```
-
-**Workflows:**
-- `.github/workflows/production.yml` - Production deployment
-- `.github/workflows/branch.yml` - Branch deployments
-- `.github/workflows/pr.yml` - PR checks
-- `.github/workflows/build.yml` - Reusable build/scan job
-
-**Features:**
-- ✅ Parallel Docker builds (3x matrix jobs)
-- ✅ Security scanning with Trivy
-- ✅ Automated Helmfile deployment to GKE
-- ✅ Health checks and rollout verification
-- ✅ Isolated branch test environments
-
-### Production (GKE ClusterKit)
-
-**Prerequisites:** gcloud CLI, kubectl, helm, helmfile
-
-```bash
-# One-time setup
-just k8s-auth       # Get cluster credentials
-just k8s-setup      # Create Cloud SQL + IAM
-
-# Manual deploy (if not using CI/CD)
-just k8s-deploy-all # Deploy webwhen
-
-# Manage
-just k8s-status     # Check deployment status
-just k8s-logs-api   # View API logs
-```
-
-**Access:**
-- Frontend: https://webwhen.ai
-- API: https://api.webwhen.ai
+Scaled to zero and awaiting deletion. Don't deploy it: that would start the old scheduler alongside Cloudflare. To roll back, follow `cloudflare/data/ROLLBACK.md`.
 
 ## How Grounded Search Works
 

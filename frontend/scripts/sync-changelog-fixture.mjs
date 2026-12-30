@@ -7,12 +7,9 @@
 // Three execution contexts:
 //   1. Local dev (`npm run build` from a checkout): `../cloudflare/
 //      webwhen/static/changelog.json` is reachable; copy it.
-//   2. CI build (.github/workflows/{staging,production}.yml): a pre-step
-//      copies the fixture into `frontend/.changelog-fixture.json` BEFORE
-//      `docker build`, so by the time the Docker builder runs this script
-//      via npm's prebuild hook, the destination already exists and the
-//      source is unreachable (../cloudflare/ is outside the build context).
-//      We detect that and no-op.
+//   2. Docker build: ../cloudflare/ is outside the build context, so the
+//      source is unreachable. If the fixture was copied into frontend/
+//      before `docker build`, we detect that and no-op.
 //   3. PR CI (frontend-pr.yml): no fixture staged (parity build only,
 //      doesn't push). The build-time fallback returns [] in that case.
 //
