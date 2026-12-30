@@ -102,7 +102,9 @@ def test_empty_notification_matches_production_no_trigger_semantics():
 
 
 def test_static_dataset_loads_decision_regressions():
-    dataset = load_dataset(Path(__file__).parents[2] / "cloudflare" / "webwhen" / "eval" / "cases.yaml")
+    dataset = load_dataset(
+        Path(__file__).parents[2] / "cloudflare" / "webwhen" / "eval" / "cases.yaml"
+    )
     decision_cases = [
         case
         for case in dataset.cases
