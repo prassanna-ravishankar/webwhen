@@ -35,7 +35,7 @@ For cross-cutting questions ("what touches X?", "where does data flow?"), use gr
 
 ## Development Flow
 
-**CI only checks.** Merging to main deploys nothing: the old GKE deploy workflows are disabled. Workers are deployed by hand, staging first where there is one. A bare `wrangler deploy` is production; staging is `--env staging`. API: set new secrets and apply D1 migrations, then deploy from `cloudflare/webwhen/`. Frontend: `scripts/cf-build.sh staging|production`, then deploy. Docs: `npm run docs:build`, then deploy (no staging).
+**CI only checks.** Merging to main deploys nothing. Workers are deployed by hand, staging first where there is one. A bare `wrangler deploy` is production; staging is `--env staging`. API: set new secrets and apply D1 migrations, then deploy from `cloudflare/webwhen/`. Frontend: `scripts/cf-build.sh staging|production`, then deploy. Docs: `npm run docs:build`, then deploy (no staging).
 
 **Common workflow**:
 1. Create branch
@@ -45,7 +45,7 @@ For cross-cutting questions ("what touches X?", "where does data flow?"), use gr
 5. Gemini reviews PR automatically - address feedback
 6. Merge when green
 
-**Workflows**: `.github/workflows/` - `backend-pr.yml` + `frontend-pr.yml` (checks), `cloudflare-pr.yml`, `docs-pr.yml` (checks); `production.yml` and `staging.yml` are the disabled GKE deploys. The frontend's `NEXT_PUBLIC_*` values live in `frontend/cf-env/`
+**Workflows**: `.github/workflows/` - `backend-pr.yml` + `frontend-pr.yml` (checks), `cloudflare-pr.yml`, `docs-pr.yml` (checks). The frontend's `NEXT_PUBLIC_*` values live in `frontend/cf-env/`
 
 ## Design Principles
 
