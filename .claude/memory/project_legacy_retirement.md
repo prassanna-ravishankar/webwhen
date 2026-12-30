@@ -9,7 +9,7 @@ type: project
 Production moved to Cloudflare on 2026-12-20. GKE stays at zero replicas as the
 rollback path until 2027-01-03; delete nothing it needs before then.
 
-**Prepared on 2026-12-30** (check that each PR has merged and deployed):
+**Opened as PRs on 2026-12-30** (check that each has merged and deployed):
 - #502 moves the changelog and eval cases out of `backend/` and `torale-agent/`.
 - #503 retires the Python SDK docs. `webwhen` was never published to PyPI.
 - #504 adds email opt-out to the Worker.
@@ -19,6 +19,9 @@ rollback path until 2027-01-03; delete nothing it needs before then.
   `~/.local/state/webwhen-archive-20261230/`.
 
 **Traps:**
+- Cloudflare redirects only run on proxied DNS records. Keep the records for those
+  four hosts when cleaning up ExternalDNS, and repoint the `torale.ai` apex
+  before the gateway's static IP is released.
 - Those four redirects are HTTPRoute filters on the GKE gateway, so they work
   with no pods. Uninstalling the Helm release before clusterkit #71 is applied
   breaks them.

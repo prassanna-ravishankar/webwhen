@@ -14,7 +14,7 @@ Torale is a **grounded monitoring platform**. Users create tasks that watch for 
 
 ## Codebase
 
-**Stack**: Cloudflare Workers (TypeScript, D1, Durable Objects, Workflows, Email Sending) + Next.js + Clerk Auth + Gemini (with tools: Perplexity, Parallel web systems, browser, MCP)
+**Stack**: Cloudflare Workers (TypeScript, D1, Durable Objects, Workflows, Email Sending) + Next.js + Clerk Auth + Gemini (with tools: Perplexity search, Parallel search, URL fetch; no browser or connector watches yet)
 
 **Services in production** (since 2026-12-20):
 - `cloudflare/webwhen/` — API, scheduler, agent and delivery in one Worker. Entry: `cloudflare/webwhen/src/index.ts`
@@ -27,7 +27,7 @@ Plus `docs-site/` (VitePress on Workers), `.github/workflows/` (CI).
 **Architecture**: Frontend → API Worker → one `WatchAgent` Durable Object per watch (schedule) → `JudgeAgent` (Gemini + tools) → `DeliverWorkflow` (Email Sending, webhooks)
 
 **Tooling**: `uv` (backend), `npm` (frontend), `vite` (docs-site), `justfile` for commands:
-- `just dev-noauth` — local dev without auth
+- `just dev-noauth` — local dev without auth (still runs the legacy Python stack)
 - `just test` — run tests
 - `just lint` — lint backend + frontend + TypeScript
 
@@ -35,7 +35,7 @@ For cross-cutting questions ("what touches X?", "where does data flow?"), use gr
 
 ## Development Flow
 
-**CI handles everything**: Build, test, deploy. Push to branch triggers checks, merge to main deploys to prod.
+**CI only checks.** Merging to main deploys nothing: the old GKE deploy workflows are disabled. Workers are deployed by hand with `wrangler deploy` (API and docs) and the OpenNext build (frontend), staging first. Apply D1 migrations and set new secrets before the API Worker.
 
 **Common workflow**:
 1. Create branch
@@ -45,7 +45,7 @@ For cross-cutting questions ("what touches X?", "where does data flow?"), use gr
 5. Gemini reviews PR automatically - address feedback
 6. Merge when green
 
-**Workflows**: `.github/workflows/` - `backend-pr.yml` + `frontend-pr.yml` (checks), `production.yml` (prod), `staging.yml` (staging)
+**Workflows**: `.github/workflows/` - `backend-pr.yml` + `frontend-pr.yml` (checks), `cloudflare-pr.yml`, `docs-pr.yml` (checks); `production.yml` and `staging.yml` are the disabled GKE deploys
 
 ## Design Principles
 
@@ -106,8 +106,8 @@ docs: documentation
 refactor: code change that neither fixes nor adds
 ```
 
-### Agent-Backend Schema Contract
-`MonitoringResponse` model is duplicated between `torale-agent/models.py` and `backend/src/torale/scheduler/models.py`. Keep them in sync manually when changing fields. Backend validates agent responses via Pydantic at runtime.
+### Agent-Backend Schema Contract (legacy Python stack only)
+`MonitoringResponse` model is duplicated between `torale-agent/models.py` and `backend/src/webwhen/scheduler/models.py`. Keep them in sync manually when changing fields. Backend validates agent responses via Pydantic at runtime.
 
 ### Changelog Management
 
@@ -132,12 +132,12 @@ This file is:
 
 | What | Where |
 |------|-------|
-| Agent service | `torale-agent/server.py` (A2A server entry); `torale-agent/agent.py` builds the Pydantic AI agent |
-| Agent run | `just dev-noauth` (included in docker compose) or `cd torale-agent && uv run uvicorn server:app --host 0.0.0.0 --port 8001` |
-| Agent call | `curl -X POST http://localhost:8001/ -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":"1","method":"message/send","params":{"message":{"kind":"message","messageId":"msg-001","role":"user","parts":[{"kind":"text","text":"YOUR PROMPT"}]}}}'` |
-| Agent poll | `curl -X POST http://localhost:8001/ -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":"2","method":"tasks/get","params":{"id":"TASK_ID"}}'` |
-| API endpoints | `backend/src/torale/api/routers/` |
-| Migrations | `backend/alembic/versions/` |
+| Agent | `cloudflare/webwhen/src/agent/`; scheduling in `cloudflare/webwhen/src/watch/` |
+| Legacy agent run | `just dev-noauth` (included in docker compose) or `cd torale-agent && uv run uvicorn server:app --host 0.0.0.0 --port 8001` |
+| Legacy agent call | `curl -X POST http://localhost:8001/ -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":"1","method":"message/send","params":{"message":{"kind":"message","messageId":"msg-001","role":"user","parts":[{"kind":"text","text":"YOUR PROMPT"}]}}}'` |
+| Legacy agent poll | `curl -X POST http://localhost:8001/ -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":"2","method":"tasks/get","params":{"id":"TASK_ID"}}'` |
+| API endpoints | `cloudflare/webwhen/src/api/` |
+| Migrations | `cloudflare/webwhen/migrations/` (D1) |
 | UI components | `frontend/src/components/torale/` |
 | Changelog | `backend/static/changelog.json` (backend serves, frontend fetches) |
 | Architecture | `docs-site/architecture/` |
