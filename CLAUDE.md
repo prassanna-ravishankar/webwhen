@@ -45,7 +45,7 @@ For cross-cutting questions ("what touches X?", "where does data flow?"), use gr
 5. Gemini reviews PR automatically - address feedback
 6. Merge when green
 
-**Workflows**: `.github/workflows/` - `backend-pr.yml` + `frontend-pr.yml` (checks), `cloudflare-pr.yml`, `docs-pr.yml` (checks); `production.yml` and `staging.yml` are the disabled GKE deploys, but `cf-build.sh` still reads the frontend's `NEXT_PUBLIC_*` values from them
+**Workflows**: `.github/workflows/` - `backend-pr.yml` + `frontend-pr.yml` (checks), `cloudflare-pr.yml`, `docs-pr.yml` (checks); `production.yml` and `staging.yml` are the disabled GKE deploys. The frontend's `NEXT_PUBLIC_*` values live in `frontend/cf-env/`
 
 ## Design Principles
 

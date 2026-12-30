@@ -19,10 +19,8 @@ rollback path until 2027-01-03; delete nothing it needs before then.
   `~/.local/state/webwhen-archive-20261230/`.
 
 **Traps:**
-- `frontend/scripts/cf-build.sh` reads `NEXT_PUBLIC_*` values from
-  `production.yml` and `staging.yml`, and `check-public-env-parity.sh` compares
-  them with the Helm values. Move the values and update the check before deleting
-  those workflows or `helm/`, or frontend builds fail.
+- `frontend-pr.yml` still lints `helm/`. Delete that job and its path filters
+  together with the chart.
 - Cloudflare redirects only run on proxied DNS records. Keep the records for those
   four hosts when cleaning up ExternalDNS, and repoint the `torale.ai` apex
   before the gateway's static IP is released.
