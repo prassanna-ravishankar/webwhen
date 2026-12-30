@@ -19,14 +19,16 @@ export const REDIRECTS: RedirectRule[] = [
   { kind: 'exact', from: '/architecture/temporal-workflows', to: '/architecture/task-state-machine', code: 301 },
   { kind: 'exact', from: '/architecture/state-tracking', to: '/architecture/task-state-machine', code: 301 },
   { kind: 'exact', from: '/architecture/overview', to: '/api/overview', code: 301 },
-  { kind: 'exact', from: '/architecture/executors', to: '/sdk/examples', code: 301 },
+  { kind: 'exact', from: '/architecture/executors', to: '/api/overview', code: 301 },
   { kind: 'exact', from: '/architecture/database-schema', code: 410 },
 
   { kind: 'exact', from: '/getting-started/web-dashboard', to: '/getting-started', code: 301 },
   { kind: 'exact', from: '/getting-started/self-hosted', code: 410 },
+  { kind: 'exact', from: '/getting-started/sdk', to: '/api/overview', code: 301 },
 
   { kind: 'prefix', prefix: '/deployment', code: 410 },
   { kind: 'prefix', prefix: '/self-hosted', code: 410 },
   { kind: 'prefix', prefix: '/contributing', code: 410 },
-  { kind: 'prefix', prefix: '/cli', to: '/sdk/quickstart', code: 301 },
+  { kind: 'prefix', prefix: '/cli', to: '/api/overview', code: 301 },
+  { kind: 'prefix', prefix: '/sdk', to: '/api/overview', code: 301 },
 ];

@@ -1,6 +1,6 @@
 ---
 layout: home
-description: webwhen developer documentation. REST API and Python SDK for the agent that watches the open web and tells you when something matters.
+description: webwhen developer documentation. REST API for the agent that watches the open web and tells you when something matters.
 
 hero:
   name: webwhen docs
@@ -25,25 +25,21 @@ webwhen runs scheduled grounded-search executions, evaluates the results against
 
 ## Example
 
-```python
-from webwhen import Webwhen
-
-client = Webwhen()
-
+```bash
 # Create a watch
-task = client.tasks.create(
-    search_query="When is the iPhone 17 being released?",
-    condition_description="Apple has announced a specific release date",
-    schedule="0 9 * * *"  # Daily at 9 AM
-)
+curl -X POST https://api.webwhen.ai/api/v1/tasks \
+  -H "Authorization: Bearer $WEBWHEN_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "search_query": "When is the next iPhone being released?",
+    "condition_description": "Apple has announced a specific release date"
+  }'
 
-# Check results
-executions = client.tasks.get_executions(task.id)
-if executions[0].notification:
-    print(executions[0].result["answer"])
+# See when the condition was met
+curl https://api.webwhen.ai/api/v1/tasks/$WATCH_ID/notifications \
+  -H "Authorization: Bearer $WEBWHEN_API_KEY"
 ```
 
 ## Interfaces
 
-- [Python SDK](/getting-started/sdk) — client library for Python applications
 - [REST API](/api/overview) — HTTP API reference

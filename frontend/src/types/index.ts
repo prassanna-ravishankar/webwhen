@@ -263,7 +263,7 @@ export interface NotificationSend {
 }
 
 /**
- * API Key for SDK authentication
+ * API key for programmatic access
  */
 export interface ApiKey {
   id: string;

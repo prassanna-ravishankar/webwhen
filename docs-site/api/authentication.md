@@ -25,9 +25,9 @@ Used for browser-based authentication in the web dashboard.
 
 **No manual setup required** — handled automatically by the web dashboard.
 
-### 2. API keys (SDK)
+### 2. API keys
 
-Used for programmatic access via the Python SDK.
+Used for programmatic access to the REST API.
 
 **Key format:**
 ```
