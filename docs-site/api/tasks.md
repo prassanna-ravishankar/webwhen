@@ -88,6 +88,7 @@ curl -X POST https://api.webwhen.ai/api/v1/tasks/ \
   -H "Authorization: Bearer sk_..." \
   -H "Content-Type: application/json" \
   -d '{
+    "name": "iPhone release date",
     "search_query": "When is the next iPhone release?",
     "condition_description": "A specific date has been announced"
   }'

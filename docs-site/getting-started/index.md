@@ -28,7 +28,7 @@ The agent decides when to look next, so there is no schedule to set.
 
 ## 3. Hear about it
 
-webwhen emails you when the condition is met. To receive a signed HTTP request instead, set up a webhook in your notification settings. [How webhooks are delivered](/api/notifications#webhook-delivery-and-retries).
+webwhen emails you when the condition is met. To receive a signed HTTP request instead, add `"notifications": [{"type": "webhook", "url": "https://..."}]` when you create the watch. See the [notification config](/api/tasks#notification-config-object).
 
 [API Reference →](/api/overview)
 
