@@ -82,7 +82,7 @@ describe("what emails carry", () => {
     const url = (await unsubscribeUrl(API, SECRET, "u1"))!;
     for (const mail of [renderConditionMet({ task_name: "W" }, url), renderWelcome({ task_name: "W" }, url)]) {
       expect(mail.headers).toEqual({ "List-Unsubscribe": `<${url}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
-      expect(mail.html).toContain(`href="${url.replace("&", "&amp;")}"`);
+      expect(mail.html).toContain(`href="${url.replaceAll("&", "&amp;")}"`);
       expect(mail.text).toContain(`Unsubscribe: ${url}`);
     }
     const plain = renderConditionMet({ task_name: "W" });
