@@ -19,7 +19,7 @@ app.add_typer(eval_app, name="eval")
 
 console = Console()
 
-CASES_PATH = Path(__file__).parent / "evals" / "cases.yaml"
+CASES_PATH = Path(__file__).parents[1] / "cloudflare" / "webwhen" / "eval" / "cases.yaml"
 GENERATED_DIR = Path(__file__).parent / "evals" / "generated"
 
 

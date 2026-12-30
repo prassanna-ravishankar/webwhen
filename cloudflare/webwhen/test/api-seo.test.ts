@@ -2,7 +2,7 @@
 // crawlers and the frontend's changelog page read.
 import { beforeAll, describe, expect, it } from "vitest";
 
-import changelog from "../../../backend/static/changelog.json";
+import changelog from "../static/changelog.json";
 import { changelogRss, robotsTxt } from "../src/api/seo";
 import { apiEnv, call, setupApi } from "./api-helpers";
 

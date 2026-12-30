@@ -110,22 +110,22 @@ refactor: code change that neither fixes nor adds
 
 ### Changelog Management
 
-**Source of Truth**: `backend/static/changelog.json`
+**Source of Truth**: `cloudflare/webwhen/static/changelog.json`
 
 This file is:
-- Served by backend as static file at `/static/changelog.json`
-- Used by backend to generate RSS feed at `/changelog.xml`
+- Bundled into the Cloudflare Worker and served at `/static/changelog.json`
+- Used by the Worker to generate the RSS feed at `/changelog.xml`
 - Fetched by frontend and displayed on `/changelog` page
 
 **To update changelog**:
-1. Edit `backend/static/changelog.json`
+1. Edit `cloudflare/webwhen/static/changelog.json`
 2. Commit
 3. Deploy - all three endpoints update automatically:
    - https://api.webwhen.ai/static/changelog.json (JSON)
    - https://webwhen.ai/changelog.xml (RSS)
    - https://webwhen.ai/changelog (Frontend UI)
 
-**Architecture**: Backend owns the data, frontend consumes it via fetch at runtime.
+**Architecture**: The API Worker owns the data, frontend consumes it via fetch at runtime.
 
 ## Quick Pointers
 
@@ -138,7 +138,7 @@ This file is:
 | API endpoints | `backend/src/torale/api/routers/` |
 | Migrations | `backend/alembic/versions/` |
 | UI components | `frontend/src/components/torale/` |
-| Changelog | `backend/static/changelog.json` (backend serves, frontend fetches) |
+| Changelog | `cloudflare/webwhen/static/changelog.json` (API Worker serves, frontend fetches) |
 | Architecture | `docs-site/architecture/` |
 
 ## Commits

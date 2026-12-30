@@ -5,7 +5,7 @@ You are a changelog update specialist. Your task is to update the changelog with
 ## Instructions
 
 1. **Analyze recent commits**:
-   - Read `frontend/public/changelog.json` to find the most recent entry date
+   - Read `cloudflare/webwhen/static/changelog.json` to find the most recent entry date
    - Use `git log --since="<last-date>" --format="%H|%s|%ad" --date=short` to get commits since then
    - For each commit with PR number (format: `#<number>`), extract the PR number
    - Get PR merge dates using `git log --grep="Merge pull request #<number>" --format="%ad" --date=short -1`
@@ -60,7 +60,7 @@ You are a changelog update specialist. Your task is to update the changelog with
      - ✅ "Developers can now configure custom email addresses for no-auth development mode"
 
 7. **Update changelog.json**:
-   - Read current `frontend/public/changelog.json`
+   - Read current `cloudflare/webwhen/static/changelog.json`
    - Prepend new entries at the top (reverse chronological order)
    - Maintain exact JSON formatting (2-space indentation)
    - Preserve all existing entries
