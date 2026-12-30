@@ -6,7 +6,7 @@ Torale is a **grounded monitoring platform**. Users create tasks that watch for 
 
 **Scale**: Early-stage, small user base. This doc assumes single-developer velocity. Revisit if team or user scale increases significantly.
 
-**Domain**: webwhen.ai (prod), staging.webwhen.ai (staging). The legacy `torale.ai` / `staging.torale.ai` hostnames 301-redirect for legacy clients.
+**Domain**: webwhen.ai (prod), staging.webwhen.ai (staging). The legacy `torale.ai` hostname 301-redirects for legacy clients.
 
 **Memory**: `.claude/memory/` stores project context (design decisions, gotchas, legacy data notes) that doesn't belong in git commit history -- read it, keep it current, commit it with your changes.
 
@@ -35,7 +35,7 @@ For cross-cutting questions ("what touches X?", "where does data flow?"), use gr
 
 ## Development Flow
 
-**CI only checks.** Merging to main deploys nothing: the old GKE deploy workflows are disabled. Workers are deployed by hand with `wrangler deploy` (API and docs) and the OpenNext build (frontend), staging first. Apply D1 migrations and set new secrets before the API Worker.
+**CI only checks.** Merging to main deploys nothing: the old GKE deploy workflows are disabled. Workers are deployed by hand, staging first where there is one. A bare `wrangler deploy` is production; staging is `--env staging`. API: set new secrets and apply D1 migrations, then deploy from `cloudflare/webwhen/`. Frontend: `scripts/cf-build.sh staging|production`, then deploy. Docs: `npm run docs:build`, then deploy (no staging).
 
 **Common workflow**:
 1. Create branch
@@ -45,7 +45,7 @@ For cross-cutting questions ("what touches X?", "where does data flow?"), use gr
 5. Gemini reviews PR automatically - address feedback
 6. Merge when green
 
-**Workflows**: `.github/workflows/` - `backend-pr.yml` + `frontend-pr.yml` (checks), `cloudflare-pr.yml`, `docs-pr.yml` (checks); `production.yml` and `staging.yml` are the disabled GKE deploys
+**Workflows**: `.github/workflows/` - `backend-pr.yml` + `frontend-pr.yml` (checks), `cloudflare-pr.yml`, `docs-pr.yml` (checks); `production.yml` and `staging.yml` are the disabled GKE deploys, but `cf-build.sh` still reads the frontend's `NEXT_PUBLIC_*` values from them
 
 ## Design Principles
 
