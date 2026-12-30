@@ -67,7 +67,7 @@ All requests go to `https://api.webwhen.ai/api/v1` with `Authorization: Bearer s
 ### Create a watch
 
 ```bash
-curl -X POST https://api.webwhen.ai/api/v1/tasks \
+curl -X POST https://api.webwhen.ai/api/v1/tasks/ \
   -H "Authorization: Bearer sk_..." \
   -H "Content-Type: application/json" \
   -d '{
@@ -89,7 +89,7 @@ curl -X POST https://api.webwhen.ai/api/v1/tasks \
 ### List watches
 
 ```bash
-curl https://api.webwhen.ai/api/v1/tasks \
+curl https://api.webwhen.ai/api/v1/tasks/ \
   -H "Authorization: Bearer sk_..."
 ```
 

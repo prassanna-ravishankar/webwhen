@@ -135,7 +135,7 @@ export const ApiKeyManagementSection: React.FC = () => {
           <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" style={{ color: 'var(--ww-warn)' }} />
           <span>
             API keys are a developer feature. Contact support to request developer access for
-            programmatic SDK use.
+            programmatic API use.
           </span>
         </div>
       </div>

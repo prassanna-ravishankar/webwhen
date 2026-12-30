@@ -8,7 +8,7 @@ description: Watch lifecycle — active, paused, completed states. How transitio
 A webwhen watch has a small, explicit state machine. This replaces the ad-hoc "is it running?" boolean that would otherwise creep into several places.
 
 ::: tip Naming during the transition
-The database table is still called `tasks`, the enum is still `TaskState`, and routes still use `/api/v1/tasks`. The product is now webwhen; rename of internal modules and endpoints is a later phase.
+The database table is still called `tasks`, the enum is still `TaskState`, and routes still use `/api/v1/tasks/`. The product is now webwhen; rename of internal modules and endpoints is a later phase.
 :::
 
 ## States

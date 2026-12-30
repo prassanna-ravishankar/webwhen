@@ -3,7 +3,6 @@
   <h1>webwhen</h1>
   <p><strong>The agent that waits for the web.</strong></p>
 
-  [![PyPI version](https://badge.fury.io/py/webwhen.svg)](https://badge.fury.io/py/webwhen)
   [![Deploy](https://github.com/prassanna-ravishankar/webwhen/actions/workflows/production.yml/badge.svg)](https://github.com/prassanna-ravishankar/webwhen/actions/workflows/production.yml)
   [![App](https://img.shields.io/badge/app-webwhen.ai-green)](https://webwhen.ai)
   [![Documentation](https://img.shields.io/badge/docs-webwhen.ai-blue)](https://docs.webwhen.ai)
@@ -14,7 +13,7 @@
 
 Tell webwhen what to watch for in plain English. It searches the web on a schedule, evaluates the evidence, and tells you the moment your condition is met.
 
-> **Note on naming.** The SDK ships as `webwhen`. The old `torale` package on PyPI (0.0.2) predates the rename and is no longer maintained. The `torale` import, `TORALE_*` environment variable and `~/.torale/config.json` fallbacks were removed in November 2026. The k8s namespace (`torale`) stays put; it is internal-only.
+> **Note on naming.** webwhen was called Torale. The old `torale` package on PyPI (0.0.2) is no longer maintained, and there is no Python SDK: use the REST API. The k8s namespace (`torale`) stays put; it is internal-only.
 
 ## Use Cases
 
@@ -24,11 +23,7 @@ Tell webwhen what to watch for in plain English. It searches the web on a schedu
 - **Event Tracking**: "Let me know when GPT-5 launch date is confirmed"
 - **Price Monitoring**: "Tell me when iPhone 15 price drops below $500"
 
-## Installation
-
-```bash
-pip install webwhen
-```
+## Getting Started
 
 Get started at **[webwhen.ai](https://webwhen.ai)** or see the [Quick Start](#quick-start) guide below.
 
@@ -49,221 +44,27 @@ The fastest way to get started is using the hosted service at **[webwhen.ai](htt
 2. **Create watches** via the web dashboard
 3. **Get notified** when conditions are met
 
-### Option 2: Use the Python SDK
+### Option 2: Use the REST API
 
-Integrate webwhen into your Python applications for programmatic watch management.
-
-#### Installation
+API keys need developer access. Sign up at https://webwhen.ai, ask support for the developer role, then create a key in Settings.
 
 ```bash
-pip install webwhen
+# Create a watch
+curl -X POST https://api.webwhen.ai/api/v1/tasks/ \
+  -H "Authorization: Bearer $WEBWHEN_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "iPhone release date",
+    "search_query": "When is the next iPhone being released?",
+    "condition_description": "Apple has announced a specific release date"
+  }'
+
+# See when the condition was met
+curl https://api.webwhen.ai/api/v1/tasks/$WATCH_ID/notifications \
+  -H "Authorization: Bearer $WEBWHEN_API_KEY"
 ```
 
-#### Authentication
-
-The SDK requires developer access. To get an API key:
-
-1. Sign up at https://webwhen.ai
-2. Contact support to request developer access (adds `role: "developer"` to your account)
-3. Go to Settings → API Access and generate an API key
-4. Configure the SDK with your API key
-
-#### Quick Start - Synchronous Client
-
-```python
-from webwhen import Webwhen
-
-# Option 1: Environment variable (recommended for development)
-# export WEBWHEN_API_KEY=sk_...
-client = Webwhen()  # Auto-discovers from environment
-
-# Option 2: Explicit API key (useful for testing, not recommended for production)
-client = Webwhen(api_key="sk_your_api_key_here")
-
-# Create a monitoring task
-task = client.tasks.create(
-    name="iPhone Release Monitor",
-    search_query="When is the next iPhone being released?",
-    condition_description="A specific release date has been announced",
-    notifications=[
-        {"type": "webhook", "url": "https://myapp.com/alert"}
-    ]
-)
-
-print(f"Created task: {task.id}")
-```
-
-#### Async Client
-
-For better performance with concurrent operations:
-
-```python
-import asyncio
-from webwhen import WebwhenAsync
-
-async def main():
-    async with WebwhenAsync(api_key="sk_...") as client:
-        # Create multiple tasks concurrently
-        task1 = client.tasks.create(
-            name="iPhone Monitor",
-            search_query="When is iPhone 16 being released?",
-            condition_description="A specific date is announced"
-        )
-        task2 = client.tasks.create(
-            name="PS5 Stock Monitor",
-            search_query="Is PS5 in stock at Best Buy?",
-            condition_description="PS5 is available for purchase"
-        )
-
-        # Wait for both to complete
-        tasks = await asyncio.gather(task1, task2)
-        print(f"Created {len(tasks)} tasks")
-
-asyncio.run(main())
-```
-
-#### API Reference
-
-**Task Management**
-
-```python
-# List all tasks
-tasks = client.tasks.list(active=True)
-
-# Get specific task
-task = client.tasks.get(task_id="550e8400-...")
-
-# Update task
-task = client.tasks.update(
-    task_id="550e8400-...",
-    name="New Name",
-    state="paused"  # "active", "paused", or "completed"
-)
-
-# Delete task
-client.tasks.delete(task_id="550e8400-...")
-
-# Manual execution (test run)
-execution = client.tasks.execute(task_id="550e8400-...")
-print(execution.status)  # "pending", "running", "success", "failed"
-```
-
-**Execution History & Notifications**
-
-```python
-# Get all executions
-executions = client.tasks.executions(task_id="550e8400-...", limit=100)
-for exec in executions:
-    print(f"{exec.started_at}: {exec.status}")
-
-# Get only notifications (condition met)
-notifications = client.tasks.notifications(task_id="550e8400-...", limit=10)
-for notif in notifications:
-    print(f"{notif.started_at}: {notif.notification}")
-```
-
-**Fluent Builder API**
-
-For a more expressive syntax:
-
-```python
-from webwhen import monitor
-
-task = (monitor("When is iPhone 16 being released?")
-    .when("A specific release date is announced")
-    .check_every("6 hours")  # Human-readable schedules
-    .notify(webhook="https://myapp.com/alert")
-    .named("iPhone Release Monitor")
-    .create())
-```
-
-**Notification Configuration**
-
-```python
-# Webhook notifications
-task = client.tasks.create(
-    name="Bitcoin Alert",
-    search_query="Bitcoin price USD",
-    condition_description="Price exceeds $50,000",
-    notifications=[
-        {"type": "webhook", "url": "https://myapp.com/webhook"}
-    ]
-)
-
-# Email notifications (requires verified email)
-task = client.tasks.create(
-    name="Job Alert",
-    search_query="Software Engineer jobs in NYC",
-    condition_description="New positions posted",
-    notifications=[
-        {"type": "email", "address": "you@example.com"}
-    ]
-)
-
-# Multiple notification channels
-task = client.tasks.create(
-    name="Multi-channel Alert",
-    search_query="Product launch announcement",
-    condition_description="Official announcement is made",
-    notifications=[
-        {"type": "email", "address": "you@example.com"},
-        {"type": "webhook", "url": "https://myapp.com/webhook"}
-    ]
-)
-```
-
-**Environment Configuration**
-
-```bash
-# Production (default)
-export WEBWHEN_API_KEY=sk_your_api_key_here
-
-# Local development with authentication
-export WEBWHEN_API_KEY=sk_local_key
-export WEBWHEN_DEV=1  # Uses http://localhost:8000
-
-# Local development without authentication
-export WEBWHEN_NOAUTH=1  # Skips auth, uses localhost
-
-# Custom API URL
-export WEBWHEN_API_URL=https://custom.domain.com
-```
-
-**Context Managers**
-
-Both sync and async clients support context managers for automatic cleanup:
-
-```python
-# Synchronous
-with Webwhen() as client:
-    tasks = client.tasks.list()
-
-# Asynchronous
-async with WebwhenAsync() as client:
-    tasks = await client.tasks.list()
-```
-
-**Error Handling**
-
-```python
-from webwhen.sdk.exceptions import (
-    AuthenticationError,
-    NotFoundError,
-    ValidationError,
-    APIError
-)
-
-try:
-    task = client.tasks.create(...)
-except AuthenticationError:
-    print("Invalid API key or not authenticated")
-except ValidationError as e:
-    print(f"Invalid input: {e}")
-except NotFoundError:
-    print("Resource not found")
-except APIError as e:
-    print(f"API error: {e.status_code} - {e.message}")
-```
+See the [API reference](https://docs.webwhen.ai/api/overview) for every endpoint.
 
 ### Option 3: Self-Hosted Setup
 
@@ -308,7 +109,7 @@ cd frontend && npm run dev
 #### 5. Or use the API directly
 ```bash
 # Use your API key from the web dashboard
-curl -X POST http://localhost:8000/api/v1/tasks \
+curl -X POST http://localhost:8000/api/v1/tasks/ \
   -H "Authorization: Bearer sk_your_api_key_here" \
   -H "Content-Type: application/json" \
   -d '{
@@ -343,7 +144,7 @@ npm run dev
 - **Dashboard**: View and manage all watches
 - **Task Creation**: Create new watches with search queries and conditions
 - **Task Details**: View execution history, notifications, and state changes
-- **API Key Management**: Generate API keys for SDK access
+- **API Key Management**: Generate API keys for API access
 - **Real-time Updates**: Auto-refresh execution status
 - **Toast Notifications**: User feedback for all actions
 
@@ -384,7 +185,7 @@ Access the frontend at http://localhost:3000 after starting the dev server.
 - In-app notifications endpoint
 - Task templates for common use cases
 - Clerk authentication (OAuth + email/password)
-- API key authentication for SDK
+- API key authentication
 - Frontend dashboard with task management
 - GKE deployment with cost optimization
 - **Immediate Task Execution** - Run watches instantly after creation
@@ -511,15 +312,15 @@ just k8s-logs-api   # View API logs
 ```
 POST   /auth/sync-user                     # Sync Clerk user to database (auto-called)
 GET    /auth/me                            # Get current user info
-POST   /auth/api-keys                      # Generate API key for SDK
+POST   /auth/api-keys                      # Generate API key
 GET    /auth/api-keys                      # List user's API keys
 DELETE /auth/api-keys/{id}                 # Revoke API key
 ```
 
 ### Tasks
 ```
-POST   /api/v1/tasks                       # Create monitoring task
-GET    /api/v1/tasks                       # List tasks
+POST   /api/v1/tasks/                       # Create monitoring task
+GET    /api/v1/tasks/                       # List tasks
 GET    /api/v1/tasks/{id}                  # Get task details
 PUT    /api/v1/tasks/{id}                  # Update task
 DELETE /api/v1/tasks/{id}                  # Delete task + schedule

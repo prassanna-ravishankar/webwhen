@@ -241,14 +241,14 @@ Returned when an external dependency (such as Clerk) is unavailable.
 
 ```bash
 # Verbose curl output shows status code and headers
-curl -v -X GET https://api.webwhen.ai/api/v1/tasks \
+curl -v -X GET https://api.webwhen.ai/api/v1/tasks/ \
   -H "Authorization: Bearer sk_..."
 ```
 
 ### Common mistakes
 
 1. **Sending `schedule` in create or update.** Schedule isn't user-settable; the agent decides cadence.
-2. **Expecting a pagination wrapper on list endpoints.** `GET /api/v1/tasks` and the executions endpoint return bare arrays.
+2. **Expecting a pagination wrapper on list endpoints.** `GET /api/v1/tasks/` and the executions endpoint return bare arrays.
 3. **Using `GET /api/v1/notifications`.** This endpoint doesn't exist. Use `/api/v1/notifications/sends` for send history or `/api/v1/tasks/{id}/notifications` for per-watch trigger feed.
 4. **Trying to access private watches without auth.** Returns 404, not 403.
 

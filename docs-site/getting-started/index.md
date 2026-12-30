@@ -1,33 +1,36 @@
 ---
-description: Get started with webwhen. Integrate via the Python SDK or REST API.
+description: Get started with webwhen. Create an API key and make your first watch over the REST API.
 ---
 
 # Getting Started
 
-Choose how you want to integrate with webwhen.
+Integrate with webwhen over its REST API, from any language that can make an HTTP request.
 
-## Python SDK
+## 1. Get an API key
 
-Programmatic access through a Python client library.
+Create one in the web dashboard under Settings. Creating keys needs the developer role. See [Authentication](/api/authentication).
 
-**Best for:** Python applications, custom integrations, automated workflows.
+## 2. Create a watch
 
-[Get started with the SDK →](/getting-started/sdk)
+```bash
+# Create a watch
+curl -X POST https://api.webwhen.ai/api/v1/tasks/ \
+  -H "Authorization: Bearer $WEBWHEN_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "iPhone release date",
+    "search_query": "When is the next iPhone being released?",
+    "condition_description": "Apple has announced a specific release date"
+  }'
+```
 
-## REST API
+The agent decides when to look next, so there is no schedule to set.
 
-Direct HTTP access to every endpoint.
+## 3. Hear about it
 
-**Best for:** non-Python languages, custom HTTP clients.
+webwhen emails you when the condition is met. To receive a signed HTTP request instead, add `"notifications": [{"type": "webhook", "url": "https://..."}]` when you create the watch. See the [notification config](/api/tasks#notification-config-object).
 
 [API Reference →](/api/overview)
-
-## Quick comparison
-
-| Method     | Setup time | Use case                | Authentication |
-|------------|------------|-------------------------|----------------|
-| Python SDK | 5 minutes  | Application integration | API key        |
-| REST API   | Immediate  | Any language / HTTP     | API key        |
 
 ## Learn more
 
