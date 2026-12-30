@@ -34,6 +34,12 @@ describe("email preferences", () => {
     expect((await call("PUT", P, { token: u.token, body: {} })).status).toBe(422);
     expect(await optedOutAt(u.userId)).toBeNull();
   });
+
+  it("does not claim to have saved for a caller with no user row", async () => {
+    const u = await newUser();
+    await E.DB.prepare("DELETE FROM users WHERE id = ?").bind(u.userId).run();
+    expect((await call("PUT", P, { token: u.token, body: { watch_emails: false } })).status).toBe(404);
+  });
 });
 
 describe("unsubscribe link", () => {

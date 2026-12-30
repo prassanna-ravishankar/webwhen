@@ -28,8 +28,10 @@ changes and for applying the reverse transaction.
    IDs stay in D1. **So do email opt-outs** (`users.email_opted_out_at`), which the
    Python API does not know. Before step 5, for each opted-out user, set
    `notification_channels` to `{webhook}` on tasks that already list `webhook`,
-   and on email-only tasks if the user has no default webhook. Pause their other
-   email-only tasks: `{webhook}` would start posting to that default webhook.
+   and on email-only tasks if the user has no default webhook (their runs then
+   show a failed delivery; nothing is sent). Pause their other email-only tasks:
+   `{webhook}` would start posting to that default webhook. Null or empty
+   channels mean email, so treat those tasks as email-only.
    While Python serves, their new watches email again and unsubscribe links in
    sent emails fail. Rolling back only the Worker, to a version without
    opt-outs, also emails these users again.
