@@ -31,6 +31,7 @@ export interface ApiEnv extends AuthEnv {
   // "1" on staging: every response carries X-Robots-Tag: noindex, nofollow (as GKE staging sent).
   NOINDEX?: string;
   ALERT_TO?: string;
+  UNSUBSCRIBE_SECRET?: string;
 }
 
 export interface ApiDeps {
@@ -136,6 +137,7 @@ async function serve(req: Request, env: ApiEnv, ctx: ExecutionContext, deps: Api
           sendVerificationEmail,
           fetch: deps.fetch ?? ((i, init) => fetch(i, init)),
           composio: new Composio({ apiKey: env.COMPOSIO_API_KEY || null, baseUrl: deps.composioBaseUrl, fetch: deps.fetch ?? ((i, init) => fetch(i, init)), sleep: deps.sleep }),
+          unsubscribeSecret: env.UNSUBSCRIBE_SECRET,
           apiUrl: env.API_URL || "http://localhost:8000",
           rateLimit: async () => {
             limited = true;

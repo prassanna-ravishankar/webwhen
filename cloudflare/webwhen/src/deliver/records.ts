@@ -39,6 +39,7 @@ interface Row {
   notification_email: string | null;
   email: string;
   verified_notification_emails: string | null;
+  email_opted_out_at: string | null;
   earlier_successes: number;
 }
 
@@ -121,14 +122,14 @@ export class D1DeliveryRecords implements DeliveryRecords {
     return `${this.config.frontendUrl.replace(/\/+$/, "")}/dashboard/tasks/${encodeURIComponent(taskId)}`;
   }
 
-  async loadDelivery(executionId: string): Promise<{ email: EmailIntent | null; webhook: WebhookEvent | null }> {
+  async loadDelivery(executionId: string, opts: { ignoreOptOut?: boolean } = {}): Promise<{ email: EmailIntent | null; webhook: WebhookEvent | null }> {
     // The success count is taken as of this run, so a retried step hours
     // later still sees the same first-run answer.
     const row = await this.db
       .prepare(
         `SELECT e.id AS execution_id, e.task_id, e.completed_at, e.notification, e.result, e.grounding_sources,
                 t.name, t.search_query, t.condition_description, t.context, t.notification_channels, t.notification_email,
-                u.email, u.verified_notification_emails,
+                u.email, u.verified_notification_emails, u.email_opted_out_at,
                 (SELECT COUNT(*) FROM task_executions p WHERE p.task_id = e.task_id AND p.status = 'success'
                    AND p.completed_at <= e.completed_at) AS earlier_successes
          FROM task_executions e JOIN tasks t ON t.id = e.task_id JOIN users u ON u.id = t.user_id
@@ -156,7 +157,7 @@ export class D1DeliveryRecords implements DeliveryRecords {
     const emailSources = sources.slice(0, 5).map((s) => ({ uri: s.url ?? "", title: s.title ?? "Unknown" }));
 
     let email: EmailIntent | null = null;
-    if (channels.includes("email")) {
+    if (channels.includes("email") && (row.email_opted_out_at === null || opts.ignoreOptOut)) {
       if (row.earlier_successes === 1) {
         email = {
           kind: "welcome",

@@ -74,7 +74,7 @@ export interface AttemptRow {
 export interface State {
   setup: WorldSetup;
   faults: Partial<Record<Fault, number>>;
-  mailRequests: { from: { email: string; name: string }; to: string; subject: string; html: string; text: string }[];
+  mailRequests: { from: { email: string; name: string }; to: string; subject: string; html: string; text: string; headers?: Record<string, string> }[];
   emailsSent: number;
   hookRequests: { headers: Record<string, string>; body: string }[];
   emailRows: Record<string, EmailRow>;
@@ -161,7 +161,7 @@ export class FakeWorld extends DurableObject<Env> implements DeliveryRecords {
     return this.hook(request);
   }
 
-  async mail(m: { from: { email: string; name: string }; to: string; subject: string; html: string; text: string }): Promise<string | null> {
+  async mail(m: { from: { email: string; name: string }; to: string; subject: string; html: string; text: string; headers?: Record<string, string> }): Promise<string | null> {
     this.s.mailRequests.push(m);
     const code = this.s.setup.mailErrors?.shift() ?? null;
     if (code) return code;
@@ -197,6 +197,7 @@ export class TestDeliverWorkflow extends DeliverWorkflow<Env> {
       },
       fetch: (input, init) => world.fetch(new Request(input, init)),
       mail: worldMail(world),
+      unsubscribeUrl: async () => null,
       now: () => Date.now(),
     };
   }

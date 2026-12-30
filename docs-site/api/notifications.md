@@ -12,10 +12,11 @@ URLs still address watches as `tasks` (`/api/v1/tasks/{task_id}/notifications`).
 
 ## Overview
 
-webwhen has two notification-related endpoints:
+webwhen has three notification-related endpoints:
 
 1. **`GET /api/v1/notifications/sends`** — global notification send history (email/webhook delivery records).
 2. **`GET /api/v1/tasks/{task_id}/notifications`** — per-watch: executions where the condition was met.
+3. **`GET` and `PUT /api/v1/notifications/email-preferences`** — whether webwhen emails you.
 
 ## Endpoints
 
@@ -100,6 +101,18 @@ Get executions where the condition was met for a specific watch. This is a filte
 **Endpoint:** `GET /api/v1/tasks/{task_id}/notifications`
 
 See [Executions API — Per-watch trigger feed](/api/executions#per-watch-trigger-feed) for details.
+
+### Email preferences
+
+Turn watch emails on or off for your account. Off stops every email about your watches, to any address. Webhooks and verification codes still send. The unsubscribe link in each email turns the same setting off.
+
+**Endpoints:** `GET /api/v1/notifications/email-preferences`, `PUT /api/v1/notifications/email-preferences`
+
+**Request body (`PUT`) and response:**
+
+```json
+{ "watch_emails": false }
+```
 
 ## Difference between the endpoints
 

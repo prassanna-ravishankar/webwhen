@@ -53,6 +53,8 @@ export interface ApiCtx {
   fetch(input: Request | string, init?: RequestInit): Promise<Response>;
   // Composio's connected-accounts API.
   composio: Composio;
+  // Signs the unsubscribe links in watch emails.
+  unsubscribeSecret: string | undefined;
   // settings.api_url, for the Composio OAuth callback.
   apiUrl: string;
 }
