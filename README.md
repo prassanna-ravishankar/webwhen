@@ -185,7 +185,6 @@ Access the frontend at http://localhost:3000 after starting the dev server.
 - Clerk authentication (OAuth + email/password)
 - API key authentication
 - Frontend dashboard with task management
-- GKE deployment with cost optimization
 - **Immediate Task Execution** - Run watches instantly after creation
 - **AI-Powered Task Creation** - "Magic Input" uses LLM to generate task configuration from natural language
 - **Context-Aware Task Refinement** - "Magic Refine" updates existing tasks while preserving context
@@ -242,22 +241,9 @@ CI only checks; merging to `main` deploys nothing. Each Worker is deployed by ha
 - **Frontend**: run `scripts/cf-build.sh staging|production` in `frontend/`, then deploy. Public build values live in `frontend/cf-env/`
 - **Docs**: run `npm run docs:build` in `docs-site/`, then deploy (no staging)
 
-### Legacy GKE stack (scaled to zero, awaiting deletion)
+### Legacy GKE stack
 
-**Prerequisites:** gcloud CLI, kubectl, helm, helmfile
-
-```bash
-# One-time setup
-just k8s-auth       # Get cluster credentials
-just k8s-setup      # Create Cloud SQL + IAM
-
-# Manual deploy
-just k8s-deploy-all # Deploy webwhen
-
-# Manage
-just k8s-status     # Check deployment status
-just k8s-logs-api   # View API logs
-```
+Scaled to zero and awaiting deletion. Don't deploy it: that would start the old scheduler alongside Cloudflare. To roll back, follow `cloudflare/data/ROLLBACK.md`.
 
 ## How Grounded Search Works
 
