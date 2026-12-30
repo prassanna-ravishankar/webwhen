@@ -3,7 +3,7 @@
 // (crawlers) and /static/changelog.json (the frontend's changelog page).
 // The other files under backend/static and the per-task OG image route have
 // no caller (the frontend's share image is its own /og-image.webp).
-import changelog from "../../../../backend/static/changelog.json";
+import changelog from "../../static/changelog.json";
 import type { ApiCtx } from "./ctx";
 import { HttpError, type Route } from "./http";
 import { rfc2822, xmlAttr, xmlText } from "./xml";

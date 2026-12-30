@@ -8,8 +8,8 @@ import { apiUrl } from './origin'
 //
 // When the API can't be read:
 // - During `next build`, read the fixture that scripts/sync-changelog-fixture.mjs
-//   (prebuild) copies from backend/static/changelog.json. The Docker builder's
-//   context is `frontend/` alone, so `../backend/` isn't reachable from there.
+//   (prebuild) copies from cloudflare/webwhen/static/changelog.json. The Docker builder's
+//   context is `frontend/` alone, so `../cloudflare/` isn't reachable from there.
 // - At runtime, throw. The fixture isn't in the standalone image, and ISR keeps
 //   serving the last good page when a revalidation throws, rather than caching
 //   an empty changelog.

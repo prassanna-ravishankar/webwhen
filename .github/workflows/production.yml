@@ -102,13 +102,13 @@ jobs:
       - name: Configure Docker for GCR
         run: gcloud auth configure-docker gcr.io
 
-      # Stage backend/static/changelog.json inside the frontend build
+      # Stage cloudflare/webwhen/static/changelog.json inside the frontend build
       # context so the SSG fallback in app/(marketing)/changelog/page.tsx
       # can read it when the API isn't reachable at image-build time. The
       # frontend Docker context is `frontend/` only.
       - name: Stage changelog fixture for frontend build
         if: matrix.component == 'frontend'
-        run: cp backend/static/changelog.json frontend/.changelog-fixture.json
+        run: cp cloudflare/webwhen/static/changelog.json frontend/.changelog-fixture.json
 
       # Next.js inlines NEXT_PUBLIC_* into the client bundle at build time,
       # so the per-environment public config (API host, Clerk PK, PostHog

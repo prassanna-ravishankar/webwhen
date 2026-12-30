@@ -654,7 +654,7 @@ def run_pyref(
 
 
 def cases_json() -> str:
-    data = yaml.safe_load((REPO / "torale-agent" / "evals" / "cases.yaml").read_text())
+    data = yaml.safe_load((HERE / "cases.yaml").read_text())
     return json.dumps(data["cases"])
 
 

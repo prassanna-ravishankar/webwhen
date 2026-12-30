@@ -1,4 +1,4 @@
-// Parity on torale-agent/evals/cases.yaml: each case as a watch's first run,
+// Parity on eval/cases.yaml: each case as a watch's first run,
 // real web tools. Labelled cases are scored on whether the run
 // notified; the rest are recorded for the side-by-side with the Python agent.
 // Search goes through run.py's search proxy: paid once per distinct request,

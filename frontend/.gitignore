@@ -16,7 +16,7 @@ node_modules
 next-env.d.ts
 tsconfig.tsbuildinfo
 
-# Synced from backend/static/changelog.json by scripts/sync-changelog-fixture.mjs
+# Synced from cloudflare/webwhen/static/changelog.json by scripts/sync-changelog-fixture.mjs
 # at build time. See scripts/prerender.mjs for the why.
 /.changelog-fixture.json
 
