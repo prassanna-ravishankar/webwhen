@@ -1,4 +1,4 @@
-# Frontend PR checks: lint, typecheck, full Next.js build, public-env parity.
+# Frontend PR checks: lint, typecheck, full Next.js build.
 # Runs on pull requests so semantic regressions land at PR-time, not on the
 # staging deploy. The Next.js build exercises the App Router type-check
 # pipeline + build-manifest chunk inspection (catches the PR #337 LCP
@@ -16,12 +16,6 @@ on:
     paths:
       - 'frontend/**'
       - '.github/workflows/frontend-pr.yml'
-      # The parity gate (M8/H2) compares workflow build-args against Helm
-      # values; without these path filters, a drift-only PR (one that only
-      # changes the deploy workflow or Helm values) would skip the gate
-      # and ship divergence. Trigger here too.
-      - '.github/workflows/production.yml'
-      - '.github/workflows/staging.yml'
       - 'helm/torale/values.yaml'
       - 'helm/torale/values-production.yaml'
       - 'helm/torale/values-staging.yaml'
@@ -81,19 +75,13 @@ jobs:
         working-directory: ./frontend
         run: npm ci
 
-      # Run the full next build with the same NEXT_PUBLIC_* placeholders
-      # production.yml uses, so any per-environment value mismatch surfaces
-      # here too. Real prod/staging builds get the real values via
-      # docker --build-arg; these are stubs sufficient to compile.
+      # The full next build, with the production values cf-build.sh uses.
       - name: Next.js build
         working-directory: ./frontend
-        env:
-          NEXT_PUBLIC_API_BASE_URL: https://api.webwhen.ai
-          NEXT_PUBLIC_SITE_ORIGIN: https://webwhen.ai
-          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_live_placeholder
-          NEXT_PUBLIC_POSTHOG_API_KEY: phc_placeholder
-          NEXT_PUBLIC_POSTHOG_HOST: https://eu.posthog.com
-        run: npm run build
+        run: |
+          set -a
+          . cf-env/production.env
+          npm run build
 
       # PR #337 LCP invariant: marketing chunks must NOT pull Clerk JS.
       # Implemented as a structural property of the route-group split
@@ -137,13 +125,6 @@ jobs:
       - name: Worker tests
         working-directory: ./frontend
         run: npm run test:worker
-
-      # Drift check: per-environment NEXT_PUBLIC_* in the deploy workflows
-      # must match the Helm values they mirror. Fails the PR if the two
-      # diverge — easier to keep in sync at PR time than to discover at
-      # deploy time. See M8 below.
-      - name: Workflow build-args vs Helm values parity
-        run: ./frontend/scripts/check-public-env-parity.sh
 
   helm:
     name: Helm lint + template smoke
