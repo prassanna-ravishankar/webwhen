@@ -16,6 +16,12 @@ export const createNotificationsApi = (transport: ApiTransport) => ({
     transport.request<{ message: string }>(`/api/v1/email-verification/verified-emails/${encodeURIComponent(email)}`, {
       method: 'DELETE',
     }),
+  getEmailPreferences: () =>
+    transport.request<{ watch_emails: boolean }>('/api/v1/notifications/email-preferences'),
+  updateEmailPreferences: (watchEmails: boolean) =>
+    transport.request<{ watch_emails: boolean }>('/api/v1/notifications/email-preferences', {
+      method: 'PUT', body: JSON.stringify({ watch_emails: watchEmails }),
+    }),
   getWebhookConfig: () => transport.request<WebhookConfig>('/api/v1/webhooks/config'),
   updateWebhookConfig: (url: string, enabled = true) => transport.request<WebhookConfig>('/api/v1/webhooks/config', {
     method: 'PUT', body: JSON.stringify({ webhook_url: url, enabled }),

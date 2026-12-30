@@ -75,5 +75,7 @@ export interface Ports {
   records: DeliveryRecords;
   fetch: (input: Request | string, init?: RequestInit) => Promise<Response>;
   mail: MailConfig;
+  // The link that turns this user's watch emails off, or null when unset.
+  unsubscribeUrl(userId: string): Promise<string | null>;
   now(): number;
 }

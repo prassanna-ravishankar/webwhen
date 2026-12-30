@@ -28,6 +28,7 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 
 import { type MailConfig, type Mailer, NOTIFY_FROM, RetryableEmailError, renderConditionMet, renderWelcome, sendEmail } from "./email";
+import { unsubscribeUrl } from "./unsubscribe";
 import { D1DeliveryRecords, DEFAULT_DELIVERY_CONFIG } from "./records";
 import type { EmailIntent, Ports } from "./ports";
 import { postWebhook, webhookBody } from "./webhook";
@@ -69,6 +70,9 @@ export interface DeliverEnv {
   EMAIL_TO_RECIPIENTS?: string;
   ALERT_TO?: string;
   FRONTEND_URL?: string;
+  // For the unsubscribe link in watch emails.
+  API_URL?: string;
+  UNSUBSCRIBE_SECRET?: string;
 }
 
 const SENSITIVE = { sensitive: "output" } as const;
@@ -87,6 +91,7 @@ export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends Workflow
       records: new D1DeliveryRecords(env.DB, { frontendUrl: env.FRONTEND_URL || DEFAULT_DELIVERY_CONFIG.frontendUrl }),
       fetch: (input, init) => fetch(input, init),
       mail: mailConfig(env, NOTIFY_FROM),
+      unsubscribeUrl: (userId) => unsubscribeUrl(env.API_URL, env.UNSUBSCRIBE_SECRET, userId),
       now: () => Date.now(),
     };
   }
@@ -115,7 +120,8 @@ export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends Workflow
         async (ctx): Promise<EmailStepResult & { kind: EmailIntent["kind"] }> => {
           const ports = this.ports();
           const email = (await ports.records.loadDelivery(p.executionId)).email;
-          if (!email) return { kind, status: "failed", error: "Email content is missing" };
+          // Turned off since the load step: by an opt-out, most likely.
+          if (!email) return { kind, status: "skipped" };
           // Limits are checked before the first send only: on a retry the first
           // try may already have sent, and its record is not written yet.
           if (email.kind === "condition_met" && ctx.attempt === 1) {
@@ -127,7 +133,8 @@ export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends Workflow
               return { kind: email.kind, status: "limited", error: "Too many notifications to this address (max 10/hour)" };
             }
           }
-          const content = email.kind === "welcome" ? renderWelcome(email.payload) : renderConditionMet(email.payload);
+          const unsubscribe = await ports.unsubscribeUrl(p.userId);
+          const content = email.kind === "welcome" ? renderWelcome(email.payload, unsubscribe) : renderConditionMet(email.payload, unsubscribe);
           let r: Awaited<ReturnType<typeof sendEmail>>;
           try {
             r = await sendEmail(ports.mail, email.recipient, content);
@@ -157,6 +164,7 @@ export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends Workflow
         await step.do("email:record", async () => {
           const ports = this.ports();
           const email = (await ports.records.loadDelivery(p.executionId)).email;
+          if (!email && status === "skipped") return;
           await ports.records.recordEmail({
             executionId: p.executionId,
             userId: p.userId,

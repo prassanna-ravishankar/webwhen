@@ -174,6 +174,19 @@ describe("loadDelivery", () => {
     expect(d.email?.payload).not.toHaveProperty("confidence");
   });
 
+  it("an opted-out user gets neither email; the webhook still goes, and opting back in restores email", async () => {
+    for (const firstRun of [false, true]) {
+      const f = await fixture({ firstRun, notificationEmail: "other@example.test", verified: ["other@example.test"] });
+      const set = (at: string | null) => E.DB.prepare("UPDATE users SET email_opted_out_at = ? WHERE id = ?").bind(at, f.userId).run();
+      await set(d1Time(T));
+      const d = await records().loadDelivery(f.executionId);
+      expect(d.email).toBeNull();
+      expect(d.webhook).not.toBeNull();
+      await set(null);
+      expect((await records().loadDelivery(f.executionId)).email).not.toBeNull();
+    }
+  });
+
   it("keeps the welcome decision when a later run has succeeded since", async () => {
     const f = await fixture({ firstRun: true });
     await E.DB.prepare("INSERT INTO task_executions (id, task_id, status, completed_at, result) VALUES (?, ?, 'success', ?, '{}')")

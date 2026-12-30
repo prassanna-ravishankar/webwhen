@@ -17,7 +17,7 @@ export interface Sender {
 }
 
 export interface Mailer {
-  send(message: { from: Sender; to: string; subject: string; html: string; text: string }): Promise<unknown>;
+  send(message: { from: Sender; to: string; subject: string; html: string; text: string; headers?: Record<string, string> }): Promise<unknown>;
 }
 
 export interface MailConfig {
@@ -49,6 +49,7 @@ export interface Rendered {
   subject: string;
   html: string;
   text: string;
+  headers?: Record<string, string>;
 }
 
 export async function sendEmail(mail: MailConfig, to: string, content: Rendered): Promise<EmailResult> {
@@ -58,7 +59,7 @@ export async function sendEmail(mail: MailConfig, to: string, content: Rendered)
   try {
     // Nothing follows the send but its return: in a Workflow step, a send
     // repeats only if the isolate dies between send() and the step's result.
-    const sent = (await mail.mailer.send({ from: mail.from, to: recipient, subject, html: content.html, text: content.text })) as { messageId?: unknown } | undefined;
+    const sent = (await mail.mailer.send({ from: mail.from, to: recipient, subject, html: content.html, text: content.text, ...(content.headers && { headers: content.headers }) })) as { messageId?: unknown } | undefined;
     return { status: "sent", messageId: typeof sent?.messageId === "string" ? sent.messageId : null };
   } catch (e) {
     const code = (e as { code?: unknown }).code;
@@ -102,7 +103,7 @@ const httpUrl = (u: string) => /^https?:\/\//i.test(u);
 
 const FONT = `font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif`;
 
-function page(eyebrow: string, title: string, body: string): string {
+export function page(eyebrow: string, title: string, body: string, unsubscribeUrl: string | null = null): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>
 <body style="margin:0;padding:0;background:#FAFAF7">
@@ -110,7 +111,7 @@ function page(eyebrow: string, title: string, body: string): string {
 <p style="margin:0 0 8px;font-family:ui-monospace,Menlo,monospace;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#9A9AA0">${esc(eyebrow)}</p>
 <h1 style="margin:0 0 24px;font-size:24px;line-height:1.2;font-weight:500;color:#0B0B0C">${esc(title)}</h1>
 ${body}
-<p style="margin:40px 0 0;font-size:12px;color:#9A9AA0">webwhen · <a href="https://webwhen.ai/settings/notifications" style="color:#9A9AA0">notification settings</a></p>
+<p style="margin:40px 0 0;font-size:12px;color:#9A9AA0">webwhen · <a href="https://webwhen.ai/settings/notifications" style="color:#9A9AA0">notification settings</a>${unsubscribeUrl ? ` · <a href="${esc(unsubscribeUrl)}" style="color:#9A9AA0">unsubscribe</a>` : ""}</p>
 </div></body></html>`;
 }
 
@@ -129,8 +130,13 @@ function button(url: string, label: string): string {
   return httpUrl(url) ? `<p style="margin:32px 0 0"><a href="${esc(url)}" style="display:inline-block;padding:10px 16px;background:#0B0B0C;color:#FFFFFF;border-radius:6px;text-decoration:none;font-size:14px">${esc(label)}</a></p>` : "";
 }
 
+// A watch email's way out: the headers behind a mail client's own unsubscribe
+// button (RFC 8058), and the plain-text link.
+const unsubscribeHeaders = (url: string | null) => (url ? { headers: { "List-Unsubscribe": `<${url}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {});
+const unsubscribeText = (url: string | null) => (url ? `\nUnsubscribe: ${url}\n` : "");
+
 // The condition was met (Novu's condition-met workflow).
-export function renderConditionMet(p: Record<string, unknown>): Rendered {
+export function renderConditionMet(p: Record<string, unknown>, unsubscribeUrl: string | null = null): Rendered {
   const name = str(p.task_name) || "Your watch";
   const answer = str(p.answer);
   const sources = sourcesOf(p.grounding_sources);
@@ -139,13 +145,14 @@ export function renderConditionMet(p: Record<string, unknown>): Rendered {
     "The moment",
     name,
     `<div style="border-left:2px solid #C9582A;padding-left:16px">${answer}</div>${sourcesHtml(sources)}${meta ? `<p style="margin:24px 0 0;font-size:13px;color:#6B6B70">${esc(meta)}</p>` : ""}${button(str(p.task_url), "Open the watch")}`,
+    unsubscribeUrl,
   );
   const text = `${name}\n\n${htmlToText(answer)}${sourcesText(sources)}${meta ? `\n\n${meta}` : ""}${p.task_url ? `\n\nOpen the watch: ${str(p.task_url)}` : ""}\n`;
-  return { subject: oneLine(name), html, text };
+  return { subject: oneLine(name), html, text: text + unsubscribeText(unsubscribeUrl), ...unsubscribeHeaders(unsubscribeUrl) };
 }
 
 // The first result of a new watch (Novu's welcome workflow).
-export function renderWelcome(p: Record<string, unknown>): Rendered {
+export function renderWelcome(p: Record<string, unknown>, unsubscribeUrl: string | null = null): Rendered {
   const name = str(p.task_name) || "Your watch";
   const answer = str(p.answer);
   const sources = sourcesOf(p.grounding_sources);
@@ -154,9 +161,10 @@ export function renderWelcome(p: Record<string, unknown>): Rendered {
     "Now watching",
     name,
     `<p style="margin:0 0 16px;color:#3A3A3D">Here is what webwhen found on its first look.</p><div>${answer}</div>${sourcesHtml(sources)}<p style="margin:24px 0 0;font-size:14px;color:#6B6B70">${esc(next)}</p>${button(str(p.task_url), "Open the watch")}`,
+    unsubscribeUrl,
   );
   const text = `Now watching: ${name}\n\nHere is what webwhen found on its first look.\n\n${htmlToText(answer)}${sourcesText(sources)}\n\n${next}${p.task_url ? `\n\nOpen the watch: ${str(p.task_url)}` : ""}\n`;
-  return { subject: oneLine(`Now watching: ${name}`), html, text };
+  return { subject: oneLine(`Now watching: ${name}`), html, text: text + unsubscribeText(unsubscribeUrl), ...unsubscribeHeaders(unsubscribeUrl) };
 }
 
 // A notification address's verification code (Novu's verification workflow).

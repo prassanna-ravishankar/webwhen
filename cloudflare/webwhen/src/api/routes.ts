@@ -4,6 +4,7 @@ import { type HealthStatus, healthStatus } from "../watch/health";
 import { contract, type Route } from "./http";
 import type { ApiCtx } from "./ctx";
 import { connectorRoutes } from "./connectors";
+import { preferenceRoutes } from "./preferences";
 import { publicTaskRoutes, rssRoutes, statsRoutes, templateRoutes, waitlistRoutes } from "./public";
 import { seoRoutes, staticRoutes } from "./seo";
 import { taskRoutes } from "./tasks";
@@ -41,6 +42,7 @@ export const routes: Route<ApiCtx>[] = [
   ...verificationRoutes,
   ...webhookRoutes,
   ...notificationRoutes,
+  ...preferenceRoutes,
   ...connectorRoutes,
   ...publicTaskRoutes,
   healthRoute,

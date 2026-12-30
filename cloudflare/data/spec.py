@@ -249,8 +249,10 @@ ALL_TABLES: dict[str, Table] = {**TABLES, **ARCHIVE_ONLY, **NOT_COPIED}
 
 # Columns that exist in D1 only, added after the move (never copied either
 # way): tasks.agent_notes holds the watch's notes from mem0, written at cutover;
-# notification_sends.provider_message_id the Email Sending message id.
+# notification_sends.provider_message_id the Email Sending message id;
+# users.email_opted_out_at when the user turned watch emails off.
 D1_ONLY: dict[str, frozenset[str]] = {
+    "users": frozenset({"email_opted_out_at"}),
     "tasks": frozenset({"agent_notes"}),
     "notification_sends": frozenset({"provider_message_id"}),
 }

@@ -587,6 +587,8 @@ describe("route contract", () => {
     const base = new Map((baseline as { routes: Record<string, unknown>[] }).routes.map((r) => [`${r.method} ${r.path}`, r]));
     for (const r of routeContract() as Record<string, unknown>[]) {
       const b = base.get(`${r.method} ${r.path}`);
+      // Added since the move, and listed as such.
+      if (!b && `routes ${r.method} ${r.path}` in accepted) continue;
       expect(b, `${r.method} ${r.path}`).toBeDefined();
       // A difference listed in accepted.json (by its diff.py name, without globs) is skipped.
       if (b!.kind === "static") {
