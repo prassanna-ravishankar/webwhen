@@ -24,6 +24,7 @@ export const WatchEmailsToggle: React.FC = () => {
   }, [api]);
 
   const handleChange = async (next: boolean) => {
+    if (isSaving) return;
     setIsSaving(true);
     setError(null);
     try {
@@ -46,6 +47,8 @@ export const WatchEmailsToggle: React.FC = () => {
             <span role="alert" style={{ color: 'var(--ww-danger)' }}>
               {error}
             </span>
+          ) : enabled === null ? (
+            'Loading…'
           ) : enabled === false ? (
             'Off. webwhen keeps watching, and webhooks still send.'
           ) : (
@@ -53,12 +56,10 @@ export const WatchEmailsToggle: React.FC = () => {
           )}
         </div>
       </div>
-      <Switch
-        id="watch-emails"
-        checked={enabled ?? false}
-        onCheckedChange={handleChange}
-        disabled={enabled === null || isSaving}
-      />
+      {/* Not disabled while saving: that would drop keyboard focus. */}
+      {enabled !== null && (
+        <Switch id="watch-emails" checked={enabled} onCheckedChange={handleChange} aria-busy={isSaving} />
+      )}
     </div>
   );
 };

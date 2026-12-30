@@ -111,17 +111,18 @@ export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends Workflow
   }
 
   private async deliverEmail(p: DeliverParams, step: WorkflowStep): Promise<EmailOutcome> {
-    let kind: EmailIntent["kind"] = "condition_met";
+    // null: nothing was due by the time of the send, so there is nothing to record.
+    let kind: EmailIntent["kind"] | null = "condition_met";
     let result: EmailStepResult;
     try {
       const sent = await step.do(
         "email:send",
         { retries: { limit: EMAIL_SEND_RETRIES, delay: "30 seconds", backoff: "exponential" }, timeout: "2 minutes" },
-        async (ctx): Promise<EmailStepResult & { kind: EmailIntent["kind"] }> => {
+        async (ctx): Promise<EmailStepResult & { kind: EmailIntent["kind"] | null }> => {
           const ports = this.ports();
           const email = (await ports.records.loadDelivery(p.executionId)).email;
           // Turned off since the load step: by an opt-out, most likely.
-          if (!email) return { kind, status: "skipped" };
+          if (!email) return { kind: null, status: "skipped" };
           // Limits are checked before the first send only: on a retry the first
           // try may already have sent, and its record is not written yet.
           if (email.kind === "condition_met" && ctx.attempt === 1) {
@@ -163,8 +164,7 @@ export class DeliverWorkflow<E extends DeliverEnv = DeliverEnv> extends Workflow
       try {
         await step.do("email:record", async () => {
           const ports = this.ports();
-          const email = (await ports.records.loadDelivery(p.executionId)).email;
-          if (!email && status === "skipped") return;
+          const email = (await ports.records.loadDelivery(p.executionId, { ignoreOptOut: true })).email;
           await ports.records.recordEmail({
             executionId: p.executionId,
             userId: p.userId,

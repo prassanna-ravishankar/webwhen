@@ -122,7 +122,7 @@ export class D1DeliveryRecords implements DeliveryRecords {
     return `${this.config.frontendUrl.replace(/\/+$/, "")}/dashboard/tasks/${encodeURIComponent(taskId)}`;
   }
 
-  async loadDelivery(executionId: string): Promise<{ email: EmailIntent | null; webhook: WebhookEvent | null }> {
+  async loadDelivery(executionId: string, opts: { ignoreOptOut?: boolean } = {}): Promise<{ email: EmailIntent | null; webhook: WebhookEvent | null }> {
     // The success count is taken as of this run, so a retried step hours
     // later still sees the same first-run answer.
     const row = await this.db
@@ -157,7 +157,7 @@ export class D1DeliveryRecords implements DeliveryRecords {
     const emailSources = sources.slice(0, 5).map((s) => ({ uri: s.url ?? "", title: s.title ?? "Unknown" }));
 
     let email: EmailIntent | null = null;
-    if (channels.includes("email") && row.email_opted_out_at === null) {
+    if (channels.includes("email") && (row.email_opted_out_at === null || opts.ignoreOptOut)) {
       if (row.earlier_successes === 1) {
         email = {
           kind: "welcome",

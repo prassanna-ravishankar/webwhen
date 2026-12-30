@@ -430,6 +430,29 @@ describe("deliver workflow", () => {
     expect(m.sent).toMatchObject([{ headers: { "List-Unsubscribe": "<https://api.example.test/user-1>" } }]);
   });
 
+  it("an opt-out between send and record still records who the email went to", async () => {
+    const email = { kind: "condition_met", recipient: "one@example.test", payload: {} };
+    const recorded: unknown[] = [];
+    let loads = 0;
+    const records = {
+      // Opted out from the second load on.
+      loadDelivery: async (_id: string, opts?: { ignoreOptOut?: boolean }) => ({ email: ++loads === 1 || opts?.ignoreOptOut ? email : null, webhook: null }),
+      emailCounts: async () => ({ userDay: 0, recipientHour: 0 }),
+      recordEmail: async (r: unknown) => void recorded.push(r),
+    } as unknown as Ports["records"];
+    const ports = { ...stubPorts(fetch), records, mail: { mailer: mailer(), from: F, redirectTo: null } };
+    const step = { do: async (_n: string, a: unknown, b?: unknown) => ((b ?? a) as (c: { attempt: number }) => unknown)({ attempt: 1 }) };
+    const deliverEmail = (DeliverWorkflow.prototype as unknown as { deliverEmail(p: DeliverParams, s: unknown): Promise<string> }).deliverEmail;
+    expect(await deliverEmail.call({ ports: () => ports }, { executionId: "e", taskId: "t", userId: "u" }, step)).toBe("sent");
+    expect(recorded).toMatchObject([{ recipient: "one@example.test", status: "success" }]);
+  });
+
+  it("the Workflow's own ports build the link from API_URL and UNSUBSCRIBE_SECRET", async () => {
+    const ports = (DeliverWorkflow.prototype as unknown as { ports(): Ports }).ports;
+    const env = { DB: {}, API_URL: "https://api.example.test", UNSUBSCRIBE_SECRET: "synthetic-secret" };
+    expect(await ports.call({ env }).unsubscribeUrl("u1")).toMatch(/^https:\/\/api\.example\.test\/api\/v1\/unsubscribe\?u=u1&t=[0-9a-f]{64}$/);
+  });
+
   it("a welcome email skips the limits and is not recorded, as today", async () => {
     const r = run({
       webhook: null,

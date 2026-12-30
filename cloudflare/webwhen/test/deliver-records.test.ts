@@ -182,6 +182,7 @@ describe("loadDelivery", () => {
       const d = await records().loadDelivery(f.executionId);
       expect(d.email).toBeNull();
       expect(d.webhook).not.toBeNull();
+      expect((await records().loadDelivery(f.executionId, { ignoreOptOut: true })).email).not.toBeNull();
       await set(null);
       expect((await records().loadDelivery(f.executionId)).email).not.toBeNull();
     }

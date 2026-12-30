@@ -27,8 +27,9 @@ export interface EmailIntent {
 export interface DeliveryRecords {
   // What this execution delivers, built from its stored records. Read again in
   // each step rather than carried in Workflow params, which persist in the
-  // instance. null means the channel is off for this run.
-  loadDelivery(executionId: string): Promise<{ email: EmailIntent | null; webhook: WebhookEvent | null }>;
+  // instance. null means the channel is off for this run. ignoreOptOut is for
+  // recording an email already sent when its user has opted out since.
+  loadDelivery(executionId: string, opts?: { ignoreOptOut?: boolean }): Promise<{ email: EmailIntent | null; webhook: WebhookEvent | null }>;
   // notification_sends rows of any status in the last day for the user, and in
   // the last hour to the recipient, verification emails excluded: the spam
   // limits, counted as Python counts them.

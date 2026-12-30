@@ -4,17 +4,18 @@ import { page } from "../deliver/email";
 import { UNSUBSCRIBE_PATH, verifyUnsubscribe } from "../deliver/unsubscribe";
 import { d1Time } from "../watch/time";
 import { type ApiCtx, caller, validated } from "./ctx";
-import type { Route } from "./http";
+import { HttpError, type Route } from "./http";
 import { bool, model } from "./validate";
 
 const PREFERENCES = "/api/v1/notifications/email-preferences";
 
-async function setWatchEmails(c: ApiCtx, userId: string, on: boolean): Promise<void> {
-  // A repeated opt-out keeps the first time.
-  await c.db
+async function setWatchEmails(c: ApiCtx, userId: string, on: boolean): Promise<boolean> {
+  // A repeated opt-out keeps the first time. False: no such user.
+  const r = await c.db
     .prepare("UPDATE users SET email_opted_out_at = CASE WHEN ?2 IS NULL THEN NULL ELSE COALESCE(email_opted_out_at, ?2) END WHERE id = ?1")
     .bind(userId, on ? null : d1Time(c.now()))
     .run();
+  return r.meta.changes > 0;
 }
 
 async function read(c: ApiCtx): Promise<unknown> {
@@ -24,7 +25,7 @@ async function read(c: ApiCtx): Promise<unknown> {
 
 async function update(c: ApiCtx, params: Record<string, string>): Promise<unknown> {
   const { body } = await validated(c, params, { body: model({ watch_emails: { check: bool } }) });
-  await setWatchEmails(c, caller(c).id, body.watch_emails as boolean);
+  if (!(await setWatchEmails(c, caller(c).id, body.watch_emails as boolean))) throw new HttpError(404, "User not found");
   return { watch_emails: body.watch_emails };
 }
 
@@ -63,7 +64,7 @@ async function unsubscribe(c: ApiCtx): Promise<Response> {
 
 export const preferenceRoutes: Route<ApiCtx>[] = [
   { method: "GET", path: PREFERENCES, auth: "user", status: 200, raises: [], handle: read },
-  { method: "PUT", path: PREFERENCES, auth: "user", status: 200, raises: [], handle: update },
+  { method: "PUT", path: PREFERENCES, auth: "user", status: 200, raises: [404], handle: update },
   { method: "GET", path: UNSUBSCRIBE_PATH, auth: "none", status: 200, raises: [400], responseClass: "HTMLResponse", handle: confirm },
   { method: "POST", path: UNSUBSCRIBE_PATH, auth: "none", status: 200, raises: [400], responseClass: "HTMLResponse", handle: unsubscribe },
 ];
