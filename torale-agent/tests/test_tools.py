@@ -9,6 +9,7 @@ import parallel
 import perplexity
 import pytest
 from mem0.exceptions import RateLimitError as Mem0RateLimitError
+from pydantic import TypeAdapter, ValidationError
 from pydantic_ai import Agent
 from pydantic_ai.messages import (
     ModelMessage,
@@ -24,6 +25,7 @@ from models import (
     SYSTEM_MEMORY_APP_ID,
     MonitoringDeps,
     MonitoringResponse,
+    shadow_mode,
 )
 from prompts import SHARED_MEMORY_LINE, instructions
 from tools import register_tools
@@ -244,6 +246,76 @@ def test_watch_writes_stay_in_watch_scope():
     clients.mem0.add.assert_awaited_once_with(
         [{"role": "user", "content": "Note."}], user_id="u", app_id="t"
     )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "1",
+        "0",
+        "true",
+        "True",
+        "YES",
+        "on",
+        "t",
+        "y",
+        "no",
+        "off",
+        "f",
+        "n",
+        "false",
+        "",
+        " true",
+        "maybe",
+    ],
+)
+def test_shadow_flag_parses_exactly_like_the_backend(monkeypatch, value):
+    """The backend reads WEBWHEN_SHADOW as a pydantic bool; any disagreement could leave
+    one service sending while the other believes it is a shadow."""
+    monkeypatch.setenv("WEBWHEN_SHADOW", value)
+    try:
+        backend = TypeAdapter(bool).validate_python(value)
+    except ValidationError:
+        with pytest.raises(ValueError):
+            shadow_mode()
+    else:
+        assert shadow_mode() is backend
+
+
+@pytest.mark.parametrize("flag", [None, "false", "0", "no"])
+def test_memory_writes_when_shadow_is_not_on(monkeypatch, flag):
+    if flag is None:
+        monkeypatch.delenv("WEBWHEN_SHADOW", raising=False)
+    else:
+        monkeypatch.setenv("WEBWHEN_SHADOW", flag)
+    clients = mem0_clients()
+
+    run_tool_once("add_memory", clients, {"text": "Note."})
+
+    clients.mem0.add.assert_awaited_once()
+
+
+@pytest.mark.parametrize("scope", ["watch", "system"])
+def test_shadow_reports_stored_without_writing_memory(monkeypatch, scope):
+    monkeypatch.setenv("WEBWHEN_SHADOW", "true")
+    clients = mem0_clients()
+    kwargs = {"scope": "system"} if scope == "system" else {}
+
+    (tool_return,) = run_tool_once("add_memory", clients, {"text": "Note."}, **kwargs)
+
+    assert "ADD" in str(tool_return.content)
+    clients.mem0.add.assert_not_awaited()
+
+
+def test_shadow_still_refuses_dated_status(monkeypatch):
+    monkeypatch.setenv("WEBWHEN_SHADOW", "true")
+    clients = mem0_clients()
+
+    (tool_return,) = run_tool_once(
+        "add_memory", clients, {"text": "No new models since mid-November."}
+    )
+
+    assert "Not stored" in str(tool_return.content)
 
 
 @pytest.mark.parametrize(("flag", "included"), [("true", True), ("", False)])

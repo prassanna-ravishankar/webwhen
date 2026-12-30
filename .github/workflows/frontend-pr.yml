@@ -1,7 +1,7 @@
 # Frontend PR checks: lint, typecheck, full Next.js build, public-env parity.
 # Runs on pull requests so semantic regressions land at PR-time, not on the
 # staging deploy. The Next.js build exercises the App Router type-check
-# pipeline + bundle-analyzer chunk inspection (catches the PR #337 LCP
+# pipeline + build-manifest chunk inspection (catches the PR #337 LCP
 # invariant via Clerk-in-marketing-chunks check). See review notif-d7f9dcd9
 # (B5) for the rationale.
 
@@ -117,6 +117,26 @@ jobs:
             exit 1
           fi
           echo "OK: marketing chunks are Clerk-free."
+
+      # The Cloudflare Workers bundle (@opennextjs/cloudflare), from the .next
+      # built above, so the Worker build can't rot before the cutover. Real
+      # Cloudflare builds use scripts/cf-build.sh <env>. wrangler needs Node
+      # 22; next build above stays on 20, like the Docker image.
+      - name: Set up Node.js 22 for wrangler
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: OpenNext Cloudflare bundle
+        working-directory: ./frontend
+        run: |
+          npx opennextjs-cloudflare build --skipNextBuild
+          node scripts/cf-assets-headers.mjs
+
+      # The Worker wrapper's tests (worker/), in workerd via Miniflare: Node 22.
+      - name: Worker tests
+        working-directory: ./frontend
+        run: npm run test:worker
 
       # Drift check: per-environment NEXT_PUBLIC_* in the deploy workflows
       # must match the Helm values they mirror. Fails the PR if the two

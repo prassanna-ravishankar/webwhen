@@ -21,12 +21,14 @@ from models import (
     SYSTEM_MEMORY_APP_ID,
     ActivityStep,
     Clients,
+    Evidence,
     FetchResult,
     MonitoringDeps,
     ParallelSearchResult,
     PerplexitySearchResult,
     ToolError,
     TwitterSearchResult,
+    shadow_mode,
     shared_memory_recall,
 )
 
@@ -36,6 +38,8 @@ _NO_CLIENTS_ERROR = ToolError(error="No context available")
 
 SEARCH_FALLBACK_HINT = "Use another search tool."
 MEMORY_FALLBACK_HINT = "Carry on without memory."
+# Shape of a successful mem0 add, so shadow runs see what production runs see.
+SHADOW_MEMORY_ADD_RESULT = {"results": [{"event": "ADD", "status": "PENDING"}]}
 
 
 def _provider_error(
@@ -295,6 +299,151 @@ async def _fetch_and_extract(url: str) -> FetchResult:
     )
 
 
+def _record(
+    ctx: RunContext[MonitoringDeps],
+    tool: str,
+    url: str,
+    heading: str | None,
+    body: str | None,
+    *metadata: str,
+) -> None:
+    """Keep a web result the tool returned, for the budget salvage.
+
+    A result with no body is not evidence of anything and is not kept; metadata
+    such as dates is attached only to a result that has a body.
+    """
+    if not url or not body or not body.strip():
+        return
+    lines = [heading or "", *metadata, body.strip()]
+    text = "\n".join(line for line in lines if line).strip()
+    ctx.deps.evidence.append(Evidence(tool=tool, url=url, text=text))
+
+
+SEARCH_BUDGET_SPENT = (
+    "No searches left in this run's budget. Decide from the results you already "
+    "have, or use fetch_url on a page you already found."
+)
+SEARCH_BUDGET_BUSY = (
+    "The rest of this run's search budget is held by your searches still running. "
+    "If one of them fails, its slot comes back: then send this same search again if "
+    "you still need it."
+)
+
+
+# What reading a provider answer of the wrong shape raises (e.g. [] where an
+# object was expected, or null where a dict was).
+UNEXPECTED_SHAPE = (AttributeError, KeyError, TypeError, ValueError)
+
+
+def _unexpected_response(provider: str) -> ToolError:
+    return ToolError(
+        error=f"{provider} returned an answer webwhen could not read. Try another tool."
+    )
+
+
+class _SearchSlot:
+    """One web search against the run's budget.
+
+    The rule: a slot is spent only when the search returns results to the model.
+    Entering reserves a slot (or refuses, when none is free); a provider error,
+    an unreadable answer or any exception gives it back. While a slot is held it
+    counts as in flight, so a refusal can say whether the budget is truly spent.
+    """
+
+    def __init__(self, ctx: RunContext[MonitoringDeps]):
+        self.deps = ctx.deps
+        self.refusal: ToolError | None = None
+        self._held = False
+
+    async def __aenter__(self) -> "_SearchSlot":
+        deps = self.deps
+        if deps.search_budget is not None and deps.searches >= deps.search_budget:
+            busy = deps.searches_in_flight > 0
+            self.refusal = ToolError(
+                error=SEARCH_BUDGET_BUSY if busy else SEARCH_BUDGET_SPENT
+            )
+        else:
+            deps.searches += 1
+            deps.searches_in_flight += 1
+            self._held = True
+        return self
+
+    def refund(self) -> None:
+        """The search returned nothing to the model: give its slot back."""
+        if self._held:
+            self.deps.searches -= 1
+            self.deps.searches_in_flight -= 1
+            self._held = False
+
+    async def __aexit__(self, exc_type, exc, tb) -> None:
+        if exc_type is not None:
+            self.refund()
+        elif self._held:
+            self.deps.searches_in_flight -= 1
+            self._held = False
+
+
+def _perplexity_results(
+    ctx: RunContext[MonitoringDeps], response: Any
+) -> list[PerplexitySearchResult]:
+    results = [
+        PerplexitySearchResult(
+            title=r.title,
+            url=r.url,
+            snippet=r.snippet,
+            date=r.date,
+            last_updated=r.last_updated,
+        )
+        for r in response.results
+    ]
+    for r in results:
+        _record(
+            ctx,
+            "perplexity_search",
+            r.url,
+            r.title,
+            r.snippet,
+            *([f"Published: {r.date}"] if r.date else []),
+            *([f"Updated: {r.last_updated}"] if r.last_updated else []),
+        )
+    return results
+
+
+def _parallel_results(
+    ctx: RunContext[MonitoringDeps], result: Any
+) -> list[ParallelSearchResult]:
+    results = [
+        ParallelSearchResult(
+            title=r.title or r.url,
+            url=r.url,
+            excerpts=r.excerpts[:PARALLEL_SEARCH_MAX_EXCERPTS] if r.excerpts else [],
+        )
+        for r in (result.results or [])
+    ]
+    for r in results:
+        _record(ctx, "parallel_search", r.url, r.title, "\n".join(r.excerpts))
+    return results
+
+
+def _twitter_results(
+    ctx: RunContext[MonitoringDeps], tweets: list
+) -> list[TwitterSearchResult]:
+    results = [
+        TwitterSearchResult(
+            text=t.get("text", ""),
+            author=t.get("author", {}).get("userName", ""),
+            url=t.get("url", ""),
+            likes=t.get("likeCount", 0),
+            retweets=t.get("retweetCount", 0),
+            created_at=t.get("createdAt", ""),
+        )
+        for t in tweets[:TWITTER_SEARCH_MAX_RESULTS]
+    ]
+    for r in results:
+        _record(ctx, "twitter_search", r.url, f"@{r.author} {r.created_at}", r.text)
+    return results
+
+
 def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
     """Attach monitoring tools (search_memories, add_memory, perplexity_search, parallel_search, fetch_url) to an agent."""
 
@@ -342,6 +491,9 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
                 error=f"Not stored: already in memory as {known!r}. Skip it, or call "
                 "again with adds_new_detail=True if it adds a source, tactic or timing."
             )
+        if shadow_mode():
+            # Report success so a shadow run behaves like production without writing.
+            return json.dumps(SHADOW_MEMORY_ADD_RESULT)
         role, entity = _memory_add_scope(ctx.deps)
         try:
             result = await clients.mem0.add([{"role": role, "content": text}], **entity)
@@ -356,20 +508,19 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
         """Search the web using Perplexity for current information. Include the current year in queries for time-sensitive topics."""
         if (clients := _get_clients(ctx)) is None:
             return _NO_CLIENTS_ERROR
-        try:
-            response = await clients.perplexity.search.create(query=query)
-        except perplexity.APIError as e:
-            return _provider_error("Perplexity search", e)
-        return [
-            PerplexitySearchResult(
-                title=r.title,
-                url=r.url,
-                snippet=r.snippet,
-                date=r.date,
-                last_updated=r.last_updated,
-            )
-            for r in response.results
-        ]
+        async with _SearchSlot(ctx) as slot:
+            if slot.refusal:
+                return slot.refusal
+            try:
+                response = await clients.perplexity.search.create(query=query)
+            except (perplexity.APIError, ValueError) as e:
+                slot.refund()
+                return _provider_error("Perplexity search", e)
+            try:
+                return _perplexity_results(ctx, response)
+            except UNEXPECTED_SHAPE:
+                slot.refund()
+                return _unexpected_response("Perplexity")
 
     @agent.tool(include_return_schema=True)
     async def parallel_search(
@@ -378,26 +529,25 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
         """Search the web using Parallel for current information. Returns structured results with URLs, titles, and content excerpts. Often finds different authoritative sources than Perplexity."""
         if (clients := _get_clients(ctx)) is None:
             return _NO_CLIENTS_ERROR
-        try:
-            result = await clients.parallel.beta.search(
-                objective=query,
-                search_queries=[query],
-                max_results=PARALLEL_SEARCH_MAX_RESULTS,
-                max_chars_per_result=PARALLEL_SEARCH_MAX_CHARS,
-                betas=PARALLEL_SEARCH_BETAS,
-            )
-        except parallel.APIError as e:
-            return _provider_error("Parallel search", e)
-        return [
-            ParallelSearchResult(
-                title=r.title or r.url,
-                url=r.url,
-                excerpts=r.excerpts[:PARALLEL_SEARCH_MAX_EXCERPTS]
-                if r.excerpts
-                else [],
-            )
-            for r in (result.results or [])
-        ]
+        async with _SearchSlot(ctx) as slot:
+            if slot.refusal:
+                return slot.refusal
+            try:
+                result = await clients.parallel.beta.search(
+                    objective=query,
+                    search_queries=[query],
+                    max_results=PARALLEL_SEARCH_MAX_RESULTS,
+                    max_chars_per_result=PARALLEL_SEARCH_MAX_CHARS,
+                    betas=PARALLEL_SEARCH_BETAS,
+                )
+            except (parallel.APIError, ValueError) as e:
+                slot.refund()
+                return _provider_error("Parallel search", e)
+            try:
+                return _parallel_results(ctx, result)
+            except UNEXPECTED_SHAPE:
+                slot.refund()
+                return _unexpected_response("Parallel")
 
     @agent.tool(include_return_schema=True)
     async def twitter_search(
@@ -406,36 +556,43 @@ def register_tools(agent: Agent[MonitoringDeps, Any]) -> None:
         """Search Twitter/X for recent tweets. Best for real-time public reactions, social sentiment, and announcements posted on Twitter. Uses Twitter's advanced search syntax (e.g. 'from:user', 'min_faves:10')."""
         if (clients := _get_clients(ctx)) is None:
             return _NO_CLIENTS_ERROR
-        try:
-            resp = await clients.twitter.get(
-                "/twitter/tweet/advanced_search",
-                params={"query": query, "queryType": "Latest"},
-            )
-            resp.raise_for_status()
-            tweets = resp.json().get("tweets", [])
-        except httpx.HTTPError as e:
-            return _provider_error("Twitter search", e)
-        except json.JSONDecodeError:
-            return ToolError(error="Failed to decode response from Twitter API")
-        return [
-            TwitterSearchResult(
-                text=t.get("text", ""),
-                author=t.get("author", {}).get("userName", ""),
-                url=t.get("url", ""),
-                likes=t.get("likeCount", 0),
-                retweets=t.get("retweetCount", 0),
-                created_at=t.get("createdAt", ""),
-            )
-            for t in tweets[:TWITTER_SEARCH_MAX_RESULTS]
-        ]
+        async with _SearchSlot(ctx) as slot:
+            if slot.refusal:
+                return slot.refusal
+            try:
+                resp = await clients.twitter.get(
+                    "/twitter/tweet/advanced_search",
+                    params={"query": query, "queryType": "Latest"},
+                )
+                resp.raise_for_status()
+                body = resp.json()
+            except httpx.HTTPError as e:
+                slot.refund()
+                return _provider_error("Twitter search", e)
+            except json.JSONDecodeError:
+                slot.refund()
+                return ToolError(error="Failed to decode response from Twitter API")
+            if not isinstance(body, dict) or not isinstance(
+                tweets := body.get("tweets", []), list
+            ):
+                slot.refund()
+                return _unexpected_response("Twitter")
+            try:
+                return _twitter_results(ctx, tweets)
+            except UNEXPECTED_SHAPE:
+                slot.refund()
+                return _unexpected_response("Twitter")
 
-    @agent.tool_plain(include_return_schema=True)
-    async def fetch_url(url: str) -> FetchResult:
+    @agent.tool(include_return_schema=True)
+    async def fetch_url(ctx: RunContext[MonitoringDeps], url: str) -> FetchResult:
         """Fetch a URL directly and extract its content as markdown. Uses a headless browser, so JS-rendered pages work. Useful when search snippets are stale or you need to check the source."""
         try:
-            return await _fetch_and_extract(url)
+            result = await _fetch_and_extract(url)
         except Exception as e:
             return FetchResult(url=url, error=str(e))
+        if result.content and not result.error:
+            _record(ctx, "fetch_url", result.url, None, result.content)
+        return result
 
 
 def extract_activity(messages: list) -> list[ActivityStep]:

@@ -12,9 +12,9 @@ import { CTA } from './_components/landing/CTA'
 import { LandingExamplesProvider } from './_components/landing/LandingExamplesContext'
 import { SCHEMA_CONTEXT } from '../../lib/seo/jsonLd'
 import { JsonLd } from '../../lib/seo/jsonLdComponent'
-import { siteUrl } from '../../lib/api/origin'
 import { SITE_DESCRIPTION, SITE_TITLE } from '../../lib/seo/siteCopy'
 import { generateFAQStructuredData } from '@/utils/structuredData'
+import { openGraph } from '../../lib/seo/openGraph'
 
 // Per lib/publicRoutes.ts: /, priority 1.0.
 export const metadata: Metadata = {
@@ -23,19 +23,7 @@ export const metadata: Metadata = {
   title: { absolute: SITE_TITLE },
   description: SITE_DESCRIPTION,
   alternates: { canonical: '/' },
-  openGraph: {
-    type: 'website',
-    url: siteUrl('/'),
-    title: SITE_TITLE,
-    description: SITE_DESCRIPTION,
-    images: [siteUrl('/og-image.webp')],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: SITE_TITLE,
-    description: SITE_DESCRIPTION,
-    images: [siteUrl('/og-image.webp')],
-  },
+  openGraph: openGraph({ title: SITE_TITLE, description: SITE_DESCRIPTION, path: '/' }),
 }
 
 const softwareJsonLd = {

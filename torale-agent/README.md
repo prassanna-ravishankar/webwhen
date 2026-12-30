@@ -76,7 +76,7 @@ Structured output remains in Pydantic AI's portable `tool` mode by default.
 Set `MODEL_OUTPUT_MODE=native` or pass `--output-mode native` only when the
 selected endpoint implements native JSON-schema output.
 
-Static cases are stored in `evals/cases.yaml`. `uv run torale-agent eval generate` creates a live-data dataset that can be included with `--with-dynamic`.
+Static cases are stored in `cloudflare/webwhen/eval/cases.yaml`. `uv run torale-agent eval generate` creates a live-data dataset that can be included with `--with-dynamic`.
 
 ## Architecture
 

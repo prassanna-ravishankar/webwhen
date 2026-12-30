@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import landingStyles from '@/components/landing/Landing.module.css'
 import marketingStyles from '@/components/marketing/marketing.module.css'
 import { CONCEPTS } from '@/data/concepts'
-import { siteUrl } from '../../../../lib/api/origin'
+import { openGraph } from '../../../../lib/seo/openGraph'
 
 interface PageProps {
   params: Promise<{ concept: string }>
@@ -23,22 +23,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const data = CONCEPTS[concept]
   if (!data) return { title: 'Not found', robots: { index: false } }
   return {
-    title: data.metaTitle,
+    title: { absolute: data.metaTitle },
     description: data.metaDescription,
     alternates: { canonical: `/concepts/${data.slug}` },
-    openGraph: {
+    openGraph: openGraph({
+      title: data.metaTitle,
+      description: data.metaDescription,
+      path: `/concepts/${data.slug}`,
       type: 'article',
-      url: siteUrl(`/concepts/${data.slug}`),
-      title: data.metaTitle,
-      description: data.metaDescription,
-      images: [siteUrl('/og-image.webp')],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: data.metaTitle,
-      description: data.metaDescription,
-      images: [siteUrl('/og-image.webp')],
-    },
+    }),
   }
 }
 

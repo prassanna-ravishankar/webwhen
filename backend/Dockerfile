@@ -35,6 +35,9 @@ COPY backend/ /app/
 # Copy README from root for PyPI metadata (after backend copy to avoid overwriting)
 COPY README.md ./
 
+# The changelog lives with the Worker; this API still serves it
+COPY cloudflare/webwhen/static/changelog.json ./static/changelog.json
+
 # Install the project itself (links to already-installed dependencies)
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev

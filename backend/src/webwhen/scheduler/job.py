@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from apscheduler.jobstores.base import JobLookupError
 from apscheduler.triggers.date import DateTrigger
 
+from webwhen.core.config import settings
 from webwhen.core.database import db
 from webwhen.lib.posthog import capture as posthog_capture
 from webwhen.scheduler import JOB_FUNC_REF
@@ -164,6 +165,8 @@ async def _execute(
         execution_id = await create_execution_record(task_id)
 
     next_run_value: str | None = None
+    # The next run as scheduled, resolved once so the email and the schedule agree.
+    resolved_next_run: datetime | None = None
     execution_succeeded = False
     start_time = time.monotonic()
 
@@ -262,6 +265,7 @@ async def _execute(
 
         next_run_value = agent_response.next_run
         next_run_dt = _parse_next_run(next_run_value)
+        resolved_next_run = _resolve_next_run(next_run_value)
         next_run = next_run_dt.isoformat() if next_run_dt else None
 
         grounding_sources = [GroundingSource(url=u, title=urlparse(u).netloc or u) for u in sources]
@@ -303,19 +307,35 @@ async def _execute(
                     sources=grounding_sources,
                     notification=notification,
                     is_first_execution=execution_count == 1,
-                    next_run=next_run,
+                    # The run that will actually happen: a null or past next_run
+                    # falls back to 24 h. Novu's templates require a string.
+                    next_run=resolved_next_run.isoformat(),
                     confidence=confidence,
                 )
 
+                # Each channel fails on its own: a failed email must not stop the webhook.
                 if "email" in channels:
-                    email_delivered = await send_email_notification(
-                        user_id, task_name, notification_context, enriched_result
-                    )
-                    if not email_delivered:
+                    try:
+                        email_delivered = await send_email_notification(
+                            user_id, task_name, notification_context, enriched_result
+                        )
+                        # A shadow skips every email on purpose; that is not a failure.
+                        if not email_delivered and not settings.webwhen_shadow:
+                            notification_failed = True
+                    except Exception as e:
                         notification_failed = True
+                        logger.error(
+                            f"Email notification failed for task {task_id}: {e}", exc_info=True
+                        )
 
                 if "webhook" in channels:
-                    await send_webhook_notification(notification_context, enriched_result)
+                    try:
+                        await send_webhook_notification(notification_context, enriched_result)
+                    except Exception as e:
+                        notification_failed = True
+                        logger.error(
+                            f"Webhook notification failed for task {task_id}: {e}", exc_info=True
+                        )
             except Exception as e:
                 notification_failed = True
                 logger.error(f"Notification failed for task {task_id}: {e}", exc_info=True)
@@ -486,7 +506,7 @@ async def _execute(
             # row. Reusing the current execution_id would cause subsequent runs
             # to overwrite this row's completed_at, producing inflated durations
             # and collapsing history.
-            resolved_dt = _resolve_next_run(next_run_value)
+            resolved_dt = resolved_next_run or _resolve_next_run(next_run_value)
             await _schedule_next_run(
                 task_id=task_id,
                 user_id=user_id,

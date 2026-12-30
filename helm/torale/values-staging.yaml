@@ -60,9 +60,10 @@ agent:
   # override — keep staging and prod on the same agent sizing to avoid
   # "worked on staging, broke prod" drift.
 
-# Staging database (separate from production)
+# Staging database and its own role (separate from production)
 database:
   name: torale_staging
+  user: torale_staging
 
 # Disable docs for staging
 docs:

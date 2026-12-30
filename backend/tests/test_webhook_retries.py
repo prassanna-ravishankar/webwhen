@@ -211,6 +211,48 @@ async def test_first_failure_still_raises_notification_error(harness, task_confi
         await owner.enqueue_and_send(task_config, payload.id, payload)
 
 
+async def test_unset_flag_posts_and_schedules_retry(harness, task_config, payload, monkeypatch):
+    owner, delivery, requests, _ = harness
+    monkeypatch.setattr(webhook_delivery.settings, "webwhen_shadow", False)
+
+    await owner.enqueue_and_send(task_config, payload.id, payload)
+    assert len(requests) == 1
+    assert owner.repository.finish.call_args.kwargs["success"] is True
+
+    def init_failing(self):
+        self.client = httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda request: httpx.Response(500))
+        )
+
+    monkeypatch.setattr(WebhookDeliveryService, "__init__", init_failing)
+    assert not await owner.send_claim(delivery)
+    assert owner.repository.finish.call_args.kwargs["next_retry_at"] is not None
+
+
+async def test_shadow_records_event_without_post_retry_or_failure(
+    harness, task_config, payload, monkeypatch
+):
+    owner, _, requests, _ = harness
+    monkeypatch.setattr(webhook_delivery.settings, "webwhen_shadow", True)
+
+    await owner.enqueue_and_send(task_config, payload.id, payload)
+
+    owner.repository.enqueue.assert_awaited_once()
+    assert not requests
+    finish = owner.repository.finish.call_args.kwargs
+    assert finish["success"] is False
+    assert finish.get("next_retry_at") is None
+    assert finish["error"] == webhook_delivery.SHADOW_NOT_SENT
+
+
+async def test_shadow_retry_sweep_never_posts(harness, monkeypatch):
+    owner, delivery, requests, _ = harness
+    monkeypatch.setattr(webhook_delivery.settings, "webwhen_shadow", True)
+
+    assert not await owner.send_claim(delivery)
+    assert not requests
+
+
 async def test_post_success_then_db_failure_does_not_resend(harness):
     owner, delivery, requests, clients = harness
     owner.repository.finish.side_effect = RuntimeError("sandbox database unavailable")

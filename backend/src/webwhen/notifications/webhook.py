@@ -12,7 +12,10 @@ from typing import TYPE_CHECKING, Literal
 import httpx
 from pydantic import BaseModel
 
+from webwhen.core.config import settings
 from webwhen.utils.jsonb import parse_jsonb
+
+SHADOW_NOT_SENT = "Shadow mode: recorded, not sent"
 
 if TYPE_CHECKING:
     from webwhen.scheduler.models import EnrichedExecutionResult
@@ -135,6 +138,10 @@ class WebhookDeliveryService:
             for k, v in custom_headers.items():
                 if k.lower() not in reserved:
                     headers[k] = v
+
+        if settings.webwhen_shadow:
+            # Every webhook POST, including the user-facing test endpoint, passes here.
+            return (False, None, SHADOW_NOT_SENT, signature)
 
         try:
             response = await self.client.post(url, content=payload_json, headers=headers)

@@ -180,7 +180,7 @@ async def send_email_notification(
             task_id=str(task_id),
             next_run=result.next_run,
         )
-        await novu_service.send_welcome_email(
+        novu_result = await novu_service.send_welcome_email(
             payload=notification_payload,
             first_execution_result={
                 "answer": result.summary,
@@ -188,6 +188,11 @@ async def send_email_notification(
                 "grounding_sources": sources_as_dicts,
             },
         )
+        if novu_result.skipped:
+            logger.info(f"Welcome email skipped for task {task_id}")
+            return False
+        if not novu_result.success:
+            raise RuntimeError(f"Welcome email failed: {novu_result.error}")
         logger.info(f"Welcome email sent for task {task_id}")
         return True
 

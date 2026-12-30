@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import pytest
 
+from webwhen.scheduler.errors import AgentBudgetExceeded
 from webwhen.scheduler.history import ExecutionRecord
 from webwhen.scheduler.job import _execute, _schedule_next_run, execute_task_job
 from webwhen.scheduler.models import MonitoringResponse, NotificationContext
@@ -120,6 +121,54 @@ class TestExecute:
         mock_sched.add_job.assert_called_once()
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "shadow, email_outcome, flagged",
+        [
+            (False, False, True),
+            (False, RuntimeError("Novu 500"), True),
+            (True, False, False),
+            (True, RuntimeError("Novu 500"), True),
+        ],
+        ids=["unset_skipped", "unset_raised", "shadow_skipped", "shadow_raised"],
+    )
+    async def test_notification_failed_flag(
+        self, job_mocks, monkeypatch, shadow, email_outcome, flagged
+    ):
+        """Unchanged with the flag unset; a shadow's deliberate skip is not a failure."""
+        monkeypatch.setattr(f"{MODULE}.settings.webwhen_shadow", shadow)
+        job_mocks.db.fetch_one = AsyncMock(return_value=_make_task_row())
+        job_mocks.agent.return_value = _make_agent_response(notification="Condition met")
+        job_mocks.fetch_ctx.return_value = _make_notification_context()
+        if isinstance(email_outcome, Exception):
+            job_mocks.email.side_effect = email_outcome
+        else:
+            job_mocks.email.return_value = email_outcome
+
+        with patch(f"{MODULE}._merge_execution_result", new_callable=AsyncMock) as merge:
+            await _execute(TASK_ID, EXECUTION_ID, USER_ID, TASK_NAME)
+
+        merged = [call.args[1] for call in merge.await_args_list]
+        assert ({"notification_failed": True} in merged) is flagged
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("failing", ["email", "webhook"])
+    async def test_one_failed_channel_does_not_skip_the_other(self, job_mocks, failing):
+        """Email and webhook together: whichever fails, the other still runs."""
+        job_mocks.db.fetch_one = AsyncMock(return_value=_make_task_row())
+        job_mocks.agent.return_value = _make_agent_response(notification="Condition met")
+        job_mocks.fetch_ctx.return_value = _make_notification_context(["email", "webhook"])
+        job_mocks.email.return_value = True
+        failure = RuntimeError(f"{failing} down")
+        (job_mocks.email if failing == "email" else job_mocks.webhook).side_effect = failure
+
+        with patch(f"{MODULE}._merge_execution_result", new_callable=AsyncMock) as merge:
+            await _execute(TASK_ID, EXECUTION_ID, USER_ID, TASK_NAME)
+
+        job_mocks.email.assert_awaited_once()
+        job_mocks.webhook.assert_awaited_once()
+        assert {"notification_failed": True} in [c.args[1] for c in merge.await_args_list]
+
+    @pytest.mark.asyncio
     async def test_next_run_none_reschedules_even_if_notification_fails(self, job_mocks):
         """A notification failure does not turn next_run=null into completion."""
         job_mocks.db.fetch_one = AsyncMock(return_value=_make_task_row())
@@ -135,6 +184,52 @@ class TestExecute:
         await _execute(TASK_ID, EXECUTION_ID, USER_ID, TASK_NAME)
 
         mock_sched.add_job.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_next_run_none_emails_the_fallback_run(self, job_mocks):
+        """The email names the 24 h fallback run, never null (Novu rejects null)."""
+        job_mocks.db.fetch_one = AsyncMock(return_value=_make_task_row())
+        job_mocks.agent.return_value = _make_agent_response(
+            notification="Condition met", next_run=None
+        )
+        job_mocks.fetch_ctx.return_value = _make_notification_context()
+        job_mocks.scheduler.return_value = MagicMock()
+
+        before = datetime.now(UTC)
+        await _execute(TASK_ID, EXECUTION_ID, USER_ID, TASK_NAME)
+
+        sent = job_mocks.email.await_args.args[3]
+        emailed = datetime.fromisoformat(sent.next_run)
+        assert before + timedelta(hours=24) <= emailed <= datetime.now(UTC) + timedelta(hours=24)
+        scheduled = job_mocks.scheduler.return_value.add_job.call_args.kwargs["trigger"].run_date
+        assert emailed == scheduled
+
+    @pytest.mark.asyncio
+    async def test_past_next_run_emails_the_fallback_run(self, job_mocks):
+        job_mocks.db.fetch_one = AsyncMock(return_value=_make_task_row())
+        job_mocks.agent.return_value = _make_agent_response(
+            notification="Condition met", next_run="2000-01-01T00:00:00Z"
+        )
+        job_mocks.fetch_ctx.return_value = _make_notification_context()
+        job_mocks.scheduler.return_value = MagicMock()
+
+        await _execute(TASK_ID, EXECUTION_ID, USER_ID, TASK_NAME)
+
+        emailed = datetime.fromisoformat(job_mocks.email.await_args.args[3].next_run)
+        assert emailed > datetime.now(UTC) + timedelta(hours=23)
+        scheduled = job_mocks.scheduler.return_value.add_job.call_args.kwargs["trigger"].run_date
+        assert emailed == scheduled
+
+    @pytest.mark.asyncio
+    async def test_future_next_run_is_emailed_as_given(self, job_mocks):
+        job_mocks.db.fetch_one = AsyncMock(return_value=_make_task_row())
+        job_mocks.agent.return_value = _make_agent_response(notification="Condition met")
+        job_mocks.fetch_ctx.return_value = _make_notification_context()
+        job_mocks.scheduler.return_value = MagicMock()
+
+        await _execute(TASK_ID, EXECUTION_ID, USER_ID, TASK_NAME)
+
+        assert job_mocks.email.await_args.args[3].next_run == "2099-01-01T00:00:00+00:00"
 
     @pytest.mark.asyncio
     async def test_next_run_none_without_notification_still_reschedules(self, job_mocks):
@@ -292,6 +387,32 @@ class TestExecute:
         assert args[0] == TASK_ID
         assert args[3] == 1  # retry_count incremented
         assert args[4] == EXECUTION_ID  # execution_id IS forwarded on retries
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("retry_count", "status"), [(0, "retrying"), (1, "failed")])
+    async def test_token_budget_failure_retries_once(self, job_mocks, retry_count, status):
+        """A run that reached the agent's token budget gets one retry, then fails."""
+        job_mocks.db.fetch_one = AsyncMock(return_value=_make_task_row())
+        job_mocks.agent.side_effect = AgentBudgetExceeded(
+            "Agent task a1b2 UsageLimitExceeded: Exceeded the total_tokens_limit of 400000 "
+            "(total_tokens=412345)"
+        )
+        mock_sched = MagicMock()
+        job_mocks.scheduler.return_value = mock_sched
+
+        await _execute(TASK_ID, EXECUTION_ID, USER_ID, TASK_NAME, retry_count=retry_count)
+
+        failure_update = next(
+            c
+            for c in job_mocks.db.execute.call_args_list
+            if "error_category" in c.args[0] and "limit" in c.args
+        )
+        assert status in failure_update.args
+        args = mock_sched.add_job.call_args.kwargs["args"]
+        if status == "retrying":
+            assert args[3:] == [1, EXECUTION_ID]
+        else:
+            assert args[3:] == [0, None]
 
     @pytest.mark.asyncio
     async def test_successful_scheduled_run_does_not_forward_execution_id(self, job_mocks):

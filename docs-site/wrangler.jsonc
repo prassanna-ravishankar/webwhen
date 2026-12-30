@@ -1,0 +1,15 @@
+{
+  "name": "webwhen-docs",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  // Clusterkit owns both production routes. Keep this deployment unrouted.
+  "assets": {
+    "directory": ".vitepress/dist",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  }
+}

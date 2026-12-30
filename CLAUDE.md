@@ -6,7 +6,7 @@ Torale is a **grounded monitoring platform**. Users create tasks that watch for 
 
 **Scale**: Early-stage, small user base. This doc assumes single-developer velocity. Revisit if team or user scale increases significantly.
 
-**Domain**: webwhen.ai (prod), staging.webwhen.ai (staging). The legacy `torale.ai` / `staging.torale.ai` hostnames 301-redirect for legacy clients.
+**Domain**: webwhen.ai (prod), staging.webwhen.ai (staging). The legacy `torale.ai` hostname 301-redirects for legacy clients.
 
 **Memory**: `.claude/memory/` stores project context (design decisions, gotchas, legacy data notes) that doesn't belong in git commit history -- read it, keep it current, commit it with your changes.
 
@@ -14,19 +14,20 @@ Torale is a **grounded monitoring platform**. Users create tasks that watch for 
 
 ## Codebase
 
-**Stack**: Python FastAPI + React/TypeScript + GKE + APScheduler + Clerk Auth + Gemini (with tools: Perplexity, Parallel web systems, browser, MCP)
+**Stack**: Cloudflare Workers (TypeScript, D1, Durable Objects, Workflows, Email Sending) + Next.js + Clerk Auth + Gemini (with tools: Perplexity search, Parallel search, URL fetch; no browser or connector watches yet)
 
-**Three services**:
-- `backend/` — FastAPI + APScheduler. Entry: `backend/src/torale/api/main.py`
-- `torale-agent/` — Pydantic AI monitoring agent (A2A server). Entry: `torale-agent/server.py`
-- `frontend/` — React + Vite. Entry: `frontend/src/main.tsx`
+**Services in production** (since 2026-12-20):
+- `cloudflare/webwhen/` — API, scheduler, agent and delivery in one Worker. Entry: `cloudflare/webwhen/src/index.ts`
+- `frontend/` — Next.js on Workers (OpenNext). Routes: `frontend/app/`
 
-Plus `helm/` (k8s charts), `docs-site/` (VitePress), `.github/workflows/` (CI).
+Plus `docs-site/` (VitePress on Workers), `.github/workflows/` (CI).
 
-**Architecture**: Frontend → FastAPI → APScheduler (cron) → Agent (Gemini + tools) → Notifications (Novu, webhooks)
+**Retired, awaiting deletion** (don't build on these): `backend/`, `torale-agent/`, `helm/`. GKE is scaled to zero. See `.claude/memory/project_legacy_retirement.md`.
+
+**Architecture**: Frontend → API Worker → one `WatchAgent` Durable Object per watch (schedule) → `JudgeAgent` (Gemini + tools) → `DeliverWorkflow` (Email Sending, webhooks)
 
 **Tooling**: `uv` (backend), `npm` (frontend), `vite` (docs-site), `justfile` for commands:
-- `just dev-noauth` — local dev without auth
+- `just dev-noauth` — local dev without auth (still runs the legacy Python stack)
 - `just test` — run tests
 - `just lint` — lint backend + frontend + TypeScript
 
@@ -34,7 +35,7 @@ For cross-cutting questions ("what touches X?", "where does data flow?"), use gr
 
 ## Development Flow
 
-**CI handles everything**: Build, test, deploy. Push to branch triggers checks, merge to main deploys to prod.
+**CI only checks.** Merging to main deploys nothing: the old GKE deploy workflows are disabled. Workers are deployed by hand, staging first where there is one. A bare `wrangler deploy` is production; staging is `--env staging`. API: set new secrets and apply D1 migrations, then deploy from `cloudflare/webwhen/`. Frontend: `scripts/cf-build.sh staging|production`, then deploy. Docs: `npm run docs:build`, then deploy (no staging).
 
 **Common workflow**:
 1. Create branch
@@ -44,7 +45,7 @@ For cross-cutting questions ("what touches X?", "where does data flow?"), use gr
 5. Gemini reviews PR automatically - address feedback
 6. Merge when green
 
-**Workflows**: `.github/workflows/` - `backend-pr.yml` + `frontend-pr.yml` (checks), `production.yml` (prod), `staging.yml` (staging)
+**Workflows**: `.github/workflows/` - `backend-pr.yml` + `frontend-pr.yml` (checks), `cloudflare-pr.yml`, `docs-pr.yml` (checks); `production.yml` and `staging.yml` are the disabled GKE deploys, but `cf-build.sh` still reads the frontend's `NEXT_PUBLIC_*` values from them
 
 ## Design Principles
 
@@ -105,40 +106,40 @@ docs: documentation
 refactor: code change that neither fixes nor adds
 ```
 
-### Agent-Backend Schema Contract
-`MonitoringResponse` model is duplicated between `torale-agent/models.py` and `backend/src/torale/scheduler/models.py`. Keep them in sync manually when changing fields. Backend validates agent responses via Pydantic at runtime.
+### Agent-Backend Schema Contract (legacy Python stack only)
+`MonitoringResponse` model is duplicated between `torale-agent/models.py` and `backend/src/webwhen/scheduler/models.py`. Keep them in sync manually when changing fields. Backend validates agent responses via Pydantic at runtime.
 
 ### Changelog Management
 
-**Source of Truth**: `backend/static/changelog.json`
+**Source of Truth**: `cloudflare/webwhen/static/changelog.json`
 
 This file is:
-- Served by backend as static file at `/static/changelog.json`
-- Used by backend to generate RSS feed at `/changelog.xml`
+- Bundled into the Cloudflare Worker and served at `/static/changelog.json`
+- Used by the Worker to generate the RSS feed at `/changelog.xml`
 - Fetched by frontend and displayed on `/changelog` page
 
 **To update changelog**:
-1. Edit `backend/static/changelog.json`
+1. Edit `cloudflare/webwhen/static/changelog.json`
 2. Commit
 3. Deploy - all three endpoints update automatically:
    - https://api.webwhen.ai/static/changelog.json (JSON)
    - https://webwhen.ai/changelog.xml (RSS)
    - https://webwhen.ai/changelog (Frontend UI)
 
-**Architecture**: Backend owns the data, frontend consumes it via fetch at runtime.
+**Architecture**: The API Worker owns the data, frontend consumes it via fetch at runtime.
 
 ## Quick Pointers
 
 | What | Where |
 |------|-------|
-| Agent service | `torale-agent/server.py` (A2A server entry); `torale-agent/agent.py` builds the Pydantic AI agent |
-| Agent run | `just dev-noauth` (included in docker compose) or `cd torale-agent && uv run uvicorn server:app --host 0.0.0.0 --port 8001` |
-| Agent call | `curl -X POST http://localhost:8001/ -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":"1","method":"message/send","params":{"message":{"kind":"message","messageId":"msg-001","role":"user","parts":[{"kind":"text","text":"YOUR PROMPT"}]}}}'` |
-| Agent poll | `curl -X POST http://localhost:8001/ -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":"2","method":"tasks/get","params":{"id":"TASK_ID"}}'` |
-| API endpoints | `backend/src/torale/api/routers/` |
-| Migrations | `backend/alembic/versions/` |
+| Agent | `cloudflare/webwhen/src/agent/`; scheduling in `cloudflare/webwhen/src/watch/` |
+| Legacy agent run | `just dev-noauth` (included in docker compose) or `cd torale-agent && uv run uvicorn server:app --host 0.0.0.0 --port 8001` |
+| Legacy agent call | `curl -X POST http://localhost:8001/ -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":"1","method":"message/send","params":{"message":{"kind":"message","messageId":"msg-001","role":"user","parts":[{"kind":"text","text":"YOUR PROMPT"}]}}}'` |
+| Legacy agent poll | `curl -X POST http://localhost:8001/ -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":"2","method":"tasks/get","params":{"id":"TASK_ID"}}'` |
+| API endpoints | `cloudflare/webwhen/src/api/` |
+| Migrations | `cloudflare/webwhen/migrations/` (D1) |
 | UI components | `frontend/src/components/torale/` |
-| Changelog | `backend/static/changelog.json` (backend serves, frontend fetches) |
+| Changelog | `cloudflare/webwhen/static/changelog.json` (API Worker serves, frontend fetches) |
 | Architecture | `docs-site/architecture/` |
 
 ## Commits

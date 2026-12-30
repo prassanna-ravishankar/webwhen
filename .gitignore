@@ -89,3 +89,6 @@ investigation.md
 .dolt/
 *.db
 .beads-credential-key
+
+# graphify output: generated, regenerate locally with /graphify
+graphify-out/

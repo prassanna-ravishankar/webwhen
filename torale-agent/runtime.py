@@ -23,6 +23,17 @@ cost backstop (prod p99 was 119k per run).
 """
 
 
+SEARCH_BUDGET = 8
+"""Web searches one watch run may make. Successful runs search p50 2 / p99 9 times;
+runs that hit the token cap searched 7 or more, mostly repeating themselves."""
+
+SEARCH_NUDGE_AT = 6
+"""From this many searches on, the agent is told how many remain."""
+
+TRIMMED_RESULT_CHARS = 300
+"""Text kept per result once the model has read a search or fetch result."""
+
+
 RESEARCH_USAGE_LIMITS = UsageLimits(
     request_limit=40,
     tool_calls_limit=60,
@@ -34,13 +45,18 @@ than a single watch run, with the same per-request context guard."""
 
 
 def record_run_usage(
-    result: AgentRunResult[Any], *, operation: str, **context: str
+    result: AgentRunResult[Any],
+    *,
+    operation: str,
+    searches: int | None = None,
+    **context: str,
 ) -> None:
     """Emit a compact per-run usage event in addition to Pydantic AI spans."""
     usage = result.usage
     logfire.info(
         "Monitoring agent run usage",
         operation=operation,
+        searches=searches,
         requests=usage.requests,
         tool_calls=usage.tool_calls,
         input_tokens=usage.input_tokens,

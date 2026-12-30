@@ -26,6 +26,24 @@ def shared_memory_recall() -> bool:
     return os.getenv("SHARED_MEMORY_RECALL", "").lower() == "true"
 
 
+# The backend reads WEBWHEN_SHADOW as a pydantic bool; the agent accepts exactly
+# the same strings, so the two services can never disagree about the mode.
+_SHADOW_TRUE = frozenset({"1", "on", "t", "true", "y", "yes"})
+_SHADOW_FALSE = frozenset({"0", "off", "f", "false", "n", "no"})
+
+
+def shadow_mode() -> bool:
+    """A shadow deployment reads shared memory but never writes or deletes it."""
+    raw = os.getenv("WEBWHEN_SHADOW")
+    if raw is None:
+        return False
+    if raw.lower() in _SHADOW_TRUE:
+        return True
+    if raw.lower() in _SHADOW_FALSE:
+        return False
+    raise ValueError(f"WEBWHEN_SHADOW must be a boolean, got {raw!r}")
+
+
 class Summary(BaseModel):
     """One summary note and the instruction notes it carries."""
 
@@ -85,6 +103,14 @@ class TwitterSearchResult(BaseModel):
     likes: int
     retweets: int
     created_at: str
+
+
+class Evidence(BaseModel):
+    """One web result a tool returned in this run, kept for the budget salvage."""
+
+    tool: str
+    url: str
+    text: str
 
 
 class FetchResult(BaseModel):
@@ -192,3 +218,12 @@ class MonitoringDeps(BaseModel):
     clients: Clients | None = None
     # Memory texts returned by this run's searches, so add_memory can spot repeats.
     recalled: list[str] = Field(default_factory=list)
+    # Web results returned by this run's search and fetch tools, in order. The
+    # budget salvage answers from these and may cite only their URLs. Kept here,
+    # not read from the message history, so trimming the history cannot widen
+    # or narrow what counts as gathered.
+    evidence: list[Evidence] = Field(default_factory=list)
+    # Web searches this run may make (None: no budget) and has made.
+    search_budget: int | None = None
+    searches: int = 0
+    searches_in_flight: int = 0

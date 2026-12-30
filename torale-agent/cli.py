@@ -11,7 +11,7 @@ from rich.table import Table
 
 from agent import OutputMode, create_monitoring_agent
 from models import DEFAULT_MODEL, MonitoringDeps, create_clients
-from runtime import MONITORING_USAGE_LIMITS, record_run_usage
+from runtime import MONITORING_USAGE_LIMITS, SEARCH_BUDGET, record_run_usage
 
 app = typer.Typer(help="Torale Agent Evaluation CLI")
 eval_app = typer.Typer(help="Run and manage evaluations")
@@ -19,7 +19,9 @@ app.add_typer(eval_app, name="eval")
 
 console = Console()
 
-CASES_PATH = Path(__file__).parent / "evals" / "cases.yaml"
+CASES_PATH = (
+    Path(__file__).parents[1] / "cloudflare" / "webwhen" / "eval" / "cases.yaml"
+)
 GENERATED_DIR = Path(__file__).parent / "evals" / "generated"
 
 
@@ -63,12 +65,17 @@ async def _query_async(
                 output_mode=output_mode,
             )
             deps = MonitoringDeps(
-                user_id="cli-user", task_id="cli-query", clients=clients
+                user_id="cli-user",
+                task_id="cli-query",
+                clients=clients,
+                search_budget=SEARCH_BUDGET,
             )
             result = await agent.run(
                 prompt, deps=deps, usage_limits=MONITORING_USAGE_LIMITS
             )
-            record_run_usage(result, operation="cli", model=model)
+            record_run_usage(
+                result, operation="cli", searches=deps.searches, model=model
+            )
             latency_ms = (time.perf_counter() - start_time) * 1000
 
             output_json = result.output.model_dump_json(indent=2)

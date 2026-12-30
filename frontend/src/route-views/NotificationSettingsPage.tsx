@@ -1,6 +1,7 @@
 import React from 'react';
 import { Mail, Webhook, Key, History } from 'lucide-react';
 import { EmailManagementSection } from '@/components/settings/EmailManagementSection';
+import { WatchEmailsToggle } from '@/components/settings/WatchEmailsToggle';
 import { WebhookConfigSection } from '@/components/settings/WebhookConfigSection';
 import { RecentDeliveriesSection } from '@/components/settings/RecentDeliveriesSection';
 import { ApiKeyManagementSection } from '@/components/settings/ApiKeyManagementSection';
@@ -25,6 +26,7 @@ export const NotificationSettingsPage: React.FC = () => {
           <span className={styles.sectionLabel}>Notification emails</span>
           <span className={styles.sectionRule} />
         </div>
+        <WatchEmailsToggle />
         <EmailManagementSection />
       </section>
 

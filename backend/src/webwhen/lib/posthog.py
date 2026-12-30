@@ -25,7 +25,7 @@ def get_posthog() -> Posthog | None:
     """Get PostHog client singleton in a thread-safe manner."""
     global _posthog_client
 
-    if not settings.posthog_enabled or not settings.posthog_api_key:
+    if settings.webwhen_shadow or not settings.posthog_enabled or not settings.posthog_api_key:
         return None
 
     if _posthog_client is None:

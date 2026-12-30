@@ -1,0 +1,17 @@
+// Eval-only Worker: the watch judge against real Gemini through the webwhen-dev
+// AI Gateway. Never deployed; run locally by eval/run.py. Keys arrive as
+// miniflare bindings from run.py's child environment (eval/vitest.config.ts).
+{
+  "name": "webwhen-eval",
+  "main": "entry.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "durable_objects": {
+    "bindings": [
+      { "name": "JUDGE", "class_name": "EvalJudge" },
+      { "name": "LEDGER", "class_name": "SpendLedger" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["EvalJudge", "SpendLedger"] }],
+  "vars": { "GATEWAY_ID": "webwhen-dev" }
+}

@@ -204,13 +204,11 @@ docs:
     targetCPUUtilizationPercentage: 70
 
 # Agent deployment. The k8s name stays "free" so the service the API calls
-# does not change.
+# does not change. The agent uses the paid Gemini key only, so user content is
+# never processed under free-tier terms.
 agents:
   - name: free
-    secretKey: GEMINI_API_KEY_FREE
-    # Retries a single request on this key when the free key returns 429/503.
-    # Remove to switch the in-agent fallback off.
-    fallbackSecretKey: GEMINI_API_KEY_PAID
+    secretKey: GEMINI_API_KEY_PAID
     replicaCount: 1
 
 # Shared agent configuration
@@ -280,23 +278,23 @@ httproute:
   enabled: true
   gatewayName: clusterkit-gateway
   # Inject `X-Robots-Tag: noindex, nofollow` on every webwhen route.
-  # Used during the rebrand soak window (T-2d → T-0). Cutover-day diff =
-  # remove the values-webwhen-soak.yaml overlay (or set this to false).
-  # Has no effect when domains.webwhen is unset (no webwhen routes render).
+  # Production has had it off since the 2026-05-03 cutover; values-staging.yaml
+  # keeps it on so staging stays out of search indexes (#280).
+  # Has no effect when domains.live is unset (no webwhen routes render).
   noindex: false
   # Inject `X-Robots-Tag: noindex, nofollow` on the torale-route frontend
-  # catchall. Set true in values-staging.yaml so staging.torale.ai isn't
-  # crawlable. Production sets httproute.cutover=true which 301-redirects
-  # the torale routes entirely, so this flag has no effect there. See #280.
+  # catchall. Legacy: no environment sets it since staging.torale.ai was
+  # retired; staging relies on `noindex` above. Production sets
+  # httproute.cutover=true which 301-redirects the torale routes entirely,
+  # so this flag has no effect there. See #280.
   stagingNoindex: false
 
 # webwhen.ai parallel routing (rebrand cutover).
 #
-# When unset (default), the chart renders only the torale.ai routes. To
-# enable webwhen routes, set domains.webwhen via an overlay
-# (values-webwhen-soak.yaml during soak; bake into values-production.yaml /
-# values-staging.yaml at cutover). The cert webwhen-ai-origin-cert covers
-# all hostnames listed below; it's pre-attached to clusterkit-gateway.
+# When domains.live is unset (default), the chart renders only the torale.ai
+# routes. values-production.yaml and values-staging.yaml set domains.live.
+# The cert webwhen-ai-origin-cert covers all hostnames listed below; it's
+# pre-attached to clusterkit-gateway.
 #
 # Production overlay shape:
 #   domains:
@@ -323,10 +321,9 @@ config:
 # better separation between infrastructure and application deployment
 secrets:
   # Always true - secrets must be created manually before deployment
-  # Create secrets using: just k8s-secrets
-  # Or manually with kubectl:
+  # Create them with kubectl:
   #   kubectl create secret generic torale-secrets -n torale \
-  #     --from-literal=GEMINI_API_KEY="..." \
+  #     --from-literal=GEMINI_API_KEY_PAID="..." \
   #     --from-literal=PERPLEXITY_API_KEY="..." \
   #     --from-literal=SECRET_KEY="..." \
   #     --from-literal=DB_PASSWORD="..." \

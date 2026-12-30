@@ -1,20 +1,20 @@
 #!/usr/bin/env node
-// Stage backend/static/changelog.json into frontend/.changelog-fixture.json
-// before `next build`. Required so the SSG fallback in
-// app/(marketing)/changelog/page.tsx can read the source-of-truth
-// changelog when the API isn't reachable at build time.
+// Stage cloudflare/webwhen/static/changelog.json into frontend/.changelog-fixture.json
+// before `next build`. Required so fetchChangelog in lib/api/changelog.ts
+// can read the source-of-truth changelog when the API isn't reachable at
+// build time (it reads the fixture only during the build).
 //
 // Three execution contexts:
-//   1. Local dev (`npm run build` from a checkout): `../backend/static/
-//      changelog.json` is reachable; copy it.
+//   1. Local dev (`npm run build` from a checkout): `../cloudflare/
+//      webwhen/static/changelog.json` is reachable; copy it.
 //   2. CI build (.github/workflows/{staging,production}.yml): a pre-step
 //      copies the fixture into `frontend/.changelog-fixture.json` BEFORE
 //      `docker build`, so by the time the Docker builder runs this script
 //      via npm's prebuild hook, the destination already exists and the
-//      source is unreachable (../backend/ is outside the build context).
+//      source is unreachable (../cloudflare/ is outside the build context).
 //      We detect that and no-op.
 //   3. PR CI (frontend-pr.yml): no fixture staged (parity build only,
-//      doesn't push). The fallback gracefully returns [] in that case.
+//      doesn't push). The build-time fallback returns [] in that case.
 //
 // Previously lived as this same script under the Vite build; deleted in
 // commit a4b3998 on the (incorrect) assumption ISR-fetch made it
@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const FRONTEND_ROOT = join(__dirname, '..')
-const SRC = join(FRONTEND_ROOT, '..', 'backend', 'static', 'changelog.json')
+const SRC = join(FRONTEND_ROOT, '..', 'cloudflare', 'webwhen', 'static', 'changelog.json')
 const DST = join(FRONTEND_ROOT, '.changelog-fixture.json')
 
 if (existsSync(DST) && !existsSync(SRC)) {

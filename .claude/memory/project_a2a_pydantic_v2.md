@@ -10,11 +10,12 @@
   duplicated `MonitoringResponse` schema. The copies stay local so the services
   can deploy independently; `torale-agent/tests/test_backend_contract.py`
   compares their structural Pydantic schemas and makes drift a CI failure.
-- Paid-key fallback lives in the agent: a `FallbackModel` retries a single
-  failed request on the paid Gemini key (429/503). The free key gets one try
-  per request, and after its first 429 a run skips it (`FreeKeyModel`); the paid key (`PaidRetryModel`) retries a 429 twice and a 503
-  once with jittered backoff, then flash-lite on the paid key answers (for
-  models other than flash-lite). Runs log their 429 count as a warning. The backend calls one agent
+- The agent uses one Gemini key, the paid one (`GEMINI_API_KEY` from the
+  `GEMINI_API_KEY_PAID` secret). The free key was dropped (2026-12-15): it
+  processed real users' content under free-tier terms. `RetryModel` retries a
+  failed request (429 twice, 503 once, jittered backoff), then a `FallbackModel`
+  sends that request to flash-lite on the same key (for models other than
+  flash-lite). Runs log their 429 count as a warning. The backend calls one agent
   and classifies `ModelHTTPError` details from the failed status by message.
 - `MCPToolset` owns MCP connection entry/exit per agent run. Do not allocate a
   shared MCP `httpx.AsyncClient` or manually close MCP transports.

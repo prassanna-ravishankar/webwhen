@@ -29,11 +29,13 @@ from a2a.types import (
 )
 from dotenv import load_dotenv
 from mem0.exceptions import MemoryError as Mem0Error
-from pydantic_ai import Agent
+from mem0.memory import telemetry as mem0_telemetry
+from pydantic_ai import Agent, capture_run_messages
 from pydantic_ai.exceptions import (
     FallbackExceptionGroup,
     ModelHTTPError,
     UnexpectedModelBehavior,
+    UsageLimitExceeded,
 )
 from pydantic_ai.mcp import MCPToolset
 from starlette.applications import Starlette
@@ -47,6 +49,7 @@ from agent import (
     create_consolidation_agent,
     create_monitoring_agent,
     create_research_agent,
+    create_salvage_agent,
 )
 from hygiene import (
     ConsolidationError,
@@ -62,14 +65,26 @@ from models import (
     MonitoringResponse,
     Summary,
     create_clients,
+    shadow_mode,
 )
 from prompts import consolidation_prompt
-from runtime import MONITORING_USAGE_LIMITS, RESEARCH_USAGE_LIMITS, record_run_usage
+from runtime import (
+    MONITORING_USAGE_LIMITS,
+    RESEARCH_USAGE_LIMITS,
+    SEARCH_BUDGET,
+    record_run_usage,
+)
+from salvage import SALVAGE_MARKER, salvage
 from tools import extract_activity
 
 load_dotenv()
 
-logfire.configure(send_to_logfire="if-token-present")
+# Reading the flag here also fails startup on an invalid value, as the backend does.
+# A shadow exports no telemetry, so it never mixes into production's Logfire project.
+logfire.configure(send_to_logfire=False if shadow_mode() else "if-token-present")
+if shadow_mode() and mem0_telemetry.MEM0_TELEMETRY:
+    # mem0 reads MEM0_TELEMETRY once at import, so the deployment must set it.
+    raise RuntimeError("Shadow mode needs MEM0_TELEMETRY=false")
 logfire.instrument_pydantic_ai()
 
 logging.basicConfig(
@@ -130,6 +145,11 @@ def _build_mcp_toolsets(
     """
     if not mcp_servers:
         return []
+    if shadow_mode():
+        logger.info(
+            "Shadow mode: ignoring %d MCP server(s) from metadata", len(mcp_servers)
+        )
+        return []
     api_key = os.environ.get("COMPOSIO_API_KEY")
     if not api_key:
         logger.warning(
@@ -164,10 +184,40 @@ class ToraleAgentExecutor(AgentExecutor):
         self,
         agent: Agent[MonitoringDeps, MonitoringResponse],
         research_agent: Agent[MonitoringDeps, str] | None = None,
+        salvage_agent: Agent[None, MonitoringResponse] | None = None,
     ) -> None:
         self.agent = agent
         self.research_agent = research_agent
+        self.salvage_agent = salvage_agent
         self.clients: Clients | None = None
+
+    async def _salvage(
+        self,
+        limit: UsageLimitExceeded,
+        user_input: str,
+        deps: MonitoringDeps,
+        monitoring_task_id: str,
+    ) -> MonitoringResponse:
+        """Answer from what the run gathered; re-raise the limit if that fails."""
+        if self.salvage_agent is None:
+            raise limit
+        try:
+            with counting_quota_hits("salvage"):
+                return await salvage(
+                    self.salvage_agent,
+                    user_input,
+                    deps.evidence,
+                    task_id=monitoring_task_id,
+                    searches=deps.searches,
+                )
+        except Exception as e:
+            logger.exception(
+                "%s outcome=failed task_id=%s searches=%d",
+                SALVAGE_MARKER,
+                monitoring_task_id,
+                deps.searches,
+            )
+            raise limit from e
 
     async def _emit_failure(
         self, event_queue: EventQueue, task_id: str, context_id: str, error_data: dict
@@ -265,7 +315,10 @@ class ToraleAgentExecutor(AgentExecutor):
             return
 
         deps = MonitoringDeps(
-            user_id=user_id, task_id=monitoring_task_id, clients=self.clients
+            user_id=user_id,
+            task_id=monitoring_task_id,
+            clients=self.clients,
+            search_budget=SEARCH_BUDGET,
         )
 
         mcp_toolsets = _build_mcp_toolsets(metadata.get("mcp_servers"))
@@ -281,7 +334,10 @@ class ToraleAgentExecutor(AgentExecutor):
 
         try:
             try:
-                with counting_quota_hits("watch"):
+                with (
+                    capture_run_messages() as run_messages,
+                    counting_quota_hits("watch"),
+                ):
                     result = await self.agent.run(
                         user_input,
                         deps=deps,
@@ -289,19 +345,27 @@ class ToraleAgentExecutor(AgentExecutor):
                         usage_limits=MONITORING_USAGE_LIMITS,
                     )
             except FallbackExceptionGroup as group:
-                # Both Gemini keys were out of capacity: report the paid key's
-                # error, as the backend's whole-run fallback expects.
+                # The model and its cheap fallback were both out of capacity:
+                # report the last error, as the backend's whole-run fallback expects.
                 raise group.exceptions[-1] from group
-            record_run_usage(
-                result,
-                operation="a2a",
-                task_id=monitoring_task_id,
-                user_id=user_id,
-            )
-            response = result.output
+            except UsageLimitExceeded as limit:
+                response = await self._salvage(
+                    limit, user_input, deps, monitoring_task_id
+                )
+                messages = run_messages
+            else:
+                record_run_usage(
+                    result,
+                    operation="a2a",
+                    searches=deps.searches,
+                    task_id=monitoring_task_id,
+                    user_id=user_id,
+                )
+                response = result.output
+                messages = result.all_messages()
 
             # Extract activity trail from message history
-            activity = extract_activity(result.all_messages())
+            activity = extract_activity(messages)
             if activity:
                 response.activity = activity
 
@@ -336,6 +400,7 @@ class ToraleAgentExecutor(AgentExecutor):
                     "monitoring_task_id": monitoring_task_id,
                     "model_name": e.model_name,
                     "status_code": e.status_code,
+                    "searches": deps.searches,
                 },
             )
             await self._emit_failure(
@@ -361,6 +426,7 @@ class ToraleAgentExecutor(AgentExecutor):
                     "user_id": user_id,
                     "monitoring_task_id": monitoring_task_id,
                     "error_type": type(e).__name__,
+                    "searches": deps.searches,
                 },
             )
             await self._emit_failure(
@@ -428,6 +494,8 @@ class ToraleAgentExecutor(AgentExecutor):
         """Plan or apply watch-memory hygiene. Only consolidation calls a model."""
         mode = metadata["mode"]
         try:
+            if shadow_mode():
+                raise RuntimeError("Memory hygiene is disabled in shadow mode")
             if self.clients is None:
                 raise RuntimeError("Memory hygiene needs the mem0 client")
             with logfire.span("memory hygiene {mode}", mode=mode) as span:
@@ -514,7 +582,9 @@ agent_card = AgentCard(
 
 
 monitoring_agent = create_monitoring_agent()
-executor = ToraleAgentExecutor(monitoring_agent, create_research_agent())
+executor = ToraleAgentExecutor(
+    monitoring_agent, create_research_agent(), create_salvage_agent()
+)
 task_store = InMemoryTaskStore()
 request_handler = DefaultRequestHandler(
     agent_executor=executor,

@@ -18,9 +18,15 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
 
     database_url: str = "postgresql://torale:torale@localhost:5432/torale"
+    # Upper bound of the asyncpg pool. A shadow sharing the Cloud SQL instance runs small.
+    db_pool_max: int = 10
+
+    # Shadow deployment: runs real watches against a scrubbed copy of the data and
+    # never contacts users or shared state. Emails and webhooks are recorded but not
+    # sent, analytics are off, and memory hygiene and the research job do not run.
+    webwhen_shadow: bool = False
 
     clerk_secret_key: str = ""
-    clerk_publishable_key: str = ""
 
     agent_url: str = "http://localhost:8001"
     # Weekly watch-memory hygiene: off, dryrun (plan and export only) or on (also delete).
@@ -28,9 +34,6 @@ class Settings(BaseSettings):
     # Rewrite over-cap watch notes into summaries (one cheap model call per watch):
     # off, dryrun (plan and store the summaries) or on (apply, when hygiene is on too).
     memory_consolidation: Literal["off", "dryrun", "on"] = "off"
-
-    openai_api_key: str | None = None
-    anthropic_api_key: str | None = None
 
     # Composio — hosted MCP gateway for custom connectors (Notion/Linear/GitHub).
     # See backend/src/webwhen/connectors/registry.py for the toolkit registry.
@@ -42,9 +45,6 @@ class Settings(BaseSettings):
     novu_verification_workflow_id: str = "torale-email-verification"
     novu_welcome_workflow_id: str = "torale-task-welcome"
     novu_api_url: str = "https://eu.api.novu.co"
-
-    gcp_project_id: str | None = None
-    gcp_region: str = "us-central1"
 
     api_host: str = "0.0.0.0"
     api_port: int = 8000

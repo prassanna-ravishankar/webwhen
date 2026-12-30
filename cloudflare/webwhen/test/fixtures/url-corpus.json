@@ -1,0 +1,838 @@
+[
+ {
+  "input": "https://example.com",
+  "url": "https://example.com/"
+ },
+ {
+  "input": "https://example.com/",
+  "url": "https://example.com/"
+ },
+ {
+  "input": "HTTPS://EXAMPLE.COM/Path?Q=1#F",
+  "url": "https://example.com/Path?Q=1#F"
+ },
+ {
+  "input": "http://example.com:80/a",
+  "url": "http://example.com/a"
+ },
+ {
+  "input": "https://example.com:443/a",
+  "url": "https://example.com/a"
+ },
+ {
+  "input": "https://example.com:8443/a",
+  "url": "https://example.com:8443/a"
+ },
+ {
+  "input": "https://user:pass@example.com/",
+  "url": "https://user:pass@example.com/"
+ },
+ {
+  "input": "https://example.com/a b",
+  "url": "https://example.com/a%20b"
+ },
+ {
+  "input": "https://example.com/a%20b",
+  "url": "https://example.com/a%20b"
+ },
+ {
+  "input": "https://example.com/../a/./b",
+  "url": "https://example.com/a/b"
+ },
+ {
+  "input": "https://example.com?x",
+  "url": "https://example.com/?x"
+ },
+ {
+  "input": "https://example.com#frag",
+  "url": "https://example.com/#frag"
+ },
+ {
+  "input": "https://bücher.example/",
+  "url": "https://xn--bcher-kva.example/"
+ },
+ {
+  "input": "https://xn--bcher-kva.example/",
+  "url": "https://xn--bcher-kva.example/"
+ },
+ {
+  "input": "https://1.2.3.4/",
+  "url": "https://1.2.3.4/"
+ },
+ {
+  "input": "https://[::1]/",
+  "url": "https://[::1]/"
+ },
+ {
+  "input": "https://0x7f.1/",
+  "url": "https://127.0.0.1/"
+ },
+ {
+  "input": "https://example.com.",
+  "url": "https://example.com./"
+ },
+ {
+  "input": "https://exa_mple.com/",
+  "url": "https://exa_mple.com/"
+ },
+ {
+  "input": "https://-example.com/",
+  "url": "https://-example.com/"
+ },
+ {
+  "input": "https://example..com/",
+  "url": "https://example..com/"
+ },
+ {
+  "input": "ftp://example.com/",
+  "type": "url_scheme",
+  "msg": "URL scheme should be 'http' or 'https'",
+  "ctx": {
+   "expected_schemes": "'http' or 'https'"
+  }
+ },
+ {
+  "input": "example.com",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, relative URL without a base",
+  "ctx": {
+   "error": "relative URL without a base"
+  }
+ },
+ {
+  "input": "//example.com",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, relative URL without a base",
+  "ctx": {
+   "error": "relative URL without a base"
+  }
+ },
+ {
+  "input": "/path",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, relative URL without a base",
+  "ctx": {
+   "error": "relative URL without a base"
+  }
+ },
+ {
+  "input": "",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, input is empty",
+  "ctx": {
+   "error": "input is empty"
+  }
+ },
+ {
+  "input": " ",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, relative URL without a base",
+  "ctx": {
+   "error": "relative URL without a base"
+  }
+ },
+ {
+  "input": "https://",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, empty host",
+  "ctx": {
+   "error": "empty host"
+  }
+ },
+ {
+  "input": "https:///path",
+  "url": "https://path/"
+ },
+ {
+  "input": "http:example.com",
+  "url": "http://example.com/"
+ },
+ {
+  "input": "https://example.com:99999/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid port number",
+  "ctx": {
+   "error": "invalid port number"
+  }
+ },
+ {
+  "input": "https://example.com:-1/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid port number",
+  "ctx": {
+   "error": "invalid port number"
+  }
+ },
+ {
+  "input": "https://[::1/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid IPv6 address",
+  "ctx": {
+   "error": "invalid IPv6 address"
+  }
+ },
+ {
+  "input": "https://1.2.3.256/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid IPv4 address",
+  "ctx": {
+   "error": "invalid IPv4 address"
+  }
+ },
+ {
+  "input": "https://exa mple.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://exa<mple.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://example.com/\u0000",
+  "url": "https://example.com/"
+ },
+ {
+  "input": " https://example.com/ ",
+  "url": "https://example.com/"
+ },
+ {
+  "input": "https://example.com/\n",
+  "url": "https://example.com/"
+ },
+ {
+  "input": "https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "type": "url_too_long",
+  "msg": "URL should have at most 2083 characters",
+  "ctx": {
+   "max_length": 2083
+  }
+ },
+ {
+  "input": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com/",
+  "url": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com/"
+ },
+ {
+  "input": "https://localhost/",
+  "url": "https://localhost/"
+ },
+ {
+  "input": "https://example.com/ü",
+  "url": "https://example.com/%C3%BC"
+ },
+ {
+  "input": "https://example.com/?q=ü",
+  "url": "https://example.com/?q=%C3%BC"
+ },
+ {
+  "input": "https:\\\\example.com\\a",
+  "url": "https://example.com/a"
+ },
+ {
+  "input": "https://example.com:/a",
+  "url": "https://example.com/a"
+ },
+ {
+  "input": "https://@example.com/",
+  "url": "https://example.com/"
+ },
+ {
+  "input": "javascript:alert(1)",
+  "type": "url_scheme",
+  "msg": "URL scheme should be 'http' or 'https'",
+  "ctx": {
+   "expected_schemes": "'http' or 'https'"
+  }
+ },
+ {
+  "input": "mailto:a@b.com",
+  "type": "url_scheme",
+  "msg": "URL scheme should be 'http' or 'https'",
+  "ctx": {
+   "expected_schemes": "'http' or 'https'"
+  }
+ },
+ {
+  "input": "https://example.com/%zz",
+  "url": "https://example.com/%zz"
+ },
+ {
+  "input": "https://EXAMPLE.com/%7e",
+  "url": "https://example.com/%7e"
+ },
+ {
+  "input": "https://example.com:65535/",
+  "url": "https://example.com:65535/"
+ },
+ {
+  "input": "https://example.com:65536/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid port number",
+  "ctx": {
+   "error": "invalid port number"
+  }
+ },
+ {
+  "input": "https://example.com:8a/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid port number",
+  "ctx": {
+   "error": "invalid port number"
+  }
+ },
+ {
+  "input": "https://[1:2:3]/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid IPv6 address",
+  "ctx": {
+   "error": "invalid IPv6 address"
+  }
+ },
+ {
+  "input": "https://[::1]:8080/x",
+  "url": "https://[::1]:8080/x"
+ },
+ {
+  "input": "https://256.1.1.1/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid IPv4 address",
+  "ctx": {
+   "error": "invalid IPv4 address"
+  }
+ },
+ {
+  "input": "https://1.2.3.4.5/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid IPv4 address",
+  "ctx": {
+   "error": "invalid IPv4 address"
+  }
+ },
+ {
+  "input": "https://1.2.3/",
+  "url": "https://1.2.0.3/"
+ },
+ {
+  "input": "https://999999999999/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid IPv4 address",
+  "ctx": {
+   "error": "invalid IPv4 address"
+  }
+ },
+ {
+  "input": "https://a.b.c.0x100000000/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid IPv4 address",
+  "ctx": {
+   "error": "invalid IPv4 address"
+  }
+ },
+ {
+  "input": "https://exa%20mple.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://ex%41mple.com/",
+  "url": "https://example.com/"
+ },
+ {
+  "input": "https://exa|mple.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://a@b@example.com/",
+  "url": "https://a%40b@example.com/"
+ },
+ {
+  "input": "https://user@/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, empty host",
+  "ctx": {
+   "error": "empty host"
+  }
+ },
+ {
+  "input": "https://:80/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, empty host",
+  "ctx": {
+   "error": "empty host"
+  }
+ },
+ {
+  "input": "https://example.com:80:80/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid port number",
+  "ctx": {
+   "error": "invalid port number"
+  }
+ },
+ {
+  "input": "https:example.com",
+  "url": "https://example.com/"
+ },
+ {
+  "input": "HTTP://Example.COM",
+  "url": "http://example.com/"
+ },
+ {
+  "input": "https://example.com/path#a b",
+  "url": "https://example.com/path#a%20b"
+ },
+ {
+  "input": "https://éxample.com/",
+  "url": "https://xn--xample-9ua.com/"
+ },
+ {
+  "input": "https://ex\tample.com/",
+  "url": "https://example.com/"
+ },
+ {
+  "input": "\thttps://example.com/",
+  "url": "https://example.com/"
+ },
+ {
+  "input": "https://example.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "ws://example.com/",
+  "type": "url_scheme",
+  "msg": "URL scheme should be 'http' or 'https'",
+  "ctx": {
+   "expected_schemes": "'http' or 'https'"
+  }
+ },
+ {
+  "input": "file:///etc/passwd",
+  "type": "url_scheme",
+  "msg": "URL scheme should be 'http' or 'https'",
+  "ctx": {
+   "expected_schemes": "'http' or 'https'"
+  }
+ },
+ {
+  "input": "https://example.com/ ",
+  "url": "https://example.com/%E2%80%A8"
+ },
+ {
+  "input": "https://xn--zz.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://ÄÖÜ.de/",
+  "url": "https://xn--4ca0bs.de/"
+ },
+ {
+  "input": "https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "url": "https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+ },
+ {
+  "input": "https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "type": "url_too_long",
+  "msg": "URL should have at most 2083 characters",
+  "ctx": {
+   "max_length": 2083
+  }
+ },
+ {
+  "input": "https://xn--4ca0bs.de/",
+  "url": "https://xn--4ca0bs.de/"
+ },
+ {
+  "input": "https://xn--xample-9ua.com/",
+  "url": "https://xn--xample-9ua.com/"
+ },
+ {
+  "input": "https://XN--BCHER-KVA.example/",
+  "url": "https://xn--bcher-kva.example/"
+ },
+ {
+  "input": "https://xn--abc.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://xn--.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://xn--a-ecp.ru/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://xn--80ak6aa92e.com/",
+  "url": "https://xn--80ak6aa92e.com/"
+ },
+ {
+  "input": "https://xn--ls8h.la/",
+  "url": "https://xn--ls8h.la/"
+ },
+ {
+  "input": "https://xn--zca.com/",
+  "url": "https://xn--zca.com/"
+ },
+ {
+  "input": "https://xn--55qx5d.cn/",
+  "url": "https://xn--55qx5d.cn/"
+ },
+ {
+  "input": "https://xn--fiqs8s/",
+  "url": "https://xn--fiqs8s/"
+ },
+ {
+  "input": "https://xn--1234.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://xn--e1afmkfd.xn--p1ai/",
+  "url": "https://xn--e1afmkfd.xn--p1ai/"
+ },
+ {
+  "input": "https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaü",
+  "type": "url_too_long",
+  "msg": "URL should have at most 2083 characters",
+  "ctx": {
+   "max_length": 2083
+  }
+ },
+ {
+  "input": "https://example.com/üüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüü",
+  "type": "url_too_long",
+  "msg": "URL should have at most 2083 characters",
+  "ctx": {
+   "max_length": 2083
+  }
+ },
+ {
+  "input": "https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaü",
+  "url": "https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%C3%BC"
+ },
+ {
+  "input": "https://⁡.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://ﾠ.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://ㅤ.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://ᅠ.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://Ⅎ.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://xn--a-0hc.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://xn--x1b4256j.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://xn--tvg8126c.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://xn--09d.com/",
+  "url": "https://xn--09d.com/"
+ },
+ {
+  "input": "https://bücher.de/",
+  "url": "https://xn--bcher-kva.de/"
+ },
+ {
+  "input": "https://%C3%BC.de/",
+  "url": "https://xn--tda.de/"
+ },
+ {
+  "input": "https://­/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, empty host",
+  "ctx": {
+   "error": "empty host"
+  }
+ },
+ {
+  "input": "ftp://xn--zz.com/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://example.com/a^b",
+  "url": "https://example.com/a^b"
+ },
+ {
+  "input": "http://example.com/^/x?q=^#^",
+  "url": "http://example.com/^/x?q=^#^"
+ },
+ {
+  "input": "https://example.com/a%5Eb^",
+  "url": "https://example.com/a%5Eb^"
+ },
+ {
+  "input": "https://a b:x/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid international domain name",
+  "ctx": {
+   "error": "invalid international domain name"
+  }
+ },
+ {
+  "input": "https://1.2.3.256:x/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid IPv4 address",
+  "ctx": {
+   "error": "invalid IPv4 address"
+  }
+ },
+ {
+  "input": "https://[::1]x/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid IPv6 address",
+  "ctx": {
+   "error": "invalid IPv6 address"
+  }
+ },
+ {
+  "input": "https://[::1]]/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid IPv6 address",
+  "ctx": {
+   "error": "invalid IPv6 address"
+  }
+ },
+ {
+  "input": "https://a.0x:z/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid IPv4 address",
+  "ctx": {
+   "error": "invalid IPv4 address"
+  }
+ },
+ {
+  "input": "https://%2e00/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid IPv4 address",
+  "ctx": {
+   "error": "invalid IPv4 address"
+  }
+ },
+ {
+  "input": "https://a.%30x/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid IPv4 address",
+  "ctx": {
+   "error": "invalid IPv4 address"
+  }
+ },
+ {
+  "input": "https://example.com:99999/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid port number",
+  "ctx": {
+   "error": "invalid port number"
+  }
+ },
+ {
+  "input": "https://example.com:x/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid port number",
+  "ctx": {
+   "error": "invalid port number"
+  }
+ },
+ {
+  "input": "https://:80/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, empty host",
+  "ctx": {
+   "error": "empty host"
+  }
+ },
+ {
+  "input": "foo://a b/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid domain character",
+  "ctx": {
+   "error": "invalid domain character"
+  }
+ },
+ {
+  "input": "mailto://x y",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid domain character",
+  "ctx": {
+   "error": "invalid domain character"
+  }
+ },
+ {
+  "input": "foo://@/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, empty host",
+  "ctx": {
+   "error": "empty host"
+  }
+ },
+ {
+  "input": "foo://[/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid IPv6 address",
+  "ctx": {
+   "error": "invalid IPv6 address"
+  }
+ },
+ {
+  "input": "foo://x:y/",
+  "type": "url_parsing",
+  "msg": "Input should be a valid URL, invalid port number",
+  "ctx": {
+   "error": "invalid port number"
+  }
+ },
+ {
+  "input": "foo://ok/",
+  "type": "url_scheme",
+  "msg": "URL scheme should be 'http' or 'https'",
+  "ctx": {
+   "expected_schemes": "'http' or 'https'"
+  }
+ },
+ {
+  "input": "foo:bar",
+  "type": "url_scheme",
+  "msg": "URL scheme should be 'http' or 'https'",
+  "ctx": {
+   "expected_schemes": "'http' or 'https'"
+  }
+ },
+ {
+  "input": "https://example.com/a^?",
+  "url": "https://example.com/a^?"
+ },
+ {
+  "input": "https://example.com/a^?#x",
+  "url": "https://example.com/a^?#x"
+ },
+ {
+  "input": "https://example.com/p?^#",
+  "url": "https://example.com/p?^#"
+ },
+ {
+  "input": "https://u^@example.com/x?",
+  "url": "https://u%5E@example.com/x?"
+ },
+ {
+  "input": "https://example.com/a^#",
+  "url": "https://example.com/a^#"
+ },
+ {
+  "input": "http://a/%EE%80\t%80^",
+  "url": "http://a/%EE%80%80^"
+ },
+ {
+  "input": "http://a/%EE%80\n%80^x",
+  "url": "http://a/%EE%80%80^x"
+ },
+ {
+  "input": "http://a/%EE\r%80%80/^",
+  "url": "http://a/%EE%80%80/^"
+ },
+ {
+  "input": "https://example.com/a^",
+  "url": "https://example.com/a^%EF%A3%BF"
+ },
+ {
+  "input": "https://example.com/a^%ef%a3%bf",
+  "url": "https://example.com/a^%ef%a3%bf"
+ },
+ {
+  "input": "https://example.com/a^%EE%80%81",
+  "url": "https://example.com/a^%EE%80%80%EE%80%81"
+ },
+ {
+  "input": "https://example.com/^/^?^#^",
+  "url": "https://example.com/^/^?^#^"
+ }
+]

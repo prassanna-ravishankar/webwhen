@@ -1,0 +1,33 @@
+// Test-only Worker: the Deliver Workflow with its ports replaced by FakeWorld,
+// and the watch runtime with a scripted turn.
+{
+  "name": "webwhen-test",
+  "main": "entry.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workflows": [
+    { "name": "deliver-test", "binding": "DELIVER", "class_name": "TestDeliverWorkflow" },
+    { "name": "deliver-d1-test", "binding": "DELIVER_D1", "class_name": "D1DeliverWorkflow" }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "WORLD", "class_name": "FakeWorld" },
+      { "name": "WATCH", "class_name": "TestWatch" },
+      { "name": "JUDGE", "class_name": "TestJudge" },
+      { "name": "TURN", "class_name": "TurnWatch" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["FakeWorld", "TestWatch"] },
+    { "tag": "v2", "new_sqlite_classes": ["TestJudge"] },
+    { "tag": "v3", "new_sqlite_classes": ["TurnWatch"] }
+  ],
+  // One Rate Limiting binding per limit the API uses; the route sets the key.
+  "ratelimits": [
+    { "name": "RL_10", "namespace_id": "1010", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RL_3", "namespace_id": "1003", "simple": { "limit": 3, "period": 60 } },
+    { "name": "RL_5", "namespace_id": "1005", "simple": { "limit": 5, "period": 60 } },
+    { "name": "RL_20", "namespace_id": "1020", "simple": { "limit": 20, "period": 60 } }
+  ],
+  "d1_databases": [{ "binding": "DB", "database_name": "webwhen-test", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../migrations" }]
+}

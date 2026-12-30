@@ -44,7 +44,7 @@ async def build_roster() -> list[dict[str, str]]:
 async def run_memory_hygiene() -> None:
     """Plan watch-memory removals, export them, and delete them when the mode is on."""
     mode = settings.memory_hygiene
-    if mode == "off":
+    if mode == "off" or settings.webwhen_shadow:
         return
     roster = await build_roster()
     last = await db.fetch_one(

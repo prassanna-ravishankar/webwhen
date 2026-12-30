@@ -6,15 +6,14 @@ import { existsSync } from 'node:fs'
 // pages declare "I am a duplicate of docs.torale.ai" while docs.torale.ai
 // redirects back here — a canonical/redirect loop. See #294.
 const SITE_ORIGIN = 'https://docs.webwhen.ai'
-const SITE_DESCRIPTION = 'webwhen developer documentation — REST API and Python SDK for the agent that watches the open web.'
+const SITE_DESCRIPTION = 'webwhen developer documentation — REST API for the agent that watches the open web.'
 
 const SIDEBAR = {
   '/getting-started/': [
     {
       text: 'Getting Started',
       items: [
-        { text: 'Overview', link: '/getting-started/' },
-        { text: 'Python SDK', link: '/getting-started/sdk' }
+        { text: 'Overview', link: '/getting-started/' }
       ]
     }
   ],
@@ -27,21 +26,6 @@ const SIDEBAR = {
         { text: 'Grounded Search', link: '/architecture/grounded-search' },
         { text: 'Watch State Machine', link: '/architecture/task-state-machine' },
         { text: 'Connector Trust Model', link: '/architecture/connectors-trust' }
-      ]
-    }
-  ],
-
-  '/sdk/': [
-    {
-      text: 'Python SDK',
-      items: [
-        { text: 'Quickstart', link: '/sdk/quickstart' },
-        { text: 'Installation', link: '/sdk/installation' },
-        { text: 'Authentication', link: '/sdk/authentication' },
-        { text: 'Watches', link: '/sdk/tasks' },
-        { text: 'Async Client', link: '/sdk/async' },
-        { text: 'Error Handling', link: '/sdk/errors' },
-        { text: 'Examples', link: '/sdk/examples' }
       ]
     }
   ],
@@ -64,7 +48,7 @@ const SIDEBAR = {
 // Strip the trailing slash so breadcrumb URLs match the canonicals above.
 const toUrl = (link: string) => `${SITE_ORIGIN}${link.replace(/(.)\/$/, '$1')}`
 
-// A section links to its own index page when it has one (/sdk), else to its
+// A section links to its own index page when it has one (/getting-started), else to its
 // first sidebar page (architecture has no index).
 const sectionUrl = (prefix: string, firstLink: string) =>
   toUrl(existsSync(new URL(`..${prefix}index.md`, import.meta.url)) ? prefix : firstLink)
@@ -180,7 +164,6 @@ export default defineConfig({
       { text: 'Getting Started', link: '/getting-started/', activeMatch: '/getting-started/' },
       { text: 'Architecture', link: '/architecture/self-scheduling-agents', activeMatch: '/architecture/' },
       { text: 'API', link: '/api/overview', activeMatch: '/api/' },
-      { text: 'SDK', link: '/sdk/quickstart', activeMatch: '/sdk/' },
       { text: 'App', link: 'https://webwhen.ai' }
     ],
 

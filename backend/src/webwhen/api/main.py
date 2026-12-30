@@ -1,6 +1,7 @@
 import logging
 from contextlib import asynccontextmanager
 
+from apscheduler.schedulers.base import BaseScheduler
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -44,8 +45,41 @@ from webwhen.scheduler.webhook_retries import ensure_webhook_retry_job
 
 logger = logging.getLogger(__name__)
 
+SHARED_MEMORY_JOB_IDS = ("research-shared-memory", "memory-hygiene")
+
 _startup_sync_ok = False
 _scheduler_leader: SchedulerLeader | None = None
+
+
+def register_shared_memory_jobs(scheduler: BaseScheduler) -> None:
+    """Schedule the jobs that write memory shared with production, unless in shadow mode."""
+    if settings.webwhen_shadow:
+        # Both jobs write to memory shared with production; a shadow never runs them.
+        for job_id in SHARED_MEMORY_JOB_IDS:
+            if scheduler.get_job(job_id) is not None:
+                scheduler.remove_job(job_id)
+    else:
+        # Nightly research run that grows the shared memory of how information moves.
+        scheduler.add_job(
+            run_research,
+            trigger="cron",
+            hour=4,
+            minute=20,
+            timezone="UTC",
+            id="research-shared-memory",
+            replace_existing=True,
+        )
+        # Weekly watch-memory hygiene, after Sunday's research run (which ends by 04:35).
+        scheduler.add_job(
+            run_memory_hygiene,
+            trigger="cron",
+            day_of_week="sun",
+            hour=5,
+            minute=0,
+            timezone="UTC",
+            id="memory-hygiene",
+            replace_existing=True,
+        )
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -126,27 +160,7 @@ async def lifespan(app: FastAPI):
         id="sync-task-jobs",
         replace_existing=True,
     )
-    # Nightly research run that grows the shared memory of how information moves.
-    scheduler.add_job(
-        run_research,
-        trigger="cron",
-        hour=4,
-        minute=20,
-        timezone="UTC",
-        id="research-shared-memory",
-        replace_existing=True,
-    )
-    # Weekly watch-memory hygiene, after Sunday's research run (which ends by 04:35).
-    scheduler.add_job(
-        run_memory_hygiene,
-        trigger="cron",
-        day_of_week="sun",
-        hour=5,
-        minute=0,
-        timezone="UTC",
-        id="memory-hygiene",
-        replace_existing=True,
-    )
+    register_shared_memory_jobs(scheduler)
     scheduler.add_job(
         record_heartbeat,
         trigger="interval",

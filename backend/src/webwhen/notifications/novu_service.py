@@ -90,7 +90,11 @@ class NovuService:
     """Novu Cloud notification service."""
 
     def __init__(self):
-        if not settings.novu_secret_key:
+        if settings.webwhen_shadow:
+            logger.warning("Shadow mode - notifications are recorded, never sent")
+            self._enabled = False
+            self._client = None
+        elif not settings.novu_secret_key:
             logger.warning("Novu secret key not configured - notifications disabled")
             self._enabled = False
             self._client = None

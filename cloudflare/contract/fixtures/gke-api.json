@@ -1,0 +1,4584 @@
+{
+ "openapi": {
+  "components": {
+   "schemas": {
+    "APIKey": {
+     "description": "API key model.",
+     "properties": {
+      "created_at": {
+       "format": "date-time",
+       "title": "Created At",
+       "type": "string"
+      },
+      "id": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      },
+      "is_active": {
+       "title": "Is Active",
+       "type": "boolean"
+      },
+      "key_prefix": {
+       "title": "Key Prefix",
+       "type": "string"
+      },
+      "last_used_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Last Used At"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "user_id": {
+       "format": "uuid",
+       "title": "User Id",
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "user_id",
+      "key_prefix",
+      "name",
+      "created_at",
+      "last_used_at",
+      "is_active"
+     ],
+     "title": "APIKey",
+     "type": "object"
+    },
+    "AvailableToolkit": {
+     "description": "One supported toolkit, for the settings page grid.",
+     "properties": {
+      "description": {
+       "title": "Description",
+       "type": "string"
+      },
+      "display_name": {
+       "title": "Display Name",
+       "type": "string"
+      },
+      "slug": {
+       "title": "Slug",
+       "type": "string"
+      }
+     },
+     "required": [
+      "slug",
+      "display_name",
+      "description"
+     ],
+     "title": "AvailableToolkit",
+     "type": "object"
+    },
+    "ConnectionStatus": {
+     "description": "Status of a Composio-managed connection.\n\nSingle source of truth \u2014 the migration's CHECK constraint, the in-memory\nLocalConnection model, the callback validator, and the reconcile filter\nall consume this enum. The startup assertion below catches drift between\nthis enum and the CHECK constraint.",
+     "enum": [
+      "INITIALIZING",
+      "INITIATED",
+      "ACTIVE",
+      "FAILED",
+      "EXPIRED",
+      "INACTIVE"
+     ],
+     "title": "ConnectionStatus",
+     "type": "string"
+    },
+    "CreateAPIKeyRequest": {
+     "description": "Request to create new API key.",
+     "properties": {
+      "name": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "name"
+     ],
+     "title": "CreateAPIKeyRequest",
+     "type": "object"
+    },
+    "CreateAPIKeyResponse": {
+     "description": "Response with new API key (only time full key is shown).",
+     "properties": {
+      "key": {
+       "title": "Key",
+       "type": "string"
+      },
+      "key_info": {
+       "$ref": "#/components/schemas/APIKey"
+      }
+     },
+     "required": [
+      "key",
+      "key_info"
+     ],
+     "title": "CreateAPIKeyResponse",
+     "type": "object"
+    },
+    "FeedExecution": {
+     "description": "Execution result with embedded task metadata for the feed view.",
+     "properties": {
+      "completed_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Completed At"
+      },
+      "created_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Created At"
+      },
+      "error_message": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Error Message"
+      },
+      "grounding_sources": {
+       "anyOf": [
+        {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Grounding Sources"
+      },
+      "id": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      },
+      "notification": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Notification"
+      },
+      "result": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Result"
+      },
+      "started_at": {
+       "format": "date-time",
+       "title": "Started At",
+       "type": "string"
+      },
+      "status": {
+       "$ref": "#/components/schemas/TaskStatus",
+       "default": "pending"
+      },
+      "task_id": {
+       "format": "uuid",
+       "title": "Task Id",
+       "type": "string"
+      },
+      "task_is_public": {
+       "default": false,
+       "title": "Task Is Public",
+       "type": "boolean"
+      },
+      "task_name": {
+       "title": "Task Name",
+       "type": "string"
+      },
+      "task_search_query": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Task Search Query"
+      },
+      "task_user_id": {
+       "format": "uuid",
+       "title": "Task User Id",
+       "type": "string"
+      }
+     },
+     "required": [
+      "task_id",
+      "id",
+      "started_at",
+      "task_name",
+      "task_user_id"
+     ],
+     "title": "FeedExecution",
+     "type": "object"
+    },
+    "ForkTaskRequest": {
+     "description": "Request to fork a public task.",
+     "properties": {
+      "name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Optional new name for the forked task",
+       "title": "Name"
+      }
+     },
+     "title": "ForkTaskRequest",
+     "type": "object"
+    },
+    "HTTPValidationError": {
+     "properties": {
+      "detail": {
+       "items": {
+        "$ref": "#/components/schemas/ValidationError"
+       },
+       "title": "Detail",
+       "type": "array"
+      }
+     },
+     "title": "HTTPValidationError",
+     "type": "object"
+    },
+    "InitiateResponse": {
+     "description": "Response from POST /connectors/{toolkit}/connect.\n\nredirect_url is None when Composio returns ACTIVE without a redirect (the\nuser already has an active connection for this toolkit). The frontend\nrefreshes the connections list after this call, so the picker will pick up\nthe live state.",
+     "properties": {
+      "redirect_url": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Redirect Url"
+      }
+     },
+     "title": "InitiateResponse",
+     "type": "object"
+    },
+    "JoinWaitlistRequest": {
+     "description": "Request to join waitlist.",
+     "properties": {
+      "email": {
+       "format": "email",
+       "title": "Email",
+       "type": "string"
+      }
+     },
+     "required": [
+      "email"
+     ],
+     "title": "JoinWaitlistRequest",
+     "type": "object"
+    },
+    "JoinWaitlistResponse": {
+     "description": "Response after joining waitlist.",
+     "properties": {
+      "message": {
+       "title": "Message",
+       "type": "string"
+      },
+      "position": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Position"
+      }
+     },
+     "required": [
+      "message",
+      "position"
+     ],
+     "title": "JoinWaitlistResponse",
+     "type": "object"
+    },
+    "NotificationConfig": {
+     "description": "Configuration for a notification channel.",
+     "properties": {
+      "address": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Address"
+      },
+      "headers": {
+       "anyOf": [
+        {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Headers"
+      },
+      "method": {
+       "default": "POST",
+       "title": "Method",
+       "type": "string"
+      },
+      "template": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Template"
+      },
+      "type": {
+       "enum": [
+        "email",
+        "webhook"
+       ],
+       "title": "Type",
+       "type": "string"
+      },
+      "url": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Url"
+      }
+     },
+     "required": [
+      "type"
+     ],
+     "title": "NotificationConfig",
+     "type": "object"
+    },
+    "PublicFeedExecution": {
+     "description": "Feed execution with task_user_id stripped for public responses.",
+     "properties": {
+      "completed_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Completed At"
+      },
+      "created_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Created At"
+      },
+      "error_message": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Error Message"
+      },
+      "grounding_sources": {
+       "anyOf": [
+        {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Grounding Sources"
+      },
+      "id": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      },
+      "notification": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Notification"
+      },
+      "result": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Result"
+      },
+      "started_at": {
+       "format": "date-time",
+       "title": "Started At",
+       "type": "string"
+      },
+      "status": {
+       "$ref": "#/components/schemas/TaskStatus",
+       "default": "pending"
+      },
+      "task_id": {
+       "format": "uuid",
+       "title": "Task Id",
+       "type": "string"
+      },
+      "task_is_public": {
+       "default": false,
+       "title": "Task Is Public",
+       "type": "boolean"
+      },
+      "task_name": {
+       "title": "Task Name",
+       "type": "string"
+      },
+      "task_search_query": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Task Search Query"
+      }
+     },
+     "required": [
+      "task_id",
+      "id",
+      "started_at",
+      "task_name"
+     ],
+     "title": "PublicFeedExecution",
+     "type": "object"
+    },
+    "PublicTask": {
+     "description": "Task model with user_id stripped for public responses.",
+     "properties": {
+      "attached_connector_slugs": {
+       "items": {
+        "type": "string"
+       },
+       "title": "Attached Connector Slugs",
+       "type": "array"
+      },
+      "condition_description": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Condition Description"
+      },
+      "context": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Context"
+      },
+      "created_at": {
+       "format": "date-time",
+       "title": "Created At",
+       "type": "string"
+      },
+      "forked_from_task_id": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Forked From Task Id"
+      },
+      "id": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      },
+      "immediate_execution_error": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Immediate Execution Error"
+      },
+      "is_public": {
+       "default": false,
+       "title": "Is Public",
+       "type": "boolean"
+      },
+      "last_execution": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/TaskExecution"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "last_execution_id": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Last Execution Id"
+      },
+      "last_known_state": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "items": {},
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Last Known State"
+      },
+      "name": {
+       "default": "New Monitor",
+       "title": "Name",
+       "type": "string"
+      },
+      "next_run": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Next Run"
+      },
+      "notifications": {
+       "items": {
+        "$ref": "#/components/schemas/NotificationConfig"
+       },
+       "title": "Notifications",
+       "type": "array"
+      },
+      "search_query": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Search Query"
+      },
+      "state": {
+       "$ref": "#/components/schemas/TaskState",
+       "default": "active"
+      },
+      "state_changed_at": {
+       "format": "date-time",
+       "title": "State Changed At",
+       "type": "string"
+      },
+      "subscriber_count": {
+       "default": 0,
+       "title": "Subscriber Count",
+       "type": "integer"
+      },
+      "updated_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Updated At"
+      },
+      "view_count": {
+       "default": 0,
+       "title": "View Count",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "id",
+      "created_at",
+      "state_changed_at"
+     ],
+     "title": "PublicTask",
+     "type": "object"
+    },
+    "PublicTasksResponse": {
+     "description": "Response for public tasks listing.",
+     "properties": {
+      "limit": {
+       "title": "Limit",
+       "type": "integer"
+      },
+      "offset": {
+       "title": "Offset",
+       "type": "integer"
+      },
+      "tasks": {
+       "items": {
+        "$ref": "#/components/schemas/PublicTask"
+       },
+       "title": "Tasks",
+       "type": "array"
+      },
+      "total": {
+       "title": "Total",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "tasks",
+      "total",
+      "offset",
+      "limit"
+     ],
+     "title": "PublicTasksResponse",
+     "type": "object"
+    },
+    "SyncUserResponse": {
+     "description": "Response from sync-user endpoint.",
+     "properties": {
+      "created": {
+       "title": "Created",
+       "type": "boolean"
+      },
+      "user": {
+       "$ref": "#/components/schemas/UserRead"
+      }
+     },
+     "required": [
+      "user",
+      "created"
+     ],
+     "title": "SyncUserResponse",
+     "type": "object"
+    },
+    "Task": {
+     "properties": {
+      "attached_connector_slugs": {
+       "items": {
+        "type": "string"
+       },
+       "title": "Attached Connector Slugs",
+       "type": "array"
+      },
+      "condition_description": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Condition Description"
+      },
+      "context": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Context"
+      },
+      "created_at": {
+       "format": "date-time",
+       "title": "Created At",
+       "type": "string"
+      },
+      "forked_from_task_id": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Forked From Task Id"
+      },
+      "id": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      },
+      "immediate_execution_error": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Immediate Execution Error"
+      },
+      "is_public": {
+       "default": false,
+       "title": "Is Public",
+       "type": "boolean"
+      },
+      "last_execution": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/TaskExecution"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "last_execution_id": {
+       "anyOf": [
+        {
+         "format": "uuid",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Last Execution Id"
+      },
+      "last_known_state": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "items": {},
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Last Known State"
+      },
+      "name": {
+       "default": "New Monitor",
+       "title": "Name",
+       "type": "string"
+      },
+      "next_run": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Next Run"
+      },
+      "notifications": {
+       "items": {
+        "$ref": "#/components/schemas/NotificationConfig"
+       },
+       "title": "Notifications",
+       "type": "array"
+      },
+      "search_query": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Search Query"
+      },
+      "state": {
+       "$ref": "#/components/schemas/TaskState",
+       "default": "active"
+      },
+      "state_changed_at": {
+       "format": "date-time",
+       "title": "State Changed At",
+       "type": "string"
+      },
+      "subscriber_count": {
+       "default": 0,
+       "title": "Subscriber Count",
+       "type": "integer"
+      },
+      "updated_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Updated At"
+      },
+      "user_id": {
+       "format": "uuid",
+       "title": "User Id",
+       "type": "string"
+      },
+      "view_count": {
+       "default": 0,
+       "title": "View Count",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "id",
+      "user_id",
+      "created_at",
+      "state_changed_at"
+     ],
+     "title": "Task",
+     "type": "object"
+    },
+    "TaskCreate": {
+     "description": "Create task - requires search_query for grounded search",
+     "properties": {
+      "attached_connector_slugs": {
+       "items": {
+        "type": "string"
+       },
+       "title": "Attached Connector Slugs",
+       "type": "array"
+      },
+      "condition_description": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Condition Description"
+      },
+      "context": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Context"
+      },
+      "name": {
+       "default": "New Monitor",
+       "title": "Name",
+       "type": "string"
+      },
+      "notifications": {
+       "items": {
+        "$ref": "#/components/schemas/NotificationConfig"
+       },
+       "title": "Notifications",
+       "type": "array"
+      },
+      "run_immediately": {
+       "default": false,
+       "title": "Run Immediately",
+       "type": "boolean"
+      },
+      "search_query": {
+       "title": "Search Query",
+       "type": "string"
+      },
+      "state": {
+       "$ref": "#/components/schemas/TaskState",
+       "default": "active"
+      }
+     },
+     "required": [
+      "search_query"
+     ],
+     "title": "TaskCreate",
+     "type": "object"
+    },
+    "TaskExecution": {
+     "properties": {
+      "completed_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Completed At"
+      },
+      "created_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Created At"
+      },
+      "error_message": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Error Message"
+      },
+      "grounding_sources": {
+       "anyOf": [
+        {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Grounding Sources"
+      },
+      "id": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      },
+      "notification": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Notification"
+      },
+      "result": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Result"
+      },
+      "started_at": {
+       "format": "date-time",
+       "title": "Started At",
+       "type": "string"
+      },
+      "status": {
+       "$ref": "#/components/schemas/TaskStatus",
+       "default": "pending"
+      },
+      "task_id": {
+       "format": "uuid",
+       "title": "Task Id",
+       "type": "string"
+      }
+     },
+     "required": [
+      "task_id",
+      "id",
+      "started_at"
+     ],
+     "title": "TaskExecution",
+     "type": "object"
+    },
+    "TaskState": {
+     "description": "Task state enum - represents what the task is currently doing.",
+     "enum": [
+      "active",
+      "paused",
+      "completed"
+     ],
+     "title": "TaskState",
+     "type": "string"
+    },
+    "TaskStatus": {
+     "enum": [
+      "pending",
+      "running",
+      "success",
+      "retrying",
+      "failed",
+      "cancelled"
+     ],
+     "title": "TaskStatus",
+     "type": "string"
+    },
+    "TaskTemplate": {
+     "description": "Template read from database",
+     "properties": {
+      "category": {
+       "title": "Category",
+       "type": "string"
+      },
+      "condition_description": {
+       "title": "Condition Description",
+       "type": "string"
+      },
+      "created_at": {
+       "format": "date-time",
+       "title": "Created At",
+       "type": "string"
+      },
+      "description": {
+       "title": "Description",
+       "type": "string"
+      },
+      "icon": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Icon"
+      },
+      "id": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      },
+      "is_active": {
+       "default": true,
+       "title": "Is Active",
+       "type": "boolean"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "search_query": {
+       "title": "Search Query",
+       "type": "string"
+      },
+      "updated_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Updated At"
+      }
+     },
+     "required": [
+      "name",
+      "description",
+      "category",
+      "search_query",
+      "condition_description",
+      "id",
+      "created_at"
+     ],
+     "title": "TaskTemplate",
+     "type": "object"
+    },
+    "TaskUpdate": {
+     "properties": {
+      "attached_connector_slugs": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Attached Connector Slugs"
+      },
+      "condition_description": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Condition Description"
+      },
+      "context": {
+       "anyOf": [
+        {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Context"
+      },
+      "name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Name"
+      },
+      "notifications": {
+       "anyOf": [
+        {
+         "items": {
+          "$ref": "#/components/schemas/NotificationConfig"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Notifications"
+      },
+      "search_query": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Search Query"
+      },
+      "state": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/TaskState"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "title": "TaskUpdate",
+     "type": "object"
+    },
+    "UserConnection": {
+     "description": "One user's connection to one toolkit, as returned to the frontend.",
+     "properties": {
+      "connected_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Connected At"
+      },
+      "display_name": {
+       "title": "Display Name",
+       "type": "string"
+      },
+      "last_used_at": {
+       "anyOf": [
+        {
+         "format": "date-time",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Last Used At"
+      },
+      "status": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/ConnectionStatus"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "status_reason": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status Reason"
+      },
+      "toolkit_slug": {
+       "title": "Toolkit Slug",
+       "type": "string"
+      }
+     },
+     "required": [
+      "toolkit_slug",
+      "display_name"
+     ],
+     "title": "UserConnection",
+     "type": "object"
+    },
+    "UserRead": {
+     "description": "User data returned from API.",
+     "properties": {
+      "clerk_user_id": {
+       "title": "Clerk User Id",
+       "type": "string"
+      },
+      "created_at": {
+       "format": "date-time",
+       "title": "Created At",
+       "type": "string"
+      },
+      "email": {
+       "title": "Email",
+       "type": "string"
+      },
+      "first_name": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "First Name"
+      },
+      "has_seen_welcome": {
+       "default": false,
+       "title": "Has Seen Welcome",
+       "type": "boolean"
+      },
+      "id": {
+       "format": "uuid",
+       "title": "Id",
+       "type": "string"
+      },
+      "is_active": {
+       "title": "Is Active",
+       "type": "boolean"
+      },
+      "username": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Username"
+      }
+     },
+     "required": [
+      "id",
+      "clerk_user_id",
+      "email",
+      "is_active",
+      "created_at"
+     ],
+     "title": "UserRead",
+     "type": "object"
+    },
+    "ValidationError": {
+     "properties": {
+      "ctx": {
+       "title": "Context",
+       "type": "object"
+      },
+      "input": {
+       "title": "Input"
+      },
+      "loc": {
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "integer"
+         }
+        ]
+       },
+       "title": "Location",
+       "type": "array"
+      },
+      "msg": {
+       "title": "Message",
+       "type": "string"
+      },
+      "type": {
+       "title": "Error Type",
+       "type": "string"
+      }
+     },
+     "required": [
+      "loc",
+      "msg",
+      "type"
+     ],
+     "title": "ValidationError",
+     "type": "object"
+    },
+    "VerificationConfirm": {
+     "description": "Confirm email verification with code.",
+     "properties": {
+      "code": {
+       "title": "Code",
+       "type": "string"
+      },
+      "email": {
+       "format": "email",
+       "title": "Email",
+       "type": "string"
+      }
+     },
+     "required": [
+      "email",
+      "code"
+     ],
+     "title": "VerificationConfirm",
+     "type": "object"
+    },
+    "VerificationRequest": {
+     "description": "Request to send verification email.",
+     "properties": {
+      "email": {
+       "format": "email",
+       "title": "Email",
+       "type": "string"
+      }
+     },
+     "required": [
+      "email"
+     ],
+     "title": "VerificationRequest",
+     "type": "object"
+    },
+    "VisibilityUpdateRequest": {
+     "description": "Request to toggle task visibility.",
+     "properties": {
+      "is_public": {
+       "description": "Whether the task should be public",
+       "title": "Is Public",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "is_public"
+     ],
+     "title": "VisibilityUpdateRequest",
+     "type": "object"
+    },
+    "VisibilityUpdateResponse": {
+     "description": "Response after updating visibility.",
+     "properties": {
+      "is_public": {
+       "title": "Is Public",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "is_public"
+     ],
+     "title": "VisibilityUpdateResponse",
+     "type": "object"
+    },
+    "WebhookConfig": {
+     "description": "Webhook configuration.",
+     "properties": {
+      "enabled": {
+       "default": false,
+       "title": "Enabled",
+       "type": "boolean"
+      },
+      "webhook_url": {
+       "anyOf": [
+        {
+         "format": "uri",
+         "maxLength": 2083,
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Webhook Url"
+      }
+     },
+     "title": "WebhookConfig",
+     "type": "object"
+    },
+    "WebhookTestRequest": {
+     "description": "Test webhook request.",
+     "properties": {
+      "webhook_secret": {
+       "title": "Webhook Secret",
+       "type": "string"
+      },
+      "webhook_url": {
+       "format": "uri",
+       "maxLength": 2083,
+       "minLength": 1,
+       "title": "Webhook Url",
+       "type": "string"
+      }
+     },
+     "required": [
+      "webhook_url",
+      "webhook_secret"
+     ],
+     "title": "WebhookTestRequest",
+     "type": "object"
+    }
+   },
+   "securitySchemes": {
+    "HTTPBearer": {
+     "scheme": "bearer",
+     "type": "http"
+    }
+   }
+  },
+  "info": {
+   "description": "Platform-agnostic background task manager for AI-powered automation",
+   "title": "webwhen API",
+   "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+   "/api/v1/api/v1/og/tasks/{task_id}.jpg": {
+    "get": {
+     "description": "Serve OpenGraph image for a task.\n\nReturns a static 1200x630 JPEG image for all public tasks.\nValidates that the task exists and is public before serving.\n\nThis uses a generic branded OG image rather than dynamic generation\nto avoid font dependencies and CPU-intensive processing.\n\nRate limited to 10/minute per IP + 1000/hour globally for cost control.",
+     "operationId": "get_task_og_image_api_v1_api_v1_og_tasks__task_id__jpg_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "task_id",
+       "required": true,
+       "schema": {
+        "format": "uuid",
+        "title": "Task Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Get Task Og Image",
+     "tags": [
+      "opengraph"
+     ]
+    }
+   },
+   "/api/v1/connectors": {
+    "get": {
+     "description": "Current user's connections, one row per toolkit slug.\n\nMerges local user_connectors DB state with live Composio status so the UI\nsees the authoritative status (Composio) with our local metadata\n(connected_at, last_used_at).",
+     "operationId": "list_connections_api_v1_connectors_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "items": {
+           "$ref": "#/components/schemas/UserConnection"
+          },
+          "title": "Response List Connections Api V1 Connectors Get",
+          "type": "array"
+         }
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "List Connections",
+     "tags": [
+      "connectors"
+     ]
+    }
+   },
+   "/api/v1/connectors/available": {
+    "get": {
+     "description": "Supported toolkits for the Connectors settings page grid.",
+     "operationId": "list_available_toolkits_api_v1_connectors_available_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "items": {
+           "$ref": "#/components/schemas/AvailableToolkit"
+          },
+          "title": "Response List Available Toolkits Api V1 Connectors Available Get",
+          "type": "array"
+         }
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "List Available Toolkits",
+     "tags": [
+      "connectors"
+     ]
+    }
+   },
+   "/api/v1/connectors/callback": {
+    "get": {
+     "description": "Composio redirects here after the user completes auth.\n\nComposio sends query params in camelCase (connectedAccountId, appName).\nThe unauthenticated `user_id` query param is not sufficient on its own \u2014 an\nattacker who knows a victim's user_id could otherwise spoof a callback and\nflip the victim's row to ACTIVE pointing at an attacker-controlled\nconnected_account_id. We defend by requiring that (user_id, toolkit_slug,\nconnected_account_id) match a row already in INITIATED or INITIALIZING\nstate, which only the authenticated POST /connect endpoint can create.\nAlso idempotent: a refresh after success short-circuits to the success page\ninstead of failing because the row is now ACTIVE.",
+     "operationId": "connector_callback_api_v1_connectors_callback_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "user_id",
+       "required": true,
+       "schema": {
+        "format": "uuid",
+        "title": "User Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "status",
+       "required": true,
+       "schema": {
+        "title": "Status",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "connectedAccountId",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Connectedaccountid"
+       }
+      },
+      {
+       "in": "query",
+       "name": "appName",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Appname"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Connector Callback",
+     "tags": [
+      "connectors"
+     ]
+    }
+   },
+   "/api/v1/connectors/{toolkit_slug}": {
+    "delete": {
+     "description": "Revoke a connection. Deletes the Composio-side token and our local row.",
+     "operationId": "disconnect_toolkit_api_v1_connectors__toolkit_slug__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "toolkit_slug",
+       "required": true,
+       "schema": {
+        "title": "Toolkit Slug",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "204": {
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Disconnect Toolkit",
+     "tags": [
+      "connectors"
+     ]
+    }
+   },
+   "/api/v1/connectors/{toolkit_slug}/connect": {
+    "post": {
+     "description": "Start the OAuth flow for a toolkit. Returns the URL to redirect the user to.",
+     "operationId": "connect_toolkit_api_v1_connectors__toolkit_slug__connect_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "toolkit_slug",
+       "required": true,
+       "schema": {
+        "title": "Toolkit Slug",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/InitiateResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Connect Toolkit",
+     "tags": [
+      "connectors"
+     ]
+    }
+   },
+   "/api/v1/email-verification/send": {
+    "post": {
+     "description": "Send verification code to email address.\n\nRequired before using custom email for notifications.",
+     "operationId": "send_verification_email_api_v1_email_verification_send_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VerificationRequest"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Send Verification Email",
+     "tags": [
+      "email-verification"
+     ]
+    }
+   },
+   "/api/v1/email-verification/verified-emails": {
+    "get": {
+     "description": "List user's verified email addresses.",
+     "operationId": "list_verified_emails_api_v1_email_verification_verified_emails_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "List Verified Emails",
+     "tags": [
+      "email-verification"
+     ]
+    }
+   },
+   "/api/v1/email-verification/verified-emails/{email}": {
+    "delete": {
+     "description": "Remove email from verified list (cannot remove Clerk email).",
+     "operationId": "remove_verified_email_api_v1_email_verification_verified_emails__email__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "email",
+       "required": true,
+       "schema": {
+        "title": "Email",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Remove Verified Email",
+     "tags": [
+      "email-verification"
+     ]
+    }
+   },
+   "/api/v1/email-verification/verify": {
+    "post": {
+     "description": "Verify email with code.",
+     "operationId": "verify_email_code_api_v1_email_verification_verify_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VerificationConfirm"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Verify Email Code",
+     "tags": [
+      "email-verification"
+     ]
+    }
+   },
+   "/api/v1/notifications/sends": {
+    "get": {
+     "description": "List notification send history for the user's tasks.\n\nFilters:\n- notification_type: Filter by 'email' or 'webhook'\n- task_id: Filter by specific task\n- limit: Max results to return (default: 50)\n- offset: Pagination offset (default: 0)\n\nReturns paginated notification sends with total count.",
+     "operationId": "list_notification_sends_api_v1_notifications_sends_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "notification_type",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Notification Type"
+       }
+      },
+      {
+       "in": "query",
+       "name": "task_id",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Task Id"
+       }
+      },
+      {
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 50,
+        "title": "Limit",
+        "type": "integer"
+       }
+      },
+      {
+       "in": "query",
+       "name": "offset",
+       "required": false,
+       "schema": {
+        "default": 0,
+        "title": "Offset",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "List Notification Sends",
+     "tags": [
+      "notifications"
+     ]
+    }
+   },
+   "/api/v1/public/feed": {
+    "get": {
+     "description": "Get a global feed of recent successful executions across all public tasks.\nOnly returns executions that produced a notification (condition met).",
+     "operationId": "get_public_feed_api_v1_public_feed_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 50,
+        "maximum": 100,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "items": {
+           "$ref": "#/components/schemas/PublicFeedExecution"
+          },
+          "title": "Response Get Public Feed Api V1 Public Feed Get",
+          "type": "array"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Get Public Feed",
+     "tags": [
+      "public"
+     ]
+    }
+   },
+   "/api/v1/public/tasks": {
+    "get": {
+     "description": "Discover public tasks (NO AUTH REQUIRED).\n\nSort options:\n- recent: Most recently created tasks\n- popular: Most viewed tasks",
+     "operationId": "list_public_tasks_api_v1_public_tasks_get",
+     "parameters": [
+      {
+       "description": "Number of tasks to skip",
+       "in": "query",
+       "name": "offset",
+       "required": false,
+       "schema": {
+        "default": 0,
+        "description": "Number of tasks to skip",
+        "minimum": 0,
+        "title": "Offset",
+        "type": "integer"
+       }
+      },
+      {
+       "description": "Number of tasks to return",
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 20,
+        "description": "Number of tasks to return",
+        "maximum": 100,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+       }
+      },
+      {
+       "description": "Sort order",
+       "in": "query",
+       "name": "sort_by",
+       "required": false,
+       "schema": {
+        "default": "recent",
+        "description": "Sort order",
+        "enum": [
+         "recent",
+         "popular"
+        ],
+        "title": "Sort By",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/PublicTasksResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "List Public Tasks",
+     "tags": [
+      "public"
+     ]
+    }
+   },
+   "/api/v1/public/tasks/id/{task_id}": {
+    "get": {
+     "description": "Get a public task by UUID (NO AUTH REQUIRED).",
+     "operationId": "get_public_task_by_id_api_v1_public_tasks_id__task_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "task_id",
+       "required": true,
+       "schema": {
+        "format": "uuid",
+        "title": "Task Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/PublicTask"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Get Public Task By Id",
+     "tags": [
+      "public"
+     ]
+    }
+   },
+   "/api/v1/tasks/": {
+    "get": {
+     "operationId": "list_tasks_api_v1_tasks__get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "state",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/TaskState"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "State"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "items": {
+           "$ref": "#/components/schemas/Task"
+          },
+          "title": "Response List Tasks Api V1 Tasks  Get",
+          "type": "array"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "List Tasks",
+     "tags": [
+      "tasks"
+     ]
+    },
+    "post": {
+     "operationId": "create_task_api_v1_tasks__post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TaskCreate"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Task"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Create Task",
+     "tags": [
+      "tasks"
+     ]
+    }
+   },
+   "/api/v1/tasks/feed": {
+    "get": {
+     "description": "Get a feed of recent successful executions across all user's tasks.\nOnly returns executions that produced a notification (condition met).",
+     "operationId": "get_user_feed_api_v1_tasks_feed_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 50,
+        "maximum": 100,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "items": {
+           "$ref": "#/components/schemas/FeedExecution"
+          },
+          "title": "Response Get User Feed Api V1 Tasks Feed Get",
+          "type": "array"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get User Feed",
+     "tags": [
+      "tasks"
+     ]
+    }
+   },
+   "/api/v1/tasks/{task_id}": {
+    "delete": {
+     "operationId": "delete_task_api_v1_tasks__task_id__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "task_id",
+       "required": true,
+       "schema": {
+        "format": "uuid",
+        "title": "Task Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "204": {
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Delete Task",
+     "tags": [
+      "tasks"
+     ]
+    },
+    "get": {
+     "description": "Get a task by ID for an authenticated user.\n\n- If user is authenticated and owns the task: full task details\n- If task is public: read-only access for authenticated non-owners\n- Otherwise: 404",
+     "operationId": "get_task_api_v1_tasks__task_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "task_id",
+       "required": true,
+       "schema": {
+        "format": "uuid",
+        "title": "Task Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Task"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get Task",
+     "tags": [
+      "tasks"
+     ]
+    },
+    "put": {
+     "operationId": "update_task_api_v1_tasks__task_id__put",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "task_id",
+       "required": true,
+       "schema": {
+        "format": "uuid",
+        "title": "Task Id",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TaskUpdate"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Task"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Update Task",
+     "tags": [
+      "tasks"
+     ]
+    }
+   },
+   "/api/v1/tasks/{task_id}/execute": {
+    "post": {
+     "description": "Execute a task manually (Run Now).",
+     "operationId": "execute_task_api_v1_tasks__task_id__execute_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "task_id",
+       "required": true,
+       "schema": {
+        "format": "uuid",
+        "title": "Task Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/TaskExecution"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Execute Task",
+     "tags": [
+      "tasks"
+     ]
+    }
+   },
+   "/api/v1/tasks/{task_id}/executions": {
+    "get": {
+     "operationId": "get_task_executions_api_v1_tasks__task_id__executions_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "task_id",
+       "required": true,
+       "schema": {
+        "format": "uuid",
+        "title": "Task Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 100,
+        "title": "Limit",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "items": {
+           "$ref": "#/components/schemas/TaskExecution"
+          },
+          "title": "Response Get Task Executions Api V1 Tasks  Task Id  Executions Get",
+          "type": "array"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get Task Executions",
+     "tags": [
+      "tasks"
+     ]
+    }
+   },
+   "/api/v1/tasks/{task_id}/fork": {
+    "post": {
+     "description": "Fork a public task. Creates a copy of the task configuration for the current user.\n\n- Task must be public to fork\n- Forked task starts in PAUSED state\n- Tracks original task via forked_from_task_id\n- User can optionally provide a new name",
+     "operationId": "fork_task_api_v1_tasks__task_id__fork_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "task_id",
+       "required": true,
+       "schema": {
+        "format": "uuid",
+        "title": "Task Id",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ForkTaskRequest"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/Task"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Fork Task",
+     "tags": [
+      "tasks"
+     ]
+    }
+   },
+   "/api/v1/tasks/{task_id}/notifications": {
+    "get": {
+     "description": "Get task executions where the condition was met (notifications).\nThis filters executions to only show when the monitoring condition triggered.",
+     "operationId": "get_task_notifications_api_v1_tasks__task_id__notifications_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "task_id",
+       "required": true,
+       "schema": {
+        "format": "uuid",
+        "title": "Task Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 100,
+        "title": "Limit",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "items": {
+           "$ref": "#/components/schemas/TaskExecution"
+          },
+          "title": "Response Get Task Notifications Api V1 Tasks  Task Id  Notifications Get",
+          "type": "array"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get Task Notifications",
+     "tags": [
+      "tasks"
+     ]
+    }
+   },
+   "/api/v1/tasks/{task_id}/visibility": {
+    "patch": {
+     "description": "Toggle task visibility between public and private.",
+     "operationId": "update_task_visibility_api_v1_tasks__task_id__visibility_patch",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "task_id",
+       "required": true,
+       "schema": {
+        "format": "uuid",
+        "title": "Task Id",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VisibilityUpdateRequest"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/VisibilityUpdateResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Update Task Visibility",
+     "tags": [
+      "tasks"
+     ]
+    }
+   },
+   "/api/v1/templates/": {
+    "get": {
+     "description": "List all active task templates.\n\nOptionally filter by category.",
+     "operationId": "list_templates_api_v1_templates__get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "category",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Category"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "items": {
+           "$ref": "#/components/schemas/TaskTemplate"
+          },
+          "title": "Response List Templates Api V1 Templates  Get",
+          "type": "array"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "List Templates",
+     "tags": [
+      "templates"
+     ]
+    }
+   },
+   "/api/v1/templates/{template_id}": {
+    "get": {
+     "description": "Get a specific template by ID.",
+     "operationId": "get_template_api_v1_templates__template_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "template_id",
+       "required": true,
+       "schema": {
+        "format": "uuid",
+        "title": "Template Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/TaskTemplate"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Get Template",
+     "tags": [
+      "templates"
+     ]
+    }
+   },
+   "/api/v1/webhooks/config": {
+    "get": {
+     "description": "Get user's default webhook configuration.",
+     "operationId": "get_user_webhook_config_api_v1_webhooks_config_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get User Webhook Config",
+     "tags": [
+      "webhooks"
+     ]
+    },
+    "put": {
+     "description": "Update user's default webhook configuration.\n\nGenerates new secret if webhook URL is provided and no secret exists.",
+     "operationId": "update_user_webhook_config_api_v1_webhooks_config_put",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WebhookConfig"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Update User Webhook Config",
+     "tags": [
+      "webhooks"
+     ]
+    }
+   },
+   "/api/v1/webhooks/deliveries": {
+    "get": {
+     "description": "List webhook delivery attempts for user's tasks.\n\nUseful for debugging webhook issues.",
+     "operationId": "list_webhook_deliveries_api_v1_webhooks_deliveries_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "task_id",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Task Id"
+       }
+      },
+      {
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 50,
+        "title": "Limit",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "List Webhook Deliveries",
+     "tags": [
+      "webhooks"
+     ]
+    }
+   },
+   "/api/v1/webhooks/test": {
+    "post": {
+     "description": "Test webhook delivery with sample payload.\n\nUseful for users to verify their webhook endpoint works.",
+     "operationId": "test_webhook_api_v1_webhooks_test_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WebhookTestRequest"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Test Webhook",
+     "tags": [
+      "webhooks"
+     ]
+    }
+   },
+   "/api/v1/webhooks/verify": {
+    "post": {
+     "description": "Webhook verification endpoint.\n\nServices like Slack send a verification challenge that must be echoed back.\nThis endpoint handles the standard verification pattern.",
+     "operationId": "verify_webhook_api_v1_webhooks_verify_post",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Verify Webhook",
+     "tags": [
+      "webhooks"
+     ]
+    }
+   },
+   "/auth/api-keys": {
+    "get": {
+     "description": "List all API keys for current user.",
+     "operationId": "list_api_keys_auth_api_keys_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "items": {
+           "$ref": "#/components/schemas/APIKey"
+          },
+          "title": "Response List Api Keys Auth Api Keys Get",
+          "type": "array"
+         }
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "List Api Keys",
+     "tags": [
+      "auth"
+     ]
+    },
+    "post": {
+     "description": "Generate a new API key for SDK authentication.\n\nReturns the full key once - store it securely!",
+     "operationId": "create_api_key_auth_api_keys_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CreateAPIKeyRequest"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/CreateAPIKeyResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Create Api Key",
+     "tags": [
+      "auth"
+     ]
+    }
+   },
+   "/auth/api-keys/{key_id}": {
+    "delete": {
+     "description": "Revoke (deactivate) an API key.",
+     "operationId": "revoke_api_key_auth_api_keys__key_id__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "key_id",
+       "required": true,
+       "schema": {
+        "format": "uuid",
+        "title": "Key Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Revoke Api Key",
+     "tags": [
+      "auth"
+     ]
+    }
+   },
+   "/auth/mark-welcome-seen": {
+    "post": {
+     "description": "Mark that the user has seen the welcome flow.",
+     "operationId": "mark_welcome_seen_auth_mark_welcome_seen_post",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Mark Welcome Seen",
+     "tags": [
+      "auth"
+     ]
+    }
+   },
+   "/auth/me": {
+    "get": {
+     "description": "Get current user information (supports noauth mode for testing).",
+     "operationId": "get_current_user_info_auth_me_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/UserRead"
+         }
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Get Current User Info",
+     "tags": [
+      "auth"
+     ]
+    }
+   },
+   "/auth/sync-user": {
+    "post": {
+     "description": "Sync Clerk user to local database.\n\nCalled automatically on first login from frontend.\nCreates user if doesn't exist, updates email and first_name if changed.",
+     "operationId": "sync_user_auth_sync_user_post",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/SyncUserResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "security": [
+      {
+       "HTTPBearer": []
+      }
+     ],
+     "summary": "Sync User",
+     "tags": [
+      "auth"
+     ]
+    }
+   },
+   "/changelog.xml": {
+    "get": {
+     "description": "Generate RSS 2.0 feed for changelog.\n\nReads changelog.json from frontend/public and converts to RSS format.\nIncludes first 50 entries with proper RFC-2822 date formatting.",
+     "operationId": "generate_changelog_rss_changelog_xml_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Generate Changelog Rss",
+     "tags": [
+      "seo"
+     ]
+    }
+   },
+   "/health": {
+    "get": {
+     "operationId": "health_check_health_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Health Check"
+    }
+   },
+   "/public/stats": {
+    "get": {
+     "description": "Public endpoint for landing page stats.\nReturns available user capacity for beta signup messaging.",
+     "operationId": "get_public_stats_public_stats_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Get Public Stats"
+    }
+   },
+   "/public/waitlist": {
+    "post": {
+     "description": "Join the waitlist (public endpoint, no auth required).\n\nUsers provide their email and are added to the waitlist queue.",
+     "operationId": "join_waitlist_public_waitlist_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JoinWaitlistRequest"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/JoinWaitlistResponse"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Join Waitlist",
+     "tags": [
+      "waitlist"
+     ]
+    }
+   },
+   "/robots.txt": {
+    "get": {
+     "description": "robots.txt for search engine crawlers. Non-prod hosts and the API host\nreturn a blanket disallow so staging/preview deployments and api.webwhen.ai\ndon't get indexed (api host has no public web pages \u2014 see B4).",
+     "operationId": "robots_txt_robots_txt_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Robots Txt",
+     "tags": [
+      "seo"
+     ]
+    }
+   },
+   "/tasks/{task_id}/rss": {
+    "get": {
+     "description": "RSS 2.0 feed for a public task's execution results (NO AUTH REQUIRED).\n\nSubscribe to this feed to get notified of new monitoring results.",
+     "operationId": "get_task_rss_feed_tasks__task_id__rss_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "task_id",
+       "required": true,
+       "schema": {
+        "format": "uuid",
+        "title": "Task Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Get Task Rss Feed",
+     "tags": [
+      "public"
+     ]
+    }
+   }
+  }
+ },
+ "routes": [
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "POST",
+   "operation_id": "admin_reset_connectors_admin_connectors_reset_post",
+   "path": "/admin/connectors/reset",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "list_recent_errors_admin_errors_get",
+   "path": "/admin/errors",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "list_recent_executions_admin_executions_get",
+   "path": "/admin/executions",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "list_all_queries_admin_queries_get",
+   "path": "/admin/queries",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "POST",
+   "operation_id": "admin_run_research_admin_research_run_post",
+   "path": "/admin/research/run",
+   "raises": [
+    409
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 202
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "list_scheduler_jobs_admin_scheduler_jobs_get",
+   "path": "/admin/scheduler/jobs",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "get_platform_stats_admin_stats_get",
+   "path": "/admin/stats",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "POST",
+   "operation_id": "admin_execute_task_admin_tasks__task_id__execute_post",
+   "path": "/admin/tasks/{task_id}/execute",
+   "raises": [
+    404
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "DELETE",
+   "operation_id": "reset_task_history_admin_tasks__task_id__reset_delete",
+   "path": "/admin/tasks/{task_id}/reset",
+   "raises": [
+    404
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "PATCH",
+   "operation_id": "admin_update_task_state_admin_tasks__task_id__state_patch",
+   "path": "/admin/tasks/{task_id}/state",
+   "raises": [
+    400,
+    404,
+    500
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "list_users_admin_users_get",
+   "path": "/admin/users",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "PATCH",
+   "operation_id": "bulk_update_user_roles_admin_users_roles_patch",
+   "path": "/admin/users/roles",
+   "raises": [
+    503
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "PATCH",
+   "operation_id": "deactivate_user_admin_users__user_id__deactivate_patch",
+   "path": "/admin/users/{user_id}/deactivate",
+   "raises": [
+    404
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "PATCH",
+   "operation_id": "update_user_role_admin_users__user_id__role_patch",
+   "path": "/admin/users/{user_id}/role",
+   "raises": [
+    400,
+    404,
+    500,
+    503
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "list_waitlist_admin_waitlist_get",
+   "path": "/admin/waitlist",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "get_waitlist_stats_admin_waitlist_stats_get",
+   "path": "/admin/waitlist/stats",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "DELETE",
+   "operation_id": "delete_waitlist_entry_admin_waitlist__entry_id__delete",
+   "path": "/admin/waitlist/{entry_id}",
+   "raises": [
+    404
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "admin",
+   "in_schema": false,
+   "kind": "api",
+   "method": "PATCH",
+   "operation_id": "update_waitlist_entry_admin_waitlist__entry_id__patch",
+   "path": "/admin/waitlist/{entry_id}",
+   "raises": [
+    400,
+    404
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "none",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "get_task_og_image_api_v1_api_v1_og_tasks__task_id__jpg_get",
+   "path": "/api/v1/api/v1/og/tasks/{task_id}.jpg",
+   "raises": [
+    404
+   ],
+   "rate_limit": [
+    {
+     "key": "get_remote_address",
+     "limit": "10 per 1 minute"
+    }
+   ],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "list_connections_api_v1_connectors_get",
+   "path": "/api/v1/connectors",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "list_available_toolkits_api_v1_connectors_available_get",
+   "path": "/api/v1/connectors/available",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "none",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "connector_callback_api_v1_connectors_callback_get",
+   "path": "/api/v1/connectors/callback",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "HTMLResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "DELETE",
+   "operation_id": "disconnect_toolkit_api_v1_connectors__toolkit_slug__delete",
+   "path": "/api/v1/connectors/{toolkit_slug}",
+   "raises": [
+    404
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 204
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "POST",
+   "operation_id": "connect_toolkit_api_v1_connectors__toolkit_slug__connect_post",
+   "path": "/api/v1/connectors/{toolkit_slug}/connect",
+   "raises": [
+    404,
+    502
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "POST",
+   "operation_id": "send_verification_email_api_v1_email_verification_send_post",
+   "path": "/api/v1/email-verification/send",
+   "raises": [
+    429,
+    503
+   ],
+   "rate_limit": [
+    {
+     "key": "get_user_or_ip",
+     "limit": "5 per 1 minute"
+    }
+   ],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "list_verified_emails_api_v1_email_verification_verified_emails_get",
+   "path": "/api/v1/email-verification/verified-emails",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "DELETE",
+   "operation_id": "remove_verified_email_api_v1_email_verification_verified_emails__email__delete",
+   "path": "/api/v1/email-verification/verified-emails/{email}",
+   "raises": [
+    400
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "POST",
+   "operation_id": "verify_email_code_api_v1_email_verification_verify_post",
+   "path": "/api/v1/email-verification/verify",
+   "raises": [
+    400
+   ],
+   "rate_limit": [
+    {
+     "key": "get_user_or_ip",
+     "limit": "10 per 1 minute"
+    }
+   ],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "list_notification_sends_api_v1_notifications_sends_get",
+   "path": "/api/v1/notifications/sends",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "none",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "get_public_feed_api_v1_public_feed_get",
+   "path": "/api/v1/public/feed",
+   "raises": [],
+   "rate_limit": [
+    {
+     "key": "get_remote_address",
+     "limit": "10 per 1 minute"
+    }
+   ],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "none",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "list_public_tasks_api_v1_public_tasks_get",
+   "path": "/api/v1/public/tasks",
+   "raises": [],
+   "rate_limit": [
+    {
+     "key": "get_remote_address",
+     "limit": "10 per 1 minute"
+    }
+   ],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "none",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "get_public_task_by_id_api_v1_public_tasks_id__task_id__get",
+   "path": "/api/v1/public/tasks/id/{task_id}",
+   "raises": [
+    404
+   ],
+   "rate_limit": [
+    {
+     "key": "get_remote_address",
+     "limit": "20 per 1 minute"
+    }
+   ],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "list_tasks_api_v1_tasks__get",
+   "path": "/api/v1/tasks/",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "POST",
+   "operation_id": "create_task_api_v1_tasks__post",
+   "path": "/api/v1/tasks/",
+   "raises": [
+    400,
+    409,
+    429,
+    500
+   ],
+   "rate_limit": [
+    {
+     "key": "get_user_or_ip",
+     "limit": "10 per 1 minute"
+    }
+   ],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "get_user_feed_api_v1_tasks_feed_get",
+   "path": "/api/v1/tasks/feed",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "DELETE",
+   "operation_id": "delete_task_api_v1_tasks__task_id__delete",
+   "path": "/api/v1/tasks/{task_id}",
+   "raises": [
+    404
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 204
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "get_task_api_v1_tasks__task_id__get",
+   "path": "/api/v1/tasks/{task_id}",
+   "raises": [
+    404
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "PUT",
+   "operation_id": "update_task_api_v1_tasks__task_id__put",
+   "path": "/api/v1/tasks/{task_id}",
+   "raises": [
+    400,
+    404,
+    500
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "POST",
+   "operation_id": "execute_task_api_v1_tasks__task_id__execute_post",
+   "path": "/api/v1/tasks/{task_id}/execute",
+   "raises": [
+    400,
+    404,
+    409
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "get_task_executions_api_v1_tasks__task_id__executions_get",
+   "path": "/api/v1/tasks/{task_id}/executions",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "POST",
+   "operation_id": "fork_task_api_v1_tasks__task_id__fork_post",
+   "path": "/api/v1/tasks/{task_id}/fork",
+   "raises": [
+    400,
+    404,
+    409
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "get_task_notifications_api_v1_tasks__task_id__notifications_get",
+   "path": "/api/v1/tasks/{task_id}/notifications",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "PATCH",
+   "operation_id": "update_task_visibility_api_v1_tasks__task_id__visibility_patch",
+   "path": "/api/v1/tasks/{task_id}/visibility",
+   "raises": [
+    404
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "none",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "list_templates_api_v1_templates__get",
+   "path": "/api/v1/templates/",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "none",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "get_template_api_v1_templates__template_id__get",
+   "path": "/api/v1/templates/{template_id}",
+   "raises": [
+    404
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "get_user_webhook_config_api_v1_webhooks_config_get",
+   "path": "/api/v1/webhooks/config",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "PUT",
+   "operation_id": "update_user_webhook_config_api_v1_webhooks_config_put",
+   "path": "/api/v1/webhooks/config",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "list_webhook_deliveries_api_v1_webhooks_deliveries_get",
+   "path": "/api/v1/webhooks/deliveries",
+   "raises": [
+    404
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "POST",
+   "operation_id": "test_webhook_api_v1_webhooks_test_post",
+   "path": "/api/v1/webhooks/test",
+   "raises": [
+    400
+   ],
+   "rate_limit": [
+    {
+     "key": "get_user_or_ip",
+     "limit": "5 per 1 minute"
+    }
+   ],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "none",
+   "in_schema": true,
+   "kind": "api",
+   "method": "POST",
+   "operation_id": "verify_webhook_api_v1_webhooks_verify_post",
+   "path": "/api/v1/webhooks/verify",
+   "raises": [
+    400
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "list_api_keys_auth_api_keys_get",
+   "path": "/auth/api-keys",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "POST",
+   "operation_id": "create_api_key_auth_api_keys_post",
+   "path": "/auth/api-keys",
+   "raises": [
+    400,
+    404
+   ],
+   "rate_limit": [
+    {
+     "key": "get_user_or_ip",
+     "limit": "3 per 1 minute"
+    }
+   ],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "DELETE",
+   "operation_id": "revoke_api_key_auth_api_keys__key_id__delete",
+   "path": "/auth/api-keys/{key_id}",
+   "raises": [
+    404
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "POST",
+   "operation_id": "mark_welcome_seen_auth_mark_welcome_seen_post",
+   "path": "/auth/mark-welcome-seen",
+   "raises": [
+    404
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "get_current_user_info_auth_me_get",
+   "path": "/auth/me",
+   "raises": [
+    404
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "user",
+   "in_schema": true,
+   "kind": "api",
+   "method": "POST",
+   "operation_id": "sync_user_auth_sync_user_post",
+   "path": "/auth/sync-user",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "none",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "generate_changelog_rss_changelog_xml_get",
+   "path": "/changelog.xml",
+   "raises": [
+    404
+   ],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "none",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "health_check_health_get",
+   "path": "/health",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "none",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "get_public_stats_public_stats_get",
+   "path": "/public/stats",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "none",
+   "in_schema": true,
+   "kind": "api",
+   "method": "POST",
+   "operation_id": "join_waitlist_public_waitlist_post",
+   "path": "/public/waitlist",
+   "raises": [
+    409
+   ],
+   "rate_limit": [
+    {
+     "key": "get_remote_address",
+     "limit": "5 per 1 minute"
+    }
+   ],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "auth": "none",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "robots_txt_robots_txt_get",
+   "path": "/robots.txt",
+   "raises": [],
+   "rate_limit": [],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  },
+  {
+   "kind": "static",
+   "method": "GET",
+   "path": "/static/{path}"
+  },
+  {
+   "auth": "none",
+   "in_schema": true,
+   "kind": "api",
+   "method": "GET",
+   "operation_id": "get_task_rss_feed_tasks__task_id__rss_get",
+   "path": "/tasks/{task_id}/rss",
+   "raises": [
+    404
+   ],
+   "rate_limit": [
+    {
+     "key": "get_remote_address",
+     "limit": "10 per 1 minute"
+    }
+   ],
+   "response": {
+    "class": "JSONResponse",
+    "status": 200
+   }
+  }
+ ],
+ "source": {
+  "app": "webwhen.api.main:app",
+  "commit": "1b34da8e419677cd50294321b902c7ed990eb972",
+  "kind": "code"
+ }
+}

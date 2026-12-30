@@ -20,7 +20,7 @@ on:
         required: false
         default: 'main'
       extra_values:
-        description: 'Optional helm values overlay to layer on top of values-production.yaml (e.g. helm/torale/values-webwhen-soak.yaml). Empty for a normal prod sync.'
+        description: 'Optional helm values overlay to layer on top of values-production.yaml. Empty for a normal prod sync.'
         required: false
         default: ''
 
@@ -102,13 +102,13 @@ jobs:
       - name: Configure Docker for GCR
         run: gcloud auth configure-docker gcr.io
 
-      # Stage backend/static/changelog.json inside the frontend build
+      # Stage cloudflare/webwhen/static/changelog.json inside the frontend build
       # context so the SSG fallback in app/(marketing)/changelog/page.tsx
       # can read it when the API isn't reachable at image-build time. The
       # frontend Docker context is `frontend/` only.
       - name: Stage changelog fixture for frontend build
         if: matrix.component == 'frontend'
-        run: cp backend/static/changelog.json frontend/.changelog-fixture.json
+        run: cp cloudflare/webwhen/static/changelog.json frontend/.changelog-fixture.json
 
       # Next.js inlines NEXT_PUBLIC_* into the client bundle at build time,
       # so the per-environment public config (API host, Clerk PK, PostHog
@@ -170,7 +170,7 @@ jobs:
         uses: helmfile/helmfile-action@v2.0.5
         env:
           IMAGE_TAG: ${{ env.IMAGE_TAG }}
-          # Optional helm values overlay (e.g. soak window, hotfix-from-branch).
+          # Optional helm values overlay (e.g. hotfix-from-branch).
           # Empty on push events; set via workflow_dispatch input. Helmfile
           # honours it via the EXTRA_VALUES env var below in helmfile.yaml.gotmpl.
           EXTRA_VALUES: ${{ inputs.extra_values }}

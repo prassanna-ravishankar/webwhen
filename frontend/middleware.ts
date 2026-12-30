@@ -1,4 +1,7 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server'
+import { NextResponse } from 'next/server'
+
+import { adminEnabled } from '@/lib/adminFlag'
 
 // Only the authenticated app and the Clerk auth flows go through middleware
 // — marketing routes (/, /explore, /tasks/[id], /compare/*, /use-cases/*,
@@ -21,11 +24,23 @@ const isProtectedRoute = createRouteMatcher([
   '/welcome(.*)',
 ])
 
-export default clerkMiddleware(async (auth, req) => {
-  if (isProtectedRoute(req)) {
-    await auth.protect()
-  }
-})
+const isAdminRoute = createRouteMatcher(['/admin(.*)'])
+
+// Session tokens verify against the instance JWKS, which Clerk fetches with
+// CLERK_SECRET_KEY, caches and refetches on an unknown kid, so any key the
+// instance signs with is accepted. No pinned jwtKey: the JWKS holds two keys.
+export default clerkMiddleware(
+  async (auth, req) => {
+    // Hidden admin is a 404 before auth.protect(). A notFound() in the page
+    // would stream the shell first and answer 200.
+    if (!adminEnabled && isAdminRoute(req)) {
+      return NextResponse.rewrite(new URL('/_not-found', req.url))
+    }
+    if (isProtectedRoute(req)) {
+      await auth.protect()
+    }
+  },
+)
 
 export const config = {
   // Run middleware only for the authenticated app shell and Clerk's own

@@ -23,6 +23,7 @@ from a2a.types import (
 
 from webwhen.core.config import settings
 from webwhen.lib.posthog import capture as posthog_capture
+from webwhen.scheduler.errors import AgentBudgetExceeded
 from webwhen.scheduler.models import MonitoringResponse
 
 logger = logging.getLogger(__name__)
@@ -105,6 +106,9 @@ def _handle_failed_task(task: Task) -> None:
         status_code = error_details.get("status_code")
         raise RuntimeError(f"Agent task {task_id} HTTP error {status_code}: {message}")
 
+    if error_type == "UsageLimitExceeded":
+        raise AgentBudgetExceeded(f"Agent task {task_id} {error_type}: {message}")
+
     raise RuntimeError(f"Agent task {task_id} {error_type}: {message}")
 
 
@@ -116,7 +120,7 @@ async def call_agent(
 ) -> MonitoringResponse:
     """Send a watch run to the agent and return its structured response.
 
-    The agent retries a failed model request on the paid Gemini key itself.
+    The agent retries a model request that hits a capacity error itself.
     mcp_servers is a list of `{toolkit, url}` dicts; forwarded in A2A metadata
     so the agent can wire per-run MCP tools. Omit or empty for the common
     no-connectors path.

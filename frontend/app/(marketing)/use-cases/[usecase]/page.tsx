@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import landingStyles from '@/components/landing/Landing.module.css'
 import marketingStyles from '@/components/marketing/marketing.module.css'
 import { USE_CASES } from '@/data/useCases'
-import { siteUrl } from '../../../../lib/api/origin'
+import { openGraph } from '../../../../lib/seo/openGraph'
 
 interface PageProps {
   params: Promise<{ usecase: string }>
@@ -25,22 +25,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const title = data.seoTitle ?? `${data.heroHeadline} — webwhen`
   const description = data.seoDescription ?? data.heroLede
   return {
-    title,
+    title: { absolute: title },
     description,
     alternates: { canonical: `/use-cases/${data.slug}` },
-    openGraph: {
+    openGraph: openGraph({
+      title,
+      description,
+      path: `/use-cases/${data.slug}`,
       type: 'article',
-      url: siteUrl(`/use-cases/${data.slug}`),
-      title,
-      description,
-      images: [siteUrl('/og-image.webp')],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [siteUrl('/og-image.webp')],
-    },
+    }),
   }
 }
 

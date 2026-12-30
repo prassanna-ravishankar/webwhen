@@ -7,7 +7,7 @@ This file demonstrates how to authenticate and use the Webwhen SDK with API keys
 Prerequisites:
 1. Generate an API key from the webwhen web dashboard (Settings > API Access)
 2. Add the API key to your root .env file: WEBWHEN_API_KEY=sk_...
-3. Install the SDK: pip install webwhen (or use uv in this repo)
+3. Run it with uv from this repo (the SDK is not published to PyPI)
 
 Run this file:
     python backend/examples/api_key_usage.py --local  # Use local dev server

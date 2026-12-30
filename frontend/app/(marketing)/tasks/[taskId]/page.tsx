@@ -25,6 +25,7 @@ import { MarketingLayout } from '../../_components/MarketingLayout'
 import { SCHEMA_CONTEXT } from '../../../../lib/seo/jsonLd'
 import { JsonLd } from '../../../../lib/seo/jsonLdComponent'
 import { makeConstrainedMarkdown } from '../../../../lib/seo/constrainedMarkdown'
+import { openGraph } from '../../../../lib/seo/openGraph'
 
 /** Public, statically-rendered watch detail page; private tasks 404. */
 export const revalidate = 60
@@ -60,12 +61,7 @@ export async function generateMetadata({
     title,
     description,
     alternates: { canonical },
-    openGraph: {
-      title,
-      description,
-      url: canonical,
-      type: 'article',
-    },
+    openGraph: openGraph({ title, description, path: canonical, type: 'article' }),
   }
 }
 

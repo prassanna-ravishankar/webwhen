@@ -1,22 +1,25 @@
-'use client'
+import type { Metadata } from 'next'
 
-import { useRouter } from 'next/navigation'
-import { useEffect } from 'react'
-import { CapacityGate } from '@/components/CapacityGate'
-import { WaitlistPage } from '@/components/WaitlistPage'
+import { WaitlistRoute } from './WaitlistRoute'
+import { openGraph } from '../../../lib/seo/openGraph'
 
-function SignUpRedirect() {
-  const router = useRouter()
-  useEffect(() => {
-    router.replace('/sign-up')
-  }, [router])
-  return null
+const DESCRIPTION =
+  "webwhen is at capacity for now. Leave your email and you'll hear when a spot opens."
+
+export const metadata: Metadata = {
+  // Root layout template (`%s · webwhen`) appends the brand suffix.
+  title: 'Join the waitlist',
+  description: DESCRIPTION,
+  alternates: {
+    canonical: '/waitlist',
+  },
+  openGraph: openGraph({
+    title: 'Join the waitlist · webwhen',
+    description: DESCRIPTION,
+    path: '/waitlist',
+  }),
 }
 
 export default function WaitlistRoutePage() {
-  return (
-    <CapacityGate fallback={<WaitlistPage />}>
-      <SignUpRedirect />
-    </CapacityGate>
-  )
+  return <WaitlistRoute />
 }
