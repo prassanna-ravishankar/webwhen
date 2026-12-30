@@ -7,12 +7,12 @@ description: Watches API reference. Create, list, update, and delete watches via
 Create and manage watches via REST API.
 
 ::: tip Naming during the transition
-URLs still address watches as `tasks` (`/api/v1/tasks`) and the JSON payloads still use the `Task` shape. The rename to `webwhen` is a later phase — this page reflects the current shipping API.
+URLs still address watches as `tasks` (`/api/v1/tasks/`) and the JSON payloads still use the `Task` shape. The rename to `webwhen` is a later phase — this page reflects the current shipping API.
 :::
 
 ## Overview
 
-Base URL: `https://api.webwhen.ai/api/v1/tasks`
+Base URL: `https://api.webwhen.ai/api/v1/tasks/`
 
 Every endpoint requires authentication via API key or Clerk JWT unless noted otherwise.
 
@@ -22,7 +22,7 @@ Every endpoint requires authentication via API key or Clerk JWT unless noted oth
 
 Create a new watch. The schedule is determined automatically by the agent — it isn't user-settable.
 
-**Endpoint:** `POST /api/v1/tasks`
+**Endpoint:** `POST /api/v1/tasks/`
 
 **Headers:**
 ```
@@ -84,7 +84,7 @@ Content-Type: application/json
 
 **Example:**
 ```bash
-curl -X POST https://api.webwhen.ai/api/v1/tasks \
+curl -X POST https://api.webwhen.ai/api/v1/tasks/ \
   -H "Authorization: Bearer sk_..." \
   -H "Content-Type: application/json" \
   -d '{
@@ -97,7 +97,7 @@ curl -X POST https://api.webwhen.ai/api/v1/tasks \
 
 Get every watch for the authenticated user. Returns a bare JSON array (no pagination wrapper).
 
-**Endpoint:** `GET /api/v1/tasks`
+**Endpoint:** `GET /api/v1/tasks/`
 
 **Headers:**
 ```
@@ -139,11 +139,11 @@ Authorization: Bearer {api_key}
 **Examples:**
 ```bash
 # Get all watches
-curl -X GET https://api.webwhen.ai/api/v1/tasks \
+curl -X GET https://api.webwhen.ai/api/v1/tasks/ \
   -H "Authorization: Bearer sk_..."
 
 # Get only active watches
-curl -X GET "https://api.webwhen.ai/api/v1/tasks?state=active" \
+curl -X GET "https://api.webwhen.ai/api/v1/tasks/?state=active" \
   -H "Authorization: Bearer sk_..."
 ```
 

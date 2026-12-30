@@ -7,7 +7,7 @@ description: webwhen REST API overview. HTTP endpoints, authentication, request 
 webwhen exposes a REST API for programmatic access to every platform feature.
 
 ::: tip Naming during the transition
-The API host is `api.webwhen.ai` (`api.torale.ai` still 301-redirects for legacy clients). Watches are addressed as `tasks` in URLs (`/api/v1/tasks`) — the resource rename is a later phase. Endpoint paths below reflect the current shipping API.
+The API host is `api.webwhen.ai` (`api.torale.ai` still 301-redirects for legacy clients). Watches are addressed as `tasks` in URLs (`/api/v1/tasks/`) — the resource rename is a later phase. Endpoint paths below reflect the current shipping API.
 :::
 
 ## Base URL
@@ -16,24 +16,13 @@ The API host is `api.webwhen.ai` (`api.torale.ai` still 301-redirects for legacy
 https://api.webwhen.ai
 ```
 
-## Interactive API documentation
-
-For interactive API exploration with detailed request and response schemas:
-
-- [OpenAPI Documentation (ReDoc)](https://api.webwhen.ai/redoc) — full API reference with schemas
-- [OpenAPI Specification (JSON)](https://api.webwhen.ai/openapi.json) — machine-readable spec
-
-::: tip Try it out
-The ReDoc interface provides detailed examples and schema information for every endpoint.
-:::
-
 ## Authentication
 
 All authenticated requests need an API key or Clerk JWT in the `Authorization` header:
 
 ```bash
 curl -H "Authorization: Bearer sk_..." \
-  https://api.webwhen.ai/api/v1/tasks
+  https://api.webwhen.ai/api/v1/tasks/
 ```
 
 Generate API keys at [webwhen.ai/settings/api-keys](https://webwhen.ai/settings/api-keys).
@@ -43,8 +32,8 @@ Generate API keys at [webwhen.ai/settings/api-keys](https://webwhen.ai/settings/
 ### Watches
 
 ```
-POST   /api/v1/tasks                       # Create a watch
-GET    /api/v1/tasks                       # List your watches
+POST   /api/v1/tasks/                       # Create a watch
+GET    /api/v1/tasks/                       # List your watches
 GET    /api/v1/tasks/{id}                  # Get an owned or public watch (auth required)
 PUT    /api/v1/tasks/{id}                  # Update a watch
 DELETE /api/v1/tasks/{id}                  # Delete a watch
@@ -117,7 +106,7 @@ Responses use JSON. Most endpoints return the resource directly:
 }
 ```
 
-List endpoints like `GET /api/v1/tasks` return a bare JSON array:
+List endpoints like `GET /api/v1/tasks/` return a bare JSON array:
 
 ```json
 [

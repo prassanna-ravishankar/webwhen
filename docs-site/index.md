@@ -27,10 +27,11 @@ webwhen runs scheduled grounded-search executions, evaluates the results against
 
 ```bash
 # Create a watch
-curl -X POST https://api.webwhen.ai/api/v1/tasks \
+curl -X POST https://api.webwhen.ai/api/v1/tasks/ \
   -H "Authorization: Bearer $WEBWHEN_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+    "name": "iPhone release date",
     "search_query": "When is the next iPhone being released?",
     "condition_description": "Apple has announced a specific release date"
   }'

@@ -50,10 +50,11 @@ API keys need developer access. Sign up at https://webwhen.ai, ask support for t
 
 ```bash
 # Create a watch
-curl -X POST https://api.webwhen.ai/api/v1/tasks \
+curl -X POST https://api.webwhen.ai/api/v1/tasks/ \
   -H "Authorization: Bearer $WEBWHEN_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+    "name": "iPhone release date",
     "search_query": "When is the next iPhone being released?",
     "condition_description": "Apple has announced a specific release date"
   }'
@@ -108,7 +109,7 @@ cd frontend && npm run dev
 #### 5. Or use the API directly
 ```bash
 # Use your API key from the web dashboard
-curl -X POST http://localhost:8000/api/v1/tasks \
+curl -X POST http://localhost:8000/api/v1/tasks/ \
   -H "Authorization: Bearer sk_your_api_key_here" \
   -H "Content-Type: application/json" \
   -d '{
@@ -318,8 +319,8 @@ DELETE /auth/api-keys/{id}                 # Revoke API key
 
 ### Tasks
 ```
-POST   /api/v1/tasks                       # Create monitoring task
-GET    /api/v1/tasks                       # List tasks
+POST   /api/v1/tasks/                       # Create monitoring task
+GET    /api/v1/tasks/                       # List tasks
 GET    /api/v1/tasks/{id}                  # Get task details
 PUT    /api/v1/tasks/{id}                  # Update task
 DELETE /api/v1/tasks/{id}                  # Delete task + schedule

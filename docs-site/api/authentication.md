@@ -72,7 +72,7 @@ Example: sk_abc123def456ghi789jkl012mno345pq
 
 **Include in the `Authorization` header:**
 ```bash
-curl -X GET https://api.webwhen.ai/api/v1/tasks \
+curl -X GET https://api.webwhen.ai/api/v1/tasks/ \
   -H "Authorization: Bearer sk_..."
 ```
 
@@ -80,7 +80,7 @@ curl -X GET https://api.webwhen.ai/api/v1/tasks \
 ```bash
 API_KEY="sk_..."
 
-curl -X POST https://api.webwhen.ai/api/v1/tasks \
+curl -X POST https://api.webwhen.ai/api/v1/tasks/ \
   -H "Authorization: Bearer $API_KEY" \
   -H "Content-Type: application/json" \
   -d '{

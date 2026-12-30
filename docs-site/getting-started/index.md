@@ -14,10 +14,11 @@ Create one in the web dashboard under Settings. Creating keys needs the develope
 
 ```bash
 # Create a watch
-curl -X POST https://api.webwhen.ai/api/v1/tasks \
+curl -X POST https://api.webwhen.ai/api/v1/tasks/ \
   -H "Authorization: Bearer $WEBWHEN_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
+    "name": "iPhone release date",
     "search_query": "When is the next iPhone being released?",
     "condition_description": "Apple has announced a specific release date"
   }'
@@ -27,7 +28,7 @@ The agent decides when to look next, so there is no schedule to set.
 
 ## 3. Hear about it
 
-webwhen emails you when the condition is met. To receive a signed HTTP request instead, set up a [webhook](/api/notifications).
+webwhen emails you when the condition is met. To receive a signed HTTP request instead, set up a webhook in your notification settings. [How webhooks are delivered](/api/notifications#webhook-delivery-and-retries).
 
 [API Reference →](/api/overview)
 
